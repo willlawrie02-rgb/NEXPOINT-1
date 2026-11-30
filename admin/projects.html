@@ -426,10 +426,10 @@ function eventWords(e){
     case 'edit':return 'Changed '+Object.entries(d.changed||{}).map(([k,v])=>`${FIELD[k]||k} from ${showValue(k,(v||{}).from)} to ${showValue(k,(v||{}).to)}`).join('; ');
     case 'archive':return 'Removed';
     case 'restore':return 'Put back';
-    case 'tick':return (d.auto?`Ticked by itself: ${d.auto}`:'Ticked')+(d.day?` for ${fmtDay(d.day)}`:'');
+    case 'tick':return (d.auto?`Ticked by itself: ${d.auto}`:'Ticked')+(d.day?` for ${fmtDay(d.day)}`:'')+(d.with_task?' with its task':'')+(d.via?` in the ${d.via}`:'');
     case 'untick':{
       const others=(d.of||[]).filter(p=>p!==WHO[String(e.by||'').toLowerCase()]&&p!==e.by);
-      return 'Undid the tick'+(others.length?` of ${others.map(p=>NAME[p]||p).join(' and ')}`:'')+(d.day?` for ${fmtDay(d.day)}`:'');
+      return 'Undid the tick'+(others.length?` of ${others.map(p=>NAME[p]||p).join(' and ')}`:'')+(d.day?` for ${fmtDay(d.day)}`:'')+(d.via?` in the ${d.via}`:'');
     }
     case 'note':return 'Added a note';
     case 'reply':return 'Answered a note';
