@@ -2155,6 +2155,14 @@ async function walkFindDevice() {
   const activeId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
   const litBoxes = () => page.$$eval("#fDevice .device-card.is-on input", (els) => els.map((e) => e.value));
 
+  /* The landing card's words differ by hub since 9 November 2026: the 3D Print
+     Hub's are Chris's own (his Word document of that day, website commit
+     f01f7a3), the Mill Hub's are plan 080's with "cells". Neither leads with
+     the material any more, which is what plan 080 changed. */
+  const CARD = {
+    print: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
+    mill: "Tell us what you need made, how many and how soon. We show you the cells that fit best, up to three. Pick one and your request goes straight to it.",
+  };
   for (const [hub, key, origin, site] of [["3D Print Hub", "print", PRINT, "site"], ["Mill Hub", "mill", MILL, "cell"]]) {
     await openFindForm(page, `${origin}/find.html`);
     await step(`${hub}: the two boxes come first, nothing chosen, each with its one picture and its name`, async () => {
@@ -2237,7 +2245,9 @@ async function walkFindDevice() {
     });
     await step(`${hub}: the landing card says what the find form now asks`, async () => {
       await page.goto(`${origin}/`);
-      return has(await page.textContent("body"), `Tell us what you need made, how many and how soon. We show you the ${site}s that fit best, up to three. Pick one and your request goes straight to it.`, "the card");
+      const card = (await page.textContent('.hero-choice a[href="find.html"] p')).trim();
+      eq(card, CARD[key], "the card");
+      return eq(/\bmaterial\b/i.test(card), false, "the card leads with the material");
     });
   }
 
@@ -6576,9 +6586,11 @@ async function walkMovedPages() {
   }
 }
 
-/* The Consultancy agreements page (plan 086): the rail's ninth item, it makes,
-   revokes and reissues links through the worker, asking in place, never in a
-   pop-up, and writes to no table. Before the admin sync carries it, the old
+/* The Consultancy agreements page (plan 086): it sits in the rail directly
+   under Pipelines (the rail's source says so, and the rail has grown since:
+   Projects came in second on 10 November 2026, plan 091, so the walk checks
+   the place and not a count), it makes, revokes and reissues links through
+   the worker, asking in place, never in a pop-up, and writes to no table. Before the admin sync carries it, the old
    page stands and the checks wait. */
 async function walkConsultancy() {
   area = "The Consultancy agreements page (plan 086)";
@@ -6605,9 +6617,11 @@ async function walkConsultancy() {
   const { context, page, errors } = await visit(world, { seedAdmin: true });
   await page.goto(`${APEX}/admin/consultancy.html?slug=zz-walk-new&client=ZZ%20Walk%20New%20Ltd`);
   await page.waitForSelector("#link-1");
-  await step("the rail lights Consultancy, its ninth item, and a page opened directly has no Back", async () => {
+  await step("the rail lights Consultancy, directly under Pipelines, and a page opened directly has no Back", async () => {
     eq(await page.getAttribute('.rail a[aria-current="page"]', "href"), "consultancy.html", "the current section");
-    eq(await page.locator(".rail > .nav a").count(), 9, "the rail's sections");
+    const rail = await page.$$eval(".rail > .nav a", (els) => els.map((a) => a.getAttribute("href")));
+    eq(rail.filter((h) => h === "consultancy.html").length, 1, "Consultancy's items in the rail");
+    eq(rail[rail.indexOf("consultancy.html") - 1], "pipelines.html", "the item above Consultancy");
     eq(await page.isVisible("#back"), false, "Back");
   });
   await step("each state shows its word, paid and revoked folded away", async () => {
