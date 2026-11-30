@@ -821,8 +821,10 @@ const hubJourney = (h) => {
 // ================================================================ 7. money
 /* Plan 106 (live 25 November 2026).
    A host declares on its own page, /hub/account/declare/ (declare.js): one
-   line for each introduction, a value and its currency (GBP, EUR, USD, CAD,
-   AUD or ILS; no units), or "No revenue". The account page keeps one button
+   line for each introduction, a value and its currency (GBP, EUR, USD, CAD
+   or AUD; shekels were dropped on 25 November 2026, website #244, and any
+   other currency is converted and declared in US dollars; no units), or
+   "No revenue". The account page keeps one button
    to it (dashboard.js renderMonthsDeclarations).
    The clock is the worker's (declarations.js: newestListedMonth,
    declareByFor, monthsSection), read in Europe/London: a month is listed
@@ -833,14 +835,16 @@ const hubJourney = (h) => {
    The engine builds the month's statement at its next run (statements.py,
    in hourly-sync, so within two hours) and raises its invoice with no
    press, except where money_handlers.raise_without_a_press holds it: a test
-   account, a disputed line, a currency outside the six. So a ZZ host's
+   account, a disputed line, a currency outside the engine's own list (its
+   INVOICE_CURRENCIES still holds shekels, for statements raised before 25
+   November 2026). So a ZZ host's
    statement is left issued, with no fee_invoices row: nothing reaches Xero
    and there is nothing to void. Money offers "Raise invoice in Xero (test
    account)" on it; the runner never presses that. A nil return builds no
    statement at all.
    So this journey finishes over more than one run: an introduction is
    accepted in one month, and the month is declared from the 3rd of the next. */
-const CURRENCIES = ["GBP", "EUR", "USD", "CAD", "AUD", "ILS"];
+const CURRENCIES = ["GBP", "EUR", "USD", "CAD", "AUD"];
 const unsent = (m) => !!m && (m.state === "open" || m.state === "not_declared");
 /* The month the pages offer to declare: the newest not yet sent that owes a
    line (dashboard.js monthToDeclare; declare.js with no ?period=). */
@@ -939,7 +943,7 @@ const declare = {
       } },
     { id: "declare", once: true,
       does: "Opens the declaration page with no month in its address, as the engine's email does. Presses Send on the empty form; then types 10 in GBP on one introduction with a ZZ company and ticks No revenue on every other (No revenue on all when an earlier month carries a line)",
-      shows: "\"Declare <month>\", the newest month not yet sent; a line an introduction, by company; a value and one of six currencies, no Units; the empty form refused in words with nothing sent; the fee worked out as the value is typed; then \"Declared for <month>\" (all No revenue: asked once more, \"Send a nil return\"); the desk notice; the seeker gets no email",
+      shows: "\"Declare <month>\", the newest month not yet sent; a line an introduction, by company; a value and one of five currencies, no Units; the empty form refused in words with nothing sent; the fee worked out as the value is typed; then \"Declared for <month>\" (all No revenue: asked once more, \"Send a nil return\"); the desk notice; the seeker gets no email",
       run: async (ctx) => {
         const m = made(ctx), p = m.period;
         if (!p) wait("no month to declare was found");
