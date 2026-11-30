@@ -671,18 +671,34 @@
        height, centred on it, as nexpoint.co.uk/hub/ draws it. Sized outright (height and a square
        aspect, centred by inset and auto margins): an absolutely placed child of a flex box is not
        stretched to its insets, so nothing is left to the box's alignment. */
-    display: block; position: absolute; inset: 0; margin: auto; height: 100%; max-height: 520px; width: auto; aspect-ratio: 1 / 1;
+    display: block; position: absolute; inset: auto; top: 50%; left: 50%; margin: 0; aspect-ratio: 1 / 1;
+    /* The globe, much bigger (Will, 30 November 2026: "too small on the main page"). Side by side
+       with the copy it stands taller than the film it covers: 146% of the film's height, at most
+       640px, and never taller than the screen below the header. It is centred on the film box by
+       its own half-size (the translate below), so standing taller than the box moves nothing. */
+    height: min(146%, 640px, calc(100vh - 132px)); height: min(146%, 640px, calc(100svh - 132px)); width: auto;
     border-radius: 9999px; background: #0d1424; overflow: hidden;
+    /* a soft blue and green halo, so the dark planet sits on the light page rather than being stamped on it */
+    box-shadow: 0 0 0 1px rgba(61, 142, 235, 0.22), 0 0 72px 4px rgba(0, 92, 200, 0.30), 26px 30px 96px rgba(139, 197, 63, 0.24);
     z-index: 2; pointer-events: none;
     opacity: calc(1 - var(--np-g, 0));
-    transform: translate3d(0, calc(-42% * var(--np-g, 0)), 0) scale(calc(1 - 0.08 * var(--np-g, 0)));
+    transform: translate3d(-50%, calc(-50% - 42% * var(--np-g, 0)), 0) scale(calc(1 - 0.08 * var(--np-g, 0)));
     will-change: transform, opacity;
   }
   html.np-reveal .hero-reveal .globe-stage.is-gone { visibility: hidden; }
   @media (max-width: 1100px) {
     .hero-reveal { width: min(100%, 520px); aspect-ratio: auto; margin: 0 auto; justify-self: center; }
+    /* Stacked under the copy, the globe takes nearly the film's full width (it was the film's
+       height, about half the screen). The box keeps the film's shape, so it is given the room the
+       taller globe needs above and below: half of (94% - 56.25%) of its own width, which is the
+       same width its percentage margins are measured against, capped where the box stops at 520px
+       (less below, where the hero's own foot already gives room). */
+    html.np-reveal .hero-reveal { margin-top: calc(min(18.9%, 98px) + 6px); margin-bottom: calc(min(18.9%, 98px) - 16px); }
+    html.np-reveal .hero-reveal .globe-stage { height: auto; width: 94%;
+      box-shadow: 0 0 0 1px rgba(61, 142, 235, 0.22), 0 0 40px 2px rgba(0, 92, 200, 0.28), 12px 14px 48px rgba(139, 197, 63, 0.22); }
   }
   @media (prefers-reduced-motion: reduce) {
+    html.np-reveal .hero-reveal { margin-top: 0; margin-bottom: 0; }
     html.np-reveal .hero-reveal .globe-stage { display: none; }
     html.np-reveal .hero-film { opacity: 1; transform: none; pointer-events: auto; will-change: auto; }
     html.np-reveal .hero-film__play { opacity: 1; }
@@ -839,6 +855,49 @@
   #hub-teaser .btn--ghost-lg { color: #fff; border-color: rgba(255, 255, 255, 0.55); }
   #hub-teaser .btn--ghost-lg:hover { border-color: #fff; background: rgba(255, 255, 255, 0.08); }
   #hub-teaser ::selection { background: rgba(255, 255, 255, 0.35); color: #fff; }
+
+  /* ─── Movement (Will, 30 November 2026: the home page "looks a bit too clean"; more eye-catching
+     for a first visit, with no content changed). Movement only: no word, picture, link or order is
+     different, and every rule here is behind html.np-reveal or html.js-motion (both set by script
+     only when motion is welcome) or a pointer that can hover, so a visitor with motion switched off
+     sees the page exactly as it was. ─── */
+
+  /* 1. The hero arrives. The copy rises in line by line and the globe swells into place, on load.
+     The globe's keyframes name no end state: it lands on whatever the scroll reveal says it should
+     be at that moment, so a visitor who scrolls during the arrival is not fought. */
+  @keyframes np-rise { from { opacity: 0; transform: translate3d(0, 18px, 0); } to { opacity: 1; transform: none; } }
+  @keyframes np-globe-in { from { opacity: 0; scale: 0.88; } }
+  html.np-reveal .hero__title, html.np-reveal .hero__sub, html.np-reveal .hero__ctas, html.np-reveal .hero__hint { animation: np-rise 720ms var(--ease) both; }
+  html.np-reveal .hero__sub { animation-delay: 90ms; }
+  html.np-reveal .hero__ctas { animation-delay: 180ms; }
+  html.np-reveal .hero__hint { animation-delay: 260ms; }
+  html.np-reveal .hero-reveal .globe-stage { animation: np-globe-in 1100ms var(--ease) 100ms backwards; }
+
+  /* 2. Once a block has arrived, its entrance timing (640ms, with a stagger) is handed back, so a
+     card answers the mouse at once instead of after its old entrance delay. */
+  html.js-motion .enter.is-done { transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease), background var(--duration) var(--ease); transition-delay: 0s; }
+
+  /* 3. Cards and pictures answer the mouse. */
+  @media (hover: hover) {
+    .how-step, .cta-banner { transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease); }
+    .how-step:hover { transform: translateY(-3px); }
+    .cta-banner:hover { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(14, 22, 38, 0.08); }
+    .shot img { transition: transform 900ms var(--ease); }
+    .focus-item:hover .shot img, .svc-row__media:hover .shot img, .why__left:hover .shot img { transform: scale(1.04); }
+  }
+
+  /* 4. Pictures settle as their block arrives: a touch large, easing down to size. */
+  html.js-motion .enter .shot img, html.js-motion .enter .door__media img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
+  html.js-motion .enter:not(.is-in) .shot img, html.js-motion .enter:not(.is-in) .door__media img { transform: scale(1.08); }
+
+  /* 5. The four steps: the rule across the top of each is drawn over in blue as it arrives, one after the next. */
+  html.js-motion .how-step { position: relative; }
+  html.js-motion .how-step::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--np-blue); transform: scaleX(0); transform-origin: left center; transition: transform 900ms var(--ease); transition-delay: calc(var(--d, 0ms) + 240ms); }
+  html.js-motion .how-step.is-in::before { transform: scaleX(1); }
+  @media (max-width: 640px) {
+    /* the industry pictures are a swipe rail on a phone and do not use the entrance (see .focus-item.enter above) */
+    html.js-motion .focus-item.enter .shot img { transform: none; }
+  }
 </style>
 <!-- The globe-to-film reveal is switched on here, before the hero paints, so the
      film never flashes ahead of the globe. The reveal itself is driven by scroll
@@ -1538,11 +1597,46 @@
     root.classList.add('js-motion');
     const io = new IntersectionObserver((entries, obs) => {
       entries.forEach(en => {
-        if (en.isIntersecting) { en.target.classList.add('is-in'); obs.unobserve(en.target); }
+        if (en.isIntersecting) {
+          const el = en.target;
+          el.classList.add('is-in'); obs.unobserve(el);
+          // the entrance over (640ms and the longest stagger), the block takes its own hover timing back
+          setTimeout(() => el.classList.add('is-done'), 1000);
+        }
       });
     }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
     document.querySelectorAll('.enter').forEach(el => io.observe(el));
   }
+
+  // ─── The four numbers count up as the strip comes into view (Will, 30 November 2026) ───
+  // The words on the page are not changed: each number ends on exactly the text it was
+  // written with, and with motion off (or no script) it is never touched. The strip lies
+  // below the first screen, so the numbers are set to nought out of sight.
+  (function initCountUp() {
+    const strip = document.querySelector('.proof');
+    if (reduce || !strip || !('IntersectionObserver' in window)) return;
+    const nums = [];
+    strip.querySelectorAll('.proof__num').forEach(el => {
+      const text = el.textContent, m = text.match(/^([\d,]+)(\D*)$/);
+      if (m) nums.push({ el, text, to: parseInt(m[1].replace(/,/g, ''), 10), tail: m[2] });
+    });
+    if (!nums.length) return;
+    const show = (p) => nums.forEach(n => {
+      n.el.textContent = p >= 1 ? n.text : Math.round(n.to * p).toLocaleString('en-GB') + n.tail;
+    });
+    show(0);
+    new IntersectionObserver((ents, obs) => {
+      if (!ents.some(en => en.isIntersecting)) return;
+      obs.disconnect();
+      const DUR = 1500; let t0 = 0;
+      requestAnimationFrame(function step(now) {
+        if (!t0) t0 = now;
+        const p = Math.min(1, (now - t0) / DUR);
+        show(p >= 1 ? 1 : 1 - Math.pow(1 - p, 3));
+        if (p < 1) requestAnimationFrame(step);
+      });
+    }, { threshold: 0.5 }).observe(strip);
+  })();
 
   // ─── The hero reveal: the wheel is the scrubber ───
   // The hero pins for a viewport and a half of travel (the block after the
@@ -1585,15 +1679,18 @@
       return !!inner && inner.offsetHeight + NAV <= window.innerHeight;
     }
     function travel() { return Math.max(1, track.offsetHeight - stage.offsetHeight); }
-    // Not pinned: the reveal runs as the box rises through the viewport, from
-    // its top entering at the bottom edge (or its rest position, if it is
-    // already on screen) to its top reaching 30% down the screen, with at
-    // least 60% of a viewport of scroll so a wheel notch never snaps it.
+    // Not pinned (a phone, or a short screen): the globe is seen whole first
+    // (Will, 30 November 2026: it was too small, and here it was already fading
+    // as it came into view). The reveal waits until the globe's foot is on
+    // screen, and is over before the film's top reaches the header, with at
+    // least 30% of a viewport of scroll so it is never sudden. The globe is
+    // placed by its layout size: its drawn box moves while it leaves.
     function range() {
       const vh = window.innerHeight;
       const b0 = box.getBoundingClientRect().top + window.scrollY;
-      const startY = Math.max(0, b0 - vh);
-      return { startY, endY: Math.max(startY + vh * 0.6, b0 - vh * 0.3) };
+      const foot = b0 + (box.offsetHeight + globe.offsetHeight) / 2;
+      const endY = Math.max(vh * 0.3, b0 - NAV - 24);
+      return { startY: Math.max(0, Math.min(foot + 24 - vh, endY - vh * 0.3)), endY };
     }
     function readTarget() {
       if (pinned) { target = Math.min(1, Math.max(0, -track.getBoundingClientRect().top / travel())); return; }
@@ -1824,9 +1921,15 @@
       }
     }
 
+    /* Sixteen points across the six regions the home page names (Will, 30 November 2026: seven left
+       the globe quiet). The first seven keep their places in the list: the still frame for reduced
+       motion names two pairs by position. */
     const HUBS = [
       { lat: 40, lon: -96 }, { lat: 54, lon: -2 }, { lat: 50, lon: 12 },
-      { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -25, lon: 134 }, { lat: -41, lon: 173 },
+      { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -33.9, lon: 151.2 }, { lat: -41, lon: 173 },
+      { lat: 34, lon: -118 }, { lat: 43.7, lon: -79.4 }, { lat: 40.4, lon: -3.7 }, { lat: 59.3, lon: 18 },
+      { lat: 41, lon: 29 }, { lat: 19, lon: 72.9 }, { lat: 1.3, lon: 103.8 }, { lat: 35.7, lon: 139.7 },
+      { lat: -32, lon: 115.9 },
     ].map(h => toVec(h.lat, h.lon));
 
     function slerp(a, b, t) {
@@ -1849,24 +1952,50 @@
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+      cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.43;
     }
 
     const arcs = [];
     let lastSpawn = 0;
 
-    function spawnArc(now) {
-      if (arcs.length >= 4) return;
+    /* A streak is only ever drawn whole (Will, 30 November 2026: streaks were being cut off by the
+       round frame, or broke off where an end turned out of view). Before one starts, its whole flight
+       is checked against the globe as it will have turned by the time the streak is gone: both ends
+       and every point between must face the visitor and stay inside the frame. A streak that would
+       be cut is not started; one that only just misses flies lower. */
+    const ARC_DUR = 2600, ARC_MAX = 5;
+    function arcFits(A, B, k, rot0) {
+      const reach = (Math.min(W, H) / 2 - 16) / R;
+      for (let r = 0; r <= 2; r++) {
+        const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20, p = slerp(A, B, t), lift = 1 + k * Math.sin(Math.PI * t);
+          if (-p.x * s + p.z * c < 0.14) return false;
+          const x = (p.x * c + p.z * s) * lift, y = p.y * lift;
+          if (x * x + y * y > reach * reach) return false;
+        }
+      }
+      return true;
+    }
+    function spawnArc(now, rot) {
+      if (arcs.length >= ARC_MAX || !R) return;
       const front = [];
-      for (let i = 0; i < HUBS.length; i++) if (HUBS[i]._z > 0.22) front.push(i);
+      /* which points face the visitor now, worked out here rather than read from the last frame, so the first streak starts with the first frame */
+      const c0 = Math.cos(rot), s0 = Math.sin(rot);
+      for (let i = 0; i < HUBS.length; i++) if (-HUBS[i].x * s0 + HUBS[i].z * c0 > 0.14) front.push(i);
       if (front.length < 2) return;
-      const i = front[(Math.random() * front.length) | 0];
-      let j = front[(Math.random() * front.length) | 0], guard = 0;
-      while (j === i && guard++ < 6) j = front[(Math.random() * front.length) | 0];
-      if (i === j) return;
-      const A = HUBS[i], B = HUBS[j];
-      if (A.x * B.x + A.y * B.y + A.z * B.z < 0) return;
-      arcs.push({ a: i, b: j, t0: now, dur: 2600 });
+      for (let tries = 0; tries < 10; tries++) {
+        const i = front[(Math.random() * front.length) | 0], j = front[(Math.random() * front.length) | 0];
+        if (i === j) continue;
+        if (arcs.some(a => (a.a === i && a.b === j) || (a.a === j && a.b === i))) continue;
+        const A = HUBS[i], B = HUBS[j];
+        const d = A.x * B.x + A.y * B.y + A.z * B.z;
+        if (d > 0.975 || d < 0.1) continue; /* too close to read as a journey, or too far round the globe */
+        const want = 0.1 + 0.3 * Math.acos(d) / (Math.PI / 2);
+        for (const k of [want, want * 0.7, want * 0.45]) {
+          if (arcFits(A, B, k, rot)) { arcs.push({ a: i, b: j, t0: now, dur: ARC_DUR, k: k }); return; }
+        }
+      }
     }
 
     function frame(now, rot) {
@@ -1928,7 +2057,7 @@
           if (t > drawTo) break;
           const sp = slerp(A, B, t);
           if (-sp.x * sinA + sp.z * cosA < -0.08) break;
-          const lift = 1 + 0.42 * Math.sin(Math.PI * t);
+          const lift = 1 + arc.k * Math.sin(Math.PI * t);
           const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
           const sy = cy - sp.y * lift * R;
           if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
@@ -1940,7 +2069,7 @@
           const pt = Math.min(1, (life - 0.2) / 0.72);
           const sp = slerp(A, B, pt);
           if (-sp.x * sinA + sp.z * cosA >= -0.08) {
-            const lift = 1 + 0.42 * Math.sin(Math.PI * pt);
+            const lift = 1 + arc.k * Math.sin(Math.PI * pt);
             const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
             const sy = cy - sp.y * lift * R;
             ctx.save();
@@ -1974,8 +2103,8 @@
       const drawStatic = () => {
         resize();
         arcs.length = 0;
-        arcs.push({ a: 1, b: 0, t0: 200, dur: 2600 });
-        arcs.push({ a: 2, b: 4, t0: 200, dur: 2600 });
+        arcs.push({ a: 1, b: 0, t0: 200, dur: 2600, k: 0.3 });
+        arcs.push({ a: 2, b: 4, t0: 200, dur: 2600, k: 0.3 });
         frame(1500, 0.35);
       };
       drawStatic();
@@ -1989,7 +2118,7 @@
     function loop(ts) {
       if (lastT == null) lastT = ts;
       rotation += ROT_SPEED * (ts - lastT); lastT = ts;
-      if (ts - lastSpawn > 950) { spawnArc(ts); lastSpawn = ts; }
+      if (ts - lastSpawn > 700) { spawnArc(ts, rotation); lastSpawn = ts; }
       frame(ts, rotation);
       if (running) raf = requestAnimationFrame(loop);
     }

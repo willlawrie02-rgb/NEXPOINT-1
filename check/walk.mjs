@@ -4901,20 +4901,26 @@ async function walkHomepage() {
   };
   await step("the globe stands over the film until the visitor scrolls, then gives way, and comes back at the top", async () => {
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(900);
+    // 30 November 2026: the globe swells into place on load (1.2 s); it is measured once it has landed
+    await page.waitForTimeout(1500);
     const got = await page.evaluate(() => {
       const v = document.getElementById("heroFilm"), stage = document.querySelector(".hero-reveal .globe-stage");
       const box = document.querySelector(".hero-reveal").getBoundingClientRect(), g = stage.getBoundingClientRect();
-      // 9 November 2026 (Will): the Global Portal's globe, a round disc at the film box's height (at most
-      // 520px), centred on it; it no longer stands taller than the box
-      const want = Math.min(Math.round(box.height), 520);
-      return { globeFillsItsBox: Math.abs(g.width - g.height) <= 1 && Math.abs(Math.round(g.height) - want) <= 1 && g.width > 300 &&
-          Math.abs((g.left + g.width / 2) - (box.left + box.width / 2)) <= 1,
+      // 9 November 2026 (Will): the Global Portal's globe, a round disc centred on the film box.
+      // 30 November 2026 (Will: "too small on the main page"): it stands taller than the film it
+      // covers, 146% of the box's height, at most 640px and never taller than the screen below the
+      // header; it is centred on the box both ways and stays clear of the header
+      const want = Math.min(box.height * 1.46, 640, window.innerHeight - 132);
+      const nav = document.querySelector("header.navbar").getBoundingClientRect();
+      return { globeFillsItsBox: Math.abs(g.width - g.height) <= 1 && Math.abs(g.height - want) <= 1.5 && g.width > 400 &&
+          Math.abs((g.left + g.width / 2) - (box.left + box.width / 2)) <= 1 &&
+          Math.abs((g.top + g.height / 2) - (box.top + box.height / 2)) <= 1 &&
+          g.top >= nav.bottom && g.bottom <= window.innerHeight && g.right <= window.innerWidth,
         globeStays: !stage.classList.contains("is-gone") && getComputedStyle(stage).visibility !== "hidden",
         films: document.querySelectorAll("video").length, sections: document.querySelectorAll("section#film").length, controls: v.controls };
     });
     eq([got.globeFillsItsBox, got.globeStays, got.films, got.sections, got.controls], [true, true, 1, 0, false],
-      "the globe fills its box, still there with no scroll, films on the page, a film section, controls before play");
+      "the globe at its size and centred on the film box, still there with no scroll, films on the page, a film section, controls before play");
     eq(await scrollUntil(() => document.querySelector(".hero-reveal .globe-stage").classList.contains("is-gone") &&
       document.querySelector(".hero-reveal .hero-film").classList.contains("is-live")), true, "the globe gone and the film in, on the way down");
     const after = await page.evaluate(() => {
