@@ -807,9 +807,15 @@ function signBoxForNewcomer(){
     }
   }
 
+  /* Sixteen points across the six regions the home page names (Will, 30 November 2026: seven left
+     the globe quiet). The first seven keep their places in the list: the still frame for reduced
+     motion names two pairs by position. */
   const HUBS = [
     { lat: 40, lon: -96 }, { lat: 54, lon: -2 }, { lat: 50, lon: 12 },
-    { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -25, lon: 134 }, { lat: -41, lon: 173 },
+    { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -33.9, lon: 151.2 }, { lat: -41, lon: 173 },
+    { lat: 34, lon: -118 }, { lat: 43.7, lon: -79.4 }, { lat: 40.4, lon: -3.7 }, { lat: 59.3, lon: 18 },
+    { lat: 41, lon: 29 }, { lat: 19, lon: 72.9 }, { lat: 1.3, lon: 103.8 }, { lat: 35.7, lon: 139.7 },
+    { lat: -32, lon: 115.9 },
   ].map(h => toVec(h.lat, h.lon));
 
   function slerp(a, b, t) {
@@ -830,24 +836,50 @@ function signBoxForNewcomer(){
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.43;
   }
 
   const arcs = [];
   let lastSpawn = 0;
 
-  function spawnArc(now) {
-    if (arcs.length >= 4) return;
+  /* A streak is only ever drawn whole (Will, 30 November 2026: streaks were being cut off by the
+     round frame, or broke off where an end turned out of view). Before one starts, its whole flight
+     is checked against the globe as it will have turned by the time the streak is gone: both ends
+     and every point between must face the visitor and stay inside the frame. A streak that would
+     be cut is not started; one that only just misses flies lower. */
+  const ARC_DUR = 2600, ARC_MAX = 5;
+  function arcFits(A, B, k, rot0) {
+    const reach = (Math.min(W, H) / 2 - 16) / R;
+    for (let r = 0; r <= 2; r++) {
+      const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20, p = slerp(A, B, t), lift = 1 + k * Math.sin(Math.PI * t);
+        if (-p.x * s + p.z * c < 0.14) return false;
+        const x = (p.x * c + p.z * s) * lift, y = p.y * lift;
+        if (x * x + y * y > reach * reach) return false;
+      }
+    }
+    return true;
+  }
+  function spawnArc(now, rot) {
+    if (arcs.length >= ARC_MAX || !R) return;
     const front = [];
-    for (let i = 0; i < HUBS.length; i++) if (HUBS[i]._z > 0.22) front.push(i);
+    /* which points face the visitor now, worked out here rather than read from the last frame, so the first streak starts with the first frame */
+    const c0 = Math.cos(rot), s0 = Math.sin(rot);
+    for (let i = 0; i < HUBS.length; i++) if (-HUBS[i].x * s0 + HUBS[i].z * c0 > 0.14) front.push(i);
     if (front.length < 2) return;
-    const i = front[(Math.random() * front.length) | 0];
-    let j = front[(Math.random() * front.length) | 0], guard = 0;
-    while (j === i && guard++ < 6) j = front[(Math.random() * front.length) | 0];
-    if (i === j) return;
-    const A = HUBS[i], B = HUBS[j];
-    if (A.x * B.x + A.y * B.y + A.z * B.z < 0) return;
-    arcs.push({ a: i, b: j, t0: now, dur: 2600 });
+    for (let tries = 0; tries < 10; tries++) {
+      const i = front[(Math.random() * front.length) | 0], j = front[(Math.random() * front.length) | 0];
+      if (i === j) continue;
+      if (arcs.some(a => (a.a === i && a.b === j) || (a.a === j && a.b === i))) continue;
+      const A = HUBS[i], B = HUBS[j];
+      const d = A.x * B.x + A.y * B.y + A.z * B.z;
+      if (d > 0.975 || d < 0.1) continue; /* too close to read as a journey, or too far round the globe */
+      const want = 0.1 + 0.3 * Math.acos(d) / (Math.PI / 2);
+      for (const k of [want, want * 0.7, want * 0.45]) {
+        if (arcFits(A, B, k, rot)) { arcs.push({ a: i, b: j, t0: now, dur: ARC_DUR, k: k }); return; }
+      }
+    }
   }
 
   function frame(now, rot) {
@@ -909,7 +941,7 @@ function signBoxForNewcomer(){
         if (t > drawTo) break;
         const sp = slerp(A, B, t);
         if (-sp.x * sinA + sp.z * cosA < -0.08) break;
-        const lift = 1 + 0.42 * Math.sin(Math.PI * t);
+        const lift = 1 + arc.k * Math.sin(Math.PI * t);
         const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
         const sy = cy - sp.y * lift * R;
         if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
@@ -921,7 +953,7 @@ function signBoxForNewcomer(){
         const pt = Math.min(1, (life - 0.2) / 0.72);
         const sp = slerp(A, B, pt);
         if (-sp.x * sinA + sp.z * cosA >= -0.08) {
-          const lift = 1 + 0.42 * Math.sin(Math.PI * pt);
+          const lift = 1 + arc.k * Math.sin(Math.PI * pt);
           const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
           const sy = cy - sp.y * lift * R;
           ctx.save();
@@ -955,8 +987,8 @@ function signBoxForNewcomer(){
     const drawStatic = () => {
       resize();
       arcs.length = 0;
-      arcs.push({ a: 1, b: 0, t0: 200, dur: 2600 });
-      arcs.push({ a: 2, b: 4, t0: 200, dur: 2600 });
+      arcs.push({ a: 1, b: 0, t0: 200, dur: 2600, k: 0.3 });
+      arcs.push({ a: 2, b: 4, t0: 200, dur: 2600, k: 0.3 });
       frame(1500, 0.35);
     };
     drawStatic();
@@ -970,7 +1002,7 @@ function signBoxForNewcomer(){
   function loop(ts) {
     if (lastT == null) lastT = ts;
     rotation += ROT_SPEED * (ts - lastT); lastT = ts;
-    if (ts - lastSpawn > 950) { spawnArc(ts); lastSpawn = ts; }
+    if (ts - lastSpawn > 700) { spawnArc(ts, rotation); lastSpawn = ts; }
     frame(ts, rotation);
     if (running) raf = requestAnimationFrame(loop);
   }
