@@ -605,6 +605,12 @@ up in order, a beat apart; the dead hold at the end is shorter.
   }
   function tick(){
     raf = 0;
+    /* no stage, no frame: on the stacked page (a phone, a tablet, a short window) the
+       film's cue still calls reveal(), and a frame written then marked the doors inert
+       at progress 0, so the four cards stopped answering clicks and hover about two
+       seconds after load (Will, 30 November 2026). apply() starts the frames again if
+       the stage comes on. */
+    if (!on) return;
     const k = glide ? 1 : LERP;   // a glide is already eased: follow it exactly
     if (cur < 0) cur = target; else cur += (target - cur) * k;
     if (Math.abs(target - cur) < 0.0005) cur = target;
