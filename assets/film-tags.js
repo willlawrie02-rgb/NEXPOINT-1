@@ -13,14 +13,12 @@ window.NP_FILM_TAGS = {
     { from: 81.7, to: 89.5, label: 'Enter the Global Portal', href: 'https://nexpoint.co.uk/hub/' },
     { from: 89.52, to: 95.42, label: 'Explore the 3D Print Hub', href: 'https://printhub.nexpoint.co.uk/' },
     { from: 95.42, to: 99.5, label: 'Explore the Mill Hub', href: 'https://millhub.nexpoint.co.uk/' },
-    { from: 99.5, to: 107.6, label: 'See the Opportunities Board', href: 'https://opportunities.nexpoint.co.uk/' },
     { from: 113.06, label: 'Request an intro call', href: '#book' },
   ] },
   /* One trusted network, four areas (v2) */
   portal: { length: 90.48, tags: [
     { from: 9.68, to: 16.56, label: 'Explore the 3D Print Hub', href: 'https://printhub.nexpoint.co.uk/' },
     { from: 17.18, to: 25.66, label: 'Explore the Mill Hub', href: 'https://millhub.nexpoint.co.uk/' },
-    { from: 26.56, to: 37.56, label: 'See the Opportunities Board', href: 'https://opportunities.nexpoint.co.uk/' },
     { from: 49.64, to: 62.04, label: 'Create your account', href: 'https://nexpoint.co.uk/hub/?join=1', strangers: true },
     { from: 63.2, to: 77, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
     { from: 78.32, label: 'Create your account', href: 'https://nexpoint.co.uk/hub/?join=1', strangers: true },

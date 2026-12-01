@@ -30,6 +30,48 @@
       location.replace(apex + '/hub/?signin=1&return=' + encodeURIComponent(location.href));
   }, 20000);
 </script>
+<script>
+  /* COMING SOON (Will, 1 December 2026): the board is not ready, so every
+     visitor sees the Coming soon panel, signed in or not, and the page reads
+     nothing from the API. Will and Chris open the real board with a private
+     link, ?preview=<the secret>, once per browser: the secret is held here
+     only as its SHA-256, the browser remembers it in localStorage, and
+     ?preview=off forgets it. It is a curtain, not a lock: the opportunities
+     themselves still need a signed-in hub account. To take the sign down,
+     delete this script, the one straight after <body>, the .board-soon
+     section and the html[data-board] styles. */
+  (function () {
+    var KEY = 'np-board-preview';
+    var HASH = '024f7507b64af825d5e7e7bcea69160e5e24db7e3d3c8ea9a719a3d1ed49f38b';
+    var open = false;
+    try { open = localStorage.getItem(KEY) === '1'; } catch (e) { /* no storage: the sign stays */ }
+    window.NP_BOARD_SOON = !open;
+    document.documentElement.setAttribute('data-board', open ? 'open' : 'soon');
+    var q = new URLSearchParams(location.search).get('preview');
+    if (q === null) return;
+    var u = new URL(location.href); u.searchParams.delete('preview');
+    var clean = u.pathname + u.search + u.hash;
+    if (q === 'off') { try { localStorage.removeItem(KEY); } catch (e) { /* nothing held */ } location.replace(clean); return; }
+    if (!(window.crypto && crypto.subtle && window.TextEncoder)) return;
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)).then(function (buf) {
+      var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      if (hex !== HASH) return;
+      try { localStorage.setItem(KEY, '1'); } catch (e) { return; }
+      location.replace(clean);
+    });
+  })();
+</script>
+<style>
+  .board-soon{display:none}
+  html[data-board="soon"] .board-soon{display:block}
+  html[data-board="soon"] body > section:not(.board-soon),
+  html[data-board="soon"] .hub-switch a[aria-current],
+  html[data-board="soon"] .nav-links a[aria-current],
+  html[data-board="soon"] .crumbs,
+  html[data-board="soon"] .footer__col--board{display:none}
+  .board-soon .soon-media{margin:0;border-radius:var(--radius-xl);overflow:hidden;border:1px solid var(--border-card);background:#fff;box-shadow:0 16px 40px rgba(14,22,38,.08)}
+  .board-soon .soon-media img{display:block;width:100%;height:auto}
+</style>
 <link rel="icon" href="assets/nexpoint-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,7 +79,7 @@
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
 <link rel="stylesheet" href="https://nexpoint.co.uk/assets/film-tags.css?v=1">
-<script src="https://nexpoint.co.uk/assets/film-tags.js?v=1" defer></script>
+<script src="https://nexpoint.co.uk/assets/film-tags.js?v=2" defer></script>
 <style>
   :root{
     --font-display:'Montserrat',system-ui,sans-serif;--font-body:'Inter',system-ui,sans-serif;
@@ -110,9 +152,9 @@
   @media(max-width:560px){.np-map{height:200px}}
   .notice-warn{display:inline-flex;align-items:center;gap:8px;font:600 12px/1.4 var(--font-body);color:#F5C26B;background:rgba(245,166,35,.14);border:1px solid rgba(245,166,35,.38);border-radius:9999px;padding:7px 13px;cursor:pointer}
   .notice-warn:hover{background:rgba(245,166,35,.22)}
-  @media(max-width:1080px) and (min-width:901px){.wordmark img{height:46px}.nav-links{gap:18px}[data-np-account-slot]{gap:18px}.nav-links a{font-size:11.5px;letter-spacing:.03em}#navAccess,[data-np-account-slot] .btn{padding:11px 16px}}
+  @media(max-width:1080px) and (min-width:901px){.wordmark img{height:46px}.nav-links{gap:18px}[data-np-account-slot]{gap:18px}.nav-links a{font-size:11.5px;letter-spacing:.03em}[data-np-account-slot] .btn{padding:11px 16px}}
   @media(max-width:900px){.nav-links a.hide-m{display:none}}
-  @media(max-width:600px){.nav{height:62px}.nav-links{gap:12px}[data-np-account-slot]{gap:12px}#navAccess,[data-np-account-slot] .btn{padding:10px 14px;font-size:13px}}
+  @media(max-width:600px){.nav{height:62px}.nav-links{gap:12px}[data-np-account-slot]{gap:12px}[data-np-account-slot] .btn{padding:10px 14px;font-size:13px}}
   /* mobile hub switcher: hubs stay one tap away below 900px (ported from hub/assets/portal.css) */
   .hub-switch{display:none}
   @media(max-width:900px){
@@ -559,6 +601,14 @@
 </style>
 </head>
 <body data-np-wall>
+<script>
+  /* COMING SOON: the sign is for everyone, so the wall stands down. No stranger
+     is sent to the sign-in door, and the private link opens the board without a
+     hub account (you and Chris have none). Deleting this restores the wall. */
+  document.body.removeAttribute('data-np-wall');
+  document.body.setAttribute('data-np-open', '');
+  if (window.NP_WALL_TIMER) { clearTimeout(window.NP_WALL_TIMER); window.NP_WALL_TIMER = null; }
+</script>
 
 <div class="scroll-progress" aria-hidden="true"></div>
 
@@ -573,14 +623,17 @@
       <a href="https://millhub.nexpoint.co.uk/" class="hide-m">Mill Hub</a>
       <a href="#briefs" class="hide-m" aria-current="page">Opportunities Board</a>
       <button class="btn btn-outline" type="button" onclick="talkToDesk()">Talk to the desk</button>
-      <span data-np-account-slot><a href="#" id="navSignIn" onclick="event.preventDefault();openSignIn()">Sign in</a></span>
+      <!-- The slot starts with both signed-out controls, as assets/hub-account.js draws them, so
+           the header is already the width a stranger will see (Will, 1 December 2026). Create
+           your hub account used to sit outside the slot (#navAccess) and was taken away once
+           the module answered, which slid the links 215px for a signed-in visitor. -->
+      <span data-np-account-slot><a href="#" id="navSignIn" data-np-signin onclick="event.preventDefault();openSignIn()">Sign in</a> <button class="btn btn-primary" type="button" data-np-join onclick="openGate()">Create your hub account</button></span>
       <!-- A visitor this browser last saw signed in gets their chip drawn now, before
            the first paint, from the label assets/hub-account.js remembers: the chip and the
            signed-out controls are different widths, so drawing it only once the account
            check answered slid the links and Talk to the desk sideways (Will,
            1 December 2026). The module redraws the slot with the real state either way. -->
       <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
-      <button class="btn btn-primary" id="navAccess" onclick="openGate()">Create your hub account</button>
     </nav>
   </div>
 </header>
@@ -595,6 +648,28 @@
 <div class="container">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="https://nexpoint.co.uk/hub/">Global Portal</a><span class="sep">/</span><b>Opportunities Board</b></nav>
 </div>
+
+<!-- COMING SOON (Will, 1 December 2026): what every visitor sees until the board opens -->
+<section class="hero board-soon" id="soon">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="container">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow eyebrow--green">Coming soon</span>
+        <h1>The Opportunities Board <em>opens soon.</em></h1>
+        <p class="lede">Companies across orthotics and prosthetics will post what they offer and what they need here, named or anonymous, and we will introduce the ones that fit. We are getting the board ready now. Until it opens, the 3D Print Hub and the Mill Hub are live.</p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="https://printhub.nexpoint.co.uk/">Enter the 3D Print Hub</a>
+          <a class="btn btn-outline" href="https://millhub.nexpoint.co.uk/">Enter the Mill Hub</a>
+          <a class="btn btn-ghost" href="https://nexpoint.co.uk/hub/">Back to the Global Portal</a>
+        </div>
+      </div>
+      <figure class="soon-media">
+        <img src="https://nexpoint.co.uk/hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893">
+      </figure>
+    </div>
+  </div>
+</section>
 
 <!-- HERO -->
 <section class="hero">
@@ -762,7 +837,7 @@
       <a href="https://nexpoint.co.uk/" aria-label="NexPoint home"><img src="assets/nexpoint-logo.png" alt="NexPoint" width="44" height="44" loading="lazy"></a>
       <p>The commercial bridge for Orthotics &amp; Prosthetics worldwide. Global reach across UK, EU, North America, Middle East, Australia and Asia.</p>
     </div>
-    <div class="footer__col">
+    <div class="footer__col footer__col--board">
       <h5>The Network</h5>
       <ul>
         <li><a href="#briefs">Opportunities</a></li>
@@ -936,6 +1011,7 @@ function showBoardState(){
 const BRIEFS_TIMEOUT_MS=15000;
 let briefsLoading=false;
 async function loadBriefs(){
+  if(window.NP_BOARD_SOON) return;   // COMING SOON: the sign reads nothing from the API
   if(briefsLoading) return;
   briefsLoading=true;
   const retry=document.getElementById('boardRetry');
@@ -960,7 +1036,9 @@ async function loadBriefs(){
 }
 render('all');showBoardState();
 /* Once the hub account is known signed in: the wall has already sent a
-   stranger to the door, so this runs for account holders only. */
+   stranger to the door, so this runs for account holders only. (While the
+   Coming soon sign is up the wall is down, and a stranger on the private
+   link sees the board locked, as the page drew it before the wall.) */
 if(window.NPAccount&&NPAccount.user) loadBriefs();
 else document.addEventListener('npaccount:change',function once(){
   if(window.NPAccount&&NPAccount.user){ document.removeEventListener('npaccount:change',once); loadBriefs(); }
@@ -1652,12 +1730,9 @@ function syncMemberFromAccount(){
   unlock(true);
 }
 document.addEventListener('npaccount:change',syncMemberFromAccount);
-/* Once hub-account.js has rendered the slot it carries the right control for either state:
-   the chip when signed in, its own Sign in and Create your hub account when signed out. The
-   page's #navAccess button then stands down, so the header never shows two Create buttons
-   (audit plan 009). Until the module answers, and if it never loads, #navAccess stays. */
-function hideNavAccessOnceSlotIsLive(){ const b=document.getElementById('navAccess'); if(b && window.NPAccount) b.style.display='none'; }
-document.addEventListener('npaccount:change',hideNavAccessOnceSlotIsLive);
+/* The header's Create your hub account lives in the account slot from the start (1 December
+   2026), so hub-account.js redraws it with the slot and the header never shows two (audit
+   plan 009). If the module never loads, the slot's own controls stay. */
 syncMemberFromAccount();   // covers the case where NPAccount finished its /auth/me check before this listener was attached
 </script>
 </body>

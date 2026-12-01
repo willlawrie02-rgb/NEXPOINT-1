@@ -26,7 +26,7 @@
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
 <link rel="stylesheet" href="assets/film-tags.css?v=1" />
-<script src="assets/film-tags.js?v=1" defer></script>
+<script src="assets/film-tags.js?v=2" defer></script>
 
 <style>
   :root {
@@ -753,7 +753,30 @@
   .door .go .material-symbols-outlined { font-size: 16px; transition: transform var(--duration) var(--ease); }
   a.door:hover .go .material-symbols-outlined { transform: translateX(3px); }
   .door--soon .door__media img { filter: saturate(0.5) opacity(0.85); }
+  .door p + p { margin-top: 10px; }
+  .door__body > p { flex: 0 0 auto; }
+  .door__body > p:last-of-type { flex: 1 0 auto; }
+  .door .door__btn { margin-top: 20px; align-self: flex-start; }
   @media (max-width: 640px) { .doors { grid-template-columns: minmax(0, 1fr); } }
+
+  /* The Coming soon doors' forms, in a native dialog (1 December 2026) */
+  .list-dialog { width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border-card); border-radius: 12px; background: var(--surface); color: var(--fg); box-shadow: 0 24px 64px rgba(14, 22, 38, 0.22); }
+  .list-dialog::backdrop { background: rgba(14, 22, 38, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .list-dialog__inner { padding: clamp(24px, 4vw, 36px); }
+  .list-dialog__close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #4A5462; cursor: pointer; }
+  .list-dialog__close:hover { background: rgba(14, 22, 38, 0.06); color: var(--fg); }
+  .list-dialog h2 { font: 700 clamp(20px, 2.2vw, 24px)/1.2 var(--font-display); letter-spacing: -0.015em; margin: 0 40px 8px 0; color: var(--fg); }
+  .list-dialog .list-lead { font: 400 15px/1.55 var(--font-body); color: #4A5462; margin: 0 0 22px; }
+  .list-dialog .list-field { margin-bottom: 14px; }
+  .list-dialog label { display: block; font: 600 12px/1.3 var(--font-body); color: var(--fg); margin-bottom: 6px; }
+  .list-dialog input:not([name="np_check"]), .list-dialog textarea { width: 100%; box-sizing: border-box; background: #fff; color: var(--fg); border: 1px solid var(--border-card); border-radius: 4px; padding: 11px 13px; font: 400 15px/1.3 var(--font-body); outline: none; }
+  .list-dialog textarea { min-height: 96px; resize: vertical; }
+  .list-dialog input:focus, .list-dialog textarea:focus { border-color: var(--np-blue); }
+  .list-dialog .list-actions { margin-top: 20px; }
+  .list-dialog .list-error { margin: 14px 0 0; font: 500 14px/1.45 var(--font-body); color: #B42318; }
+  .list-dialog .list-ok { text-align: center; }
+  .list-dialog .list-ok__icon { width: 48px; height: 48px; margin: 4px auto 14px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 197, 63, 0.16); color: #477616; }
+  .list-dialog .list-ok h2 { margin: 0 0 8px; }
 
   /* The four steps of an introduction */
   .how-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.6vw, 40px); }
@@ -1050,6 +1073,9 @@
       <span class="portal-step__cta">See how the Global Portal works <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
     </a>
 
+    <!-- The four doors carry the Global Portal's own words, buttons and destinations
+         (Will, 1 December 2026: "identical, and they should go to the exact same places").
+         A door that is Coming soon is not a link: its button is the way in. -->
     <div class="doors">
       <a class="door enter enter--up" style="--d:0ms;" href="https://printhub.nexpoint.co.uk/">
         <div class="door__media">
@@ -1058,8 +1084,9 @@
         </div>
         <div class="door__body">
           <h3>3D Print Hub</h3>
-          <p>Qualified labs with production 3D printers offer spare capacity to the clinics and labs around them, so printed devices arrive without buying a 3D printer.</p>
-          <span class="go">Enter the 3D Print Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A global space where qualified labs with 3D print capacity, for insoles, AFOs, braces or other O&amp;P products, can be found by those seeking or exploring 3D printing options.</p>
+          <p>For labs with production capacity to offer, and for anyone exploring the idea of using a lab to 3D print their designs.</p>
+          <span class="go">Explore the 3D Print Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
         </div>
       </a>
 
@@ -1070,35 +1097,47 @@
         </div>
         <div class="door__body">
           <h3>Mill Hub</h3>
-          <p>Your production line inside someone else's factory: milled and moulded insoles made as your own line, to your standard, at a price per pair.</p>
-          <span class="go">Enter the Mill Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A space to find providers with production-level capacity for milled or formed custom insoles, run as your own facility inside a partner's plant in economically viable zones. Your facility, without the staffing or sourcing challenges.</p>
+          <p>For anyone considering or exploring the idea of outsourcing their custom insole production whilst staying in control of their brand and quality.</p>
+          <span class="go">Explore the Mill Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
         </div>
       </a>
 
-      <a class="door enter enter--up" style="--d:140ms;" href="https://opportunities.nexpoint.co.uk/">
+      <div class="door door--soon enter enter--up" style="--d:140ms;">
         <div class="door__media">
           <img src="hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893" loading="lazy" />
-          <span class="door__status"><span class="live-dot"></span>Live</span>
+          <span class="door__status door__status--soon">Coming soon</span>
         </div>
         <div class="door__body">
           <h3>Opportunities Board</h3>
-          <p>Products, materials, technology, partners, and companies looking to buy or sell, as vetted opportunities, named or anonymised as each owner chooses. Nothing is sold on the page; you request an introduction.</p>
-          <span class="go">Browse the board <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
+          <p>For companies looking to expand their sales, and for those looking for ways to improve their workflows or remove unwanted manual processes.</p>
+          <button class="btn btn--primary door__btn" type="button" data-list="board">Register your interest</button>
         </div>
-      </a>
+      </div>
 
-      <a class="door door--soon enter enter--up" style="--d:210ms;" href="https://nexpoint.co.uk/hub/">
+      <div class="door door--soon enter enter--up" style="--d:210ms;">
         <div class="door__media">
           <img src="hub/assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" width="1600" height="893" loading="lazy" />
           <span class="door__status door__status--soon">Coming soon</span>
         </div>
         <div class="door__body">
           <h3>Education</h3>
-          <p>Webinars and articles for the whole community, from the people on the hubs: what the new 3D printers and materials actually do, and what is coming next.</p>
-          <span class="go">Join the waiting list <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A space where the best minds and ideas in O&amp;P and related technology reach a global audience. It will showcase new and up-and-coming technology, share case studies and offer articles, all aimed at giving our community more knowledge, awareness and confidence.</p>
+          <button class="btn btn--primary door__btn" type="button" data-list="education">Put me on the list</button>
         </div>
-      </a>
+      </div>
     </div>
+
+    <!-- The two Coming soon doors' forms (Will, 1 December 2026), the home page's copies of
+         the Global Portal's (hub/assets/portal.js: openEducationList, openBoardInterest),
+         posting the same requests to the worker. -->
+    <dialog class="list-dialog" id="listDialog" aria-labelledby="listTitle">
+      <button class="list-dialog__close" type="button" data-list-close aria-label="Close">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+      <div id="listContent"></div>
+    </dialog>
 
     <div class="cta-banner">
       <div class="cta-banner__text">
@@ -2339,6 +2378,93 @@
   }
 
   render();
+})();
+</script>
+<script>
+/* The two Coming soon doors' buttons (Will, 1 December 2026): the Education list
+   and the Opportunities Board's Register your interest, the home page's copies
+   of the Global Portal's forms (hub/assets/portal.js), sent to the same worker
+   route with the same trap field. The board's goes as a desk request (the
+   board, no opportunity reference), so it opens a conversation on the Desk. */
+(function () {
+  const dlg = document.getElementById('listDialog');
+  const box = document.getElementById('listContent');
+  if (!dlg || !box || typeof dlg.showModal !== 'function') return;
+  const REQUESTS = 'https://api.nexpoint.co.uk/requests';
+  const FAILED = 'That did not go through. Try again, or email hello@nexpoint.co.uk and we will pick it up.';
+  const TRAP = '<input type="text" name="np_check" value="" tabindex="-1" autocomplete="one-time-code" aria-hidden="true" style="position:absolute;left:-9999px">';
+  const field = (id, label, type, ph, req) => '<div class="list-field"><label for="' + id + '">' + label + '</label>' +
+    (type === 'textarea' ? '<textarea id="' + id + '" name="' + id + '" placeholder="' + ph + '"></textarea>'
+      : '<input id="' + id + '" name="' + id + '" type="' + type + '" placeholder="' + ph + '"' + (req ? ' required' : '') + '>') + '</div>';
+  const FORMS = {
+    education: {
+      title: 'Put me on the Education list',
+      lead: 'Name and email, nothing else. We’ll write when the first courses open.',
+      fields: field('lName', 'Your name', 'text', 'Full name', true) + field('lEmail', 'Email', 'email', 'you@company.com', true),
+      button: 'Put me on the list',
+      okTitle: 'You’re on the list.',
+      ok: 'We’ll write the moment the first courses open. Nothing else lands in your inbox.',
+      body: (f) => ({ hub: 'education', side: 'join_list', company: '', contact_name: f.lName, email: f.lEmail,
+        phone: '', location: '', brief_ref: '', payload: {} }),
+    },
+    board: {
+      title: 'Register your interest in the Opportunities Board',
+      lead: 'Tell us who you are and what you would post or look for. We’ll be in touch, and we’ll write when the board opens.',
+      fields: field('lName', 'Your name', 'text', 'Full name', true) + field('lCompany', 'Company', 'text', 'Held in confidence', true) +
+        field('lEmail', 'Email', 'email', 'you@company.com', true) +
+        field('lNotes', 'What would you post, or look for? (optional)', 'textarea', 'A product, a material, a technology, a partner or a market', false),
+      button: 'Register your interest',
+      okTitle: 'Thank you, we have it.',
+      ok: 'We’ll be in touch within two working days, and we’ll write the moment the board opens.',
+      body: (f) => ({ hub: 'opportunities', side: 'request_intro', company: f.lCompany, contact_name: f.lName, email: f.lEmail,
+        phone: '', location: '', brief_ref: '', payload: { source: 'Opportunities Board interest', notes: f.lNotes || '' } }),
+    },
+  };
+  function open(kind) {
+    const f = FORMS[kind];
+    if (!f) return;
+    box.innerHTML = '<div class="list-dialog__inner"><h2 id="listTitle">' + f.title + '</h2><p class="list-lead">' + f.lead + '</p>' +
+      '<form data-list-form="' + kind + '">' + TRAP + f.fields +
+      '<div class="list-actions"><button class="btn btn--primary" type="submit">' + f.button + '</button></div></form></div>';
+    dlg.showModal();
+  }
+  async function send(form) {
+    const f = FORMS[form.getAttribute('data-list-form')];
+    const btn = form.querySelector('button[type=submit]');
+    const err = form.querySelector('.list-error');
+    if (err) err.remove();
+    const v = {};
+    form.querySelectorAll('input[id], textarea[id]').forEach((el) => { v[el.id] = el.value.trim(); });
+    const body = Object.assign(f.body(v), { company_url: form.querySelector('[name="np_check"]').value });
+    btn.disabled = true; btn.textContent = 'Sending';
+    let ok = false;
+    try {
+      const r = await fetch(REQUESTS, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      ok = r.ok && !!d.ok;
+    } catch (e) { ok = false; }
+    if (ok) {
+      box.innerHTML = '<div class="list-dialog__inner list-ok"><div class="list-ok__icon"><span class="material-symbols-outlined" aria-hidden="true">check</span></div>' +
+        '<h2 id="listTitle">' + f.okTitle + '</h2><p class="list-lead">' + f.ok + '</p>' +
+        '<button class="btn btn--primary" type="button" data-list-close>Back to the home page</button></div>';
+      return;
+    }
+    btn.disabled = false; btn.textContent = f.button;
+    const p = document.createElement('p');
+    p.className = 'list-error'; p.setAttribute('role', 'alert'); p.textContent = FAILED;
+    form.appendChild(p);
+  }
+  document.addEventListener('click', (e) => {
+    const opener = e.target.closest('[data-list]');
+    if (opener) { open(opener.getAttribute('data-list')); return; }
+    if (e.target.closest('[data-list-close]') || e.target === dlg) dlg.close();
+  });
+  box.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-list-form]');
+    if (!form) return;
+    e.preventDefault();
+    send(form);
+  });
 })();
 </script>
 <!-- Lead Forensics tracking. At the foot and async, so a slow or blocked
