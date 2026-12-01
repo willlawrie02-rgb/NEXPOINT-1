@@ -620,6 +620,15 @@ async function visit(world, { seedAdmin = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   context.setDefaultTimeout(8000);
   await routeAll(context, world);
+  /* The Opportunities Board's Coming soon sign (1 December 2026): the walk's
+     board parts walk the board itself, as Will and Chris see it on the
+     private link, so the browser holds what that link leaves behind. A world
+     with boardSoon walks the sign a visitor sees (walkBoardSoon). */
+  if (!world.boardSoon) {
+    await context.addInitScript(() => {
+      try { if (location.hostname === "opportunities.nexpoint.co.uk") localStorage.setItem("np-board-preview", "1"); } catch (e) {}
+    });
+  }
   if (seedAdmin) {
     await context.addInitScript(([key, value]) => {
       try { if (location.hostname === "nexpoint.co.uk") localStorage.setItem(key, value); } catch (e) {}
@@ -1403,7 +1412,9 @@ async function walkJoin() {
 const WALLED = [
   ["the 3D Print Hub", `${PRINT}/`], ["3D Print Hub: find", `${PRINT}/find.html`], ["3D Print Hub: offer", `${PRINT}/offer.html`],
   ["the Mill Hub", `${MILL}/`], ["Mill Hub: find", `${MILL}/find.html`], ["Mill Hub: offer", `${MILL}/offer.html`],
-  ["Opportunities", `${OPPS}/`], ["the account page", `${APEX}/hub/account/`],
+  /* The Opportunities Board left this list on 1 December 2026: its Coming soon
+     sign is for everyone, so it sends nobody to the door (walkBoardSoon). */
+  ["the account page", `${APEX}/hub/account/`],
   ["the account settings page", `${APEX}/hub/account/settings/`],
 ];
 
@@ -3663,6 +3674,153 @@ async function walkAccountDevice() {
   await context.close();
 }
 
+// ================================================================ the board's Coming soon sign (1 December 2026)
+/* Will, 1 December 2026: the board is not ready, so a visitor sees Coming soon,
+   signed in or not; the doors on the home page and the Global Portal say so and
+   link nowhere; no hub page's bars or footer name it. Will and Chris open it on
+   a private link, held on the page only as a hash, so the walk sees a wrong
+   secret leave the sign up and ?preview=off take the remembered link away. */
+async function walkBoardSoon() {
+  area = "The Opportunities Board's Coming soon sign";
+  const soonShown = (page) => page.evaluate(() => ({
+    mode: document.documentElement.getAttribute("data-board"),
+    soon: !!document.querySelector(".board-soon") && getComputedStyle(document.querySelector(".board-soon")).display !== "none",
+    board: getComputedStyle(document.getElementById("briefs")).display !== "none",
+    hero: getComputedStyle(document.querySelector("section.hero:not(.board-soon)")).display !== "none",
+  }));
+  for (const [who, over] of [["a stranger", {}], ["a signed-in account", { user: USER }]]) {
+    const world = newWorld(Object.assign({ boardSoon: true }, over));
+    world.api["GET /opportunities/briefs"] = () => [200, { ok: true, briefs: [] }];
+    const { context, page, errors } = await visit(world);
+    await step(`${who} stays on the board's address and sees Coming soon, not the board`, async () => {
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      await settled(page);
+      eq(new URL(page.url()).origin, OPPS, "the address");
+      eq(await soonShown(page), { mode: "soon", soon: true, board: false, hero: false }, "what shows");
+      has(await page.textContent(".board-soon h1"), "The Opportunities Board opens soon.", "the heading");
+      eq(await page.$$eval(".board-soon .hero-ctas a", (els) => els.map((a) => [a.textContent.trim(), a.getAttribute("href")])), [
+        ["Enter the 3D Print Hub", "https://printhub.nexpoint.co.uk/"], ["Enter the Mill Hub", "https://millhub.nexpoint.co.uk/"],
+        ["Back to the Global Portal", "https://nexpoint.co.uk/hub/"]], "the ways on");
+      eq(await page.evaluate(() => [...document.querySelectorAll("header a, .hub-switch a, footer a")]
+        .filter((a) => a.offsetParent !== null && /Opportunities/.test(a.textContent)).map((a) => a.textContent.trim())), [], "the board's own links shown");
+    });
+    await step(`${who}: the sign reads nothing from the API but who is signed in`, async () =>
+      eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))].filter((k) => k !== "GET /auth/me"), [], "other API calls"));
+    clean(world, errors, `the sign, for ${who}`);
+    await context.close();
+  }
+  {
+    const world = newWorld({ boardSoon: true });
+    const { context, page, errors } = await visit(world);
+    await step("a wrong secret on the private link leaves the sign up", async () => {
+      await page.goto(`${OPPS}/?preview=not-the-secret`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForTimeout(300);
+      eq((await soonShown(page)).mode, "soon", "the mode");
+      eq(await page.evaluate(() => localStorage.getItem("np-board-preview")), null, "remembered");
+    });
+    await step("a browser that holds the link sees the board, as a stranger it is locked, and ?preview=off forgets it", async () => {
+      await page.evaluate(() => localStorage.setItem("np-board-preview", "1"));
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      eq(await soonShown(page), { mode: "open", soon: false, board: true, hero: true }, "what shows");
+      eq(await page.isVisible("#wall"), true, "the board's own sign-in panel");
+      await page.goto(`${OPPS}/?preview=off`);
+      await page.waitForURL(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      eq((await soonShown(page)).mode, "soon", "the mode after off");
+      eq(await page.evaluate(() => localStorage.getItem("np-board-preview")), null, "remembered after off");
+    });
+    clean(world, errors, "the private link");
+    await context.close();
+  }
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    for (const [where, url] of [["the home page", `${APEX}/`], ["the Global Portal", `${APEX}/hub/`]]) {
+      await step(`${where}: the board's door says Coming soon and links nowhere`, async () => {
+        await page.goto(url);
+        const door = await page.evaluate(() => {
+          const h = [...document.querySelectorAll(".door h3")].find((e) => e.textContent.trim() === "Opportunities Board");
+          const d = h && h.closest(".door");
+          return d && { tag: d.tagName, soon: d.classList.contains("door--soon"), status: d.querySelector(".door__media span").textContent.trim(), links: d.querySelectorAll("a").length };
+        });
+        eq(door, { tag: "DIV", soon: true, status: "Coming soon", links: 0 }, "the door");
+        eq(await page.$$eval('a[href^="https://opportunities.nexpoint.co.uk"]', (els) => els.length), 0, "links to the board");
+      });
+    }
+    clean(world, errors, "the two doors");
+    await context.close();
+  }
+  /* Will, 1 December 2026: the four doors on the home page are the Global
+     Portal's, word for word and to the same places, and both Coming soon doors
+     carry a button and are not links (the home page's Education door used to
+     send its visitor to the Global Portal). */
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    const doors = async (url) => {
+      await page.goto(url);
+      return page.$$eval(".doors .door", (els) => els.map((d) => ({
+        tag: d.tagName, href: d.getAttribute("href"), title: d.querySelector("h3").textContent.trim(),
+        words: [...d.querySelectorAll(".door__body > p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()),
+        status: d.querySelector(".door__media span").textContent.trim(),
+        action: ((d.querySelector(".go") || d.querySelector("button")) || { textContent: "" }).textContent.replace(/arrow_forward/, "").trim(),
+      })));
+    };
+    await step("the home page's four doors are the Global Portal's: the same words, buttons and places", async () => {
+      const portal = await doors(`${APEX}/hub/`);
+      const home = await doors(`${APEX}/`);
+      eq(portal.map((d) => [d.title, d.tag, d.href, d.status, d.action]), [
+        ["3D Print Hub", "A", "https://printhub.nexpoint.co.uk/", "Live", "Explore the 3D Print Hub"],
+        ["Mill Hub", "A", "https://millhub.nexpoint.co.uk/", "Live", "Explore the Mill Hub"],
+        ["Opportunities Board", "DIV", null, "Coming soon", "Register your interest"],
+        ["Education", "DIV", null, "Coming soon", "Put me on the list"]], "the portal's doors");
+      eq(home, portal, "the home page's doors");
+    });
+    const sends = [
+      ["the home page", `${APEX}/`, "Register your interest", { name: "#lName", company: "#lCompany", email: "#lEmail", notes: "#lNotes" }, "#listContent", "Thank you, we have it."],
+      ["the home page", `${APEX}/`, "Put me on the list", { name: "#lName", email: "#lEmail" }, "#listContent", "You\u2019re on the list."],
+      ["the Global Portal", `${APEX}/hub/`, "Register your interest", { name: "#bName", company: "#bCompany", email: "#bEmail", notes: "#bNotes" }, "#introContent", "Thank you, we have it."],
+    ];
+    for (const [where, url, button, f, box, done] of sends) {
+      await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
+        await page.goto(url);
+        await page.click(`.doors button:has-text("${button}")`);
+        await page.waitForSelector(`${box} form`);
+        await trapUnreachable(page.locator(`${box} [name="np_check"]`));
+        await page.fill(f.name, "Walk Tester");
+        if (f.company) await page.fill(f.company, "ZZ Walk Test Ltd");
+        await page.fill(f.email, "walk@example.com");
+        if (f.notes) await page.fill(f.notes, "A scanning app");
+        await page.click(`${box} button[type=submit]`);
+        await page.waitForFunction(([b, t]) => (document.querySelector(b) || {}).textContent.includes(t), [box, done]);
+        const b = apiCalls(world, "POST /requests").pop().body;
+        if (button === "Put me on the list")
+          eq([b.hub, b.side, b.contact_name, b.email, b.company, b.brief_ref, b.company_url], ["education", "join_list", "Walk Tester", "walk@example.com", "", "", ""], "the request body");
+        else
+          eq([b.hub, b.side, b.contact_name, b.company, b.email, b.brief_ref, b.payload, b.company_url],
+            ["opportunities", "request_intro", "Walk Tester", "ZZ Walk Test Ltd", "walk@example.com", "", { source: "Opportunities Board interest", notes: "A scanning app" }, ""], "the request body");
+      });
+    }
+    await step("the home page: a refused request says so and gives the button back", async () => {
+      world.api["POST /requests"] = () => [500, { error: "server_error" }];
+      await page.goto(`${APEX}/`);
+      await page.click('.doors button:has-text("Put me on the list")');
+      await page.fill("#lName", "Walk Tester");
+      await page.fill("#lEmail", "walk@example.com");
+      await page.click("#listContent button[type=submit]");
+      await page.waitForSelector("#listContent .list-error");
+      has(await page.textContent("#listContent .list-error"), "That did not go through.", "the failure line");
+      eq(await page.isDisabled("#listContent button[type=submit]"), false, "the button is disabled");
+      delete world.api["POST /requests"];
+    });
+    clean(world, errors, "the Coming soon doors' buttons");
+    await context.close();
+  }
+}
+
 // ================================================================ the Opportunities Board (plan 070)
 /* The three documents, each with words of its own, so a page drawing the wrong
    one is seen. The ids are the worker's check: what a tick sends is what it read. */
@@ -4350,11 +4508,13 @@ async function walkTerms() {
       eq(await page.locator('script[src*="jsdelivr"], script[src*="supabase"]').count(), 0, "outside script tags");
       const key = `sb-${DB_HOST.split(".")[0]}-auth-token`;
       await page.evaluate((k) => localStorage.setItem(k, "{}"), key);
+      /* While the Coming soon sign is up (1 December 2026) the wall is down, so
+         signing out reloads the board, locked, instead of moving to the door.
+         When the sign comes down, put back the wait for the door at APEX/hub/. */
+      const reloaded = page.waitForEvent("load");
       await page.click('#memberStrip button[onclick="signOut()"]');
-      /* The wall's move to the door and the page's own reload both start here, so the
-         address is watched rather than one navigation waited for. */
-      await until(() => { try { const u = new URL(page.url()); return u.origin === APEX && u.pathname === "/hub/"; } catch (e) { return false; } },
-        "the door after signing out", 8000);
+      await reloaded;
+      eq(new URL(page.url()).origin, OPPS, "still on the board after signing out");
       eq(apiCalls(world, "POST /auth/logout").length, 1, "sign-outs sent to the hub account");
       await page.goto(`${OPPS}/assets/nexpoint-logo.png`);
       return eq(await page.evaluate((k) => localStorage.getItem(k), key), null, "the old session's key");
@@ -7911,6 +8071,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkPeopl
 /* The Opportunities Board (plan 070) walks straight after the signed-in pages, and its
    account-page answers straight after the hub answers. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkBoard);
+/* The board's Coming soon sign (1 December 2026) walks straight after the wall. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkWall) + 1, 0, walkBoardSoon);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountBoard);
 /* Closing and reopening the account (plan 069) walks straight after the settings page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkPeople) + 1, 0, walkClose);

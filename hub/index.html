@@ -33,9 +33,9 @@
      those files change in the same PR (check/sweep.mjs holds the two in
      step, and holds hub-account.js and vocab.js to one version each across
      every page that asks for them). -->
-<link rel="stylesheet" href="assets/portal.css?v=20261130-105">
+<link rel="stylesheet" href="assets/portal.css?v=20261201-board">
 <link rel="stylesheet" href="../assets/film-tags.css?v=1">
-<script src="../assets/film-tags.js?v=1" defer></script>
+<script src="../assets/film-tags.js?v=2" defer></script>
 <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="assets/explainer.css">
 <!-- The globe-to-film reveal is switched on here, before the hero paints, so the
@@ -243,7 +243,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <a href="https://nexpoint.co.uk/hub/" class="hide-m" aria-current="page">Global Portal</a>
       <a href="https://printhub.nexpoint.co.uk/" class="hide-m">3D Print Hub</a>
       <a href="https://millhub.nexpoint.co.uk/" class="hide-m">Mill Hub</a>
-      <a href="https://opportunities.nexpoint.co.uk/" class="hide-m">Opportunities Board</a>
       <button class="btn btn-outline" onclick="openIntro('THE PORTAL','Talk to the desk')">Talk to the desk</button>
       <span data-np-account-slot><a href="#" data-np-signin onclick="event.preventDefault();openSignIn()">Sign in</a> <button class="btn btn-primary" type="button" data-np-join onclick="window.NPAccount&&NPAccount.openQuestionnaire({})">Create your hub account</button></span>
     </nav>
@@ -254,7 +253,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
   <a href="index.html" aria-current="page">Global Portal home</a>
   <a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a>
   <a href="https://millhub.nexpoint.co.uk/">Mill Hub</a>
-  <a href="https://opportunities.nexpoint.co.uk/">Opportunities Board</a>
 </nav>
 
 <!-- THE STAGE SWAP (Will, 14 October 2026): the hero fills the screen on arrival and the
@@ -351,18 +349,19 @@ up in order, a beat apart; the dead hold at the end is shorter.
           <span class="go">Explore the Mill Hub <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
         </div>
       </a>
-      <a class="door" href="https://opportunities.nexpoint.co.uk/">
+      <!-- Coming soon (Will, 1 December 2026): not a link until the board opens -->
+      <div class="door door--soon">
         <div class="door__media">
           <img src="assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" loading="lazy" width="1600" height="893" style="height:auto">
-          <span class="status"><span class="live-dot"></span>Live</span>
+          <span class="status soon">Coming soon</span>
         </div>
         <div class="door__body">
           <h3>Opportunities Board</h3>
           <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
           <p>For companies looking to expand their sales, and for those looking for ways to improve their workflows or remove unwanted manual processes.</p>
-          <span class="go">Explore the Opportunities Board <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
+          <button class="btn btn-primary" onclick="openBoardInterest()">Register your interest</button>
         </div>
-      </a>
+      </div>
       <div class="door door--soon">
         <div class="door__media">
           <img src="assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" loading="lazy" width="1600" height="893" style="height:auto">
@@ -441,7 +440,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <ul>
         <li><a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a></li>
         <li><a href="https://millhub.nexpoint.co.uk/">Mill Hub</a></li>
-        <li><a href="https://opportunities.nexpoint.co.uk/">The Opportunities Board</a></li>
         <li><a href="#how">How it works</a></li>
       </ul>
     </div>
@@ -696,6 +694,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
 <script src="../assets/hub-account.js?v=20261114-password"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
-<script src="assets/portal.js?v=20261130-105"></script>
+<script src="assets/portal.js?v=20261201-board"></script>
 </body>
 </html>
