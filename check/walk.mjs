@@ -988,6 +988,19 @@ async function walkDoor() {
   // Plan 055, point 6 (Will, 13 October 2026): the globe rises and fades on
   // load and the Global Portal film is revealed where it stood.
   await step("the globe gives way to the film: the film stands in the hero with one play button", async () => {
+    // 1 December 2026 (Will): the globe as the home page's, side by side with the copy 146% of
+    // the film's height, at most 640px and never taller than the screen below the header; round
+    // and centred on the film (measured by layout, which its animations do not change)
+    const size = await page.evaluate(() => {
+      const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
+      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.46, 640, window.innerHeight - 150) : Math.min(box.offsetHeight, 520);
+      // its layout corner sits on the film's centre and it is drawn back by half its own size (the
+      // translate property, so the animations' transform stacks on top)
+      return { round: Math.abs(g.offsetWidth - g.offsetHeight) <= 1, sized: Math.abs(g.offsetHeight - want) <= 1.5,
+        centred: Math.abs(g.offsetLeft - box.offsetWidth / 2) <= 1.5 && Math.abs(g.offsetTop - box.offsetHeight / 2) <= 1.5 &&
+          getComputedStyle(g).translate.replace(/\s+/g, " ") === "-50% -50%" };
+    });
+    eq([size.round, size.sized, size.centred], [true, true, true], "the globe round, at its size, centred on the film");
     await page.waitForFunction(() => {
       const g = document.querySelector(".hero-reveal .hero-globe");
       return g && getComputedStyle(g).visibility === "hidden";
