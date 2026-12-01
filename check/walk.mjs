@@ -3753,6 +3753,72 @@ async function walkBoardSoon() {
     clean(world, errors, "the two doors");
     await context.close();
   }
+  /* Will, 1 December 2026: the four doors on the home page are the Global
+     Portal's, word for word and to the same places, and both Coming soon doors
+     carry a button and are not links (the home page's Education door used to
+     send its visitor to the Global Portal). */
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    const doors = async (url) => {
+      await page.goto(url);
+      return page.$$eval(".doors .door", (els) => els.map((d) => ({
+        tag: d.tagName, href: d.getAttribute("href"), title: d.querySelector("h3").textContent.trim(),
+        words: [...d.querySelectorAll(".door__body > p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()),
+        status: d.querySelector(".door__media span").textContent.trim(),
+        action: ((d.querySelector(".go") || d.querySelector("button")) || { textContent: "" }).textContent.replace(/arrow_forward/, "").trim(),
+      })));
+    };
+    await step("the home page's four doors are the Global Portal's: the same words, buttons and places", async () => {
+      const portal = await doors(`${APEX}/hub/`);
+      const home = await doors(`${APEX}/`);
+      eq(portal.map((d) => [d.title, d.tag, d.href, d.status, d.action]), [
+        ["3D Print Hub", "A", "https://printhub.nexpoint.co.uk/", "Live", "Explore the 3D Print Hub"],
+        ["Mill Hub", "A", "https://millhub.nexpoint.co.uk/", "Live", "Explore the Mill Hub"],
+        ["Opportunities Board", "DIV", null, "Coming soon", "Register your interest"],
+        ["Education", "DIV", null, "Coming soon", "Put me on the list"]], "the portal's doors");
+      eq(home, portal, "the home page's doors");
+    });
+    const sends = [
+      ["the home page", `${APEX}/`, "Register your interest", { name: "#lName", company: "#lCompany", email: "#lEmail", notes: "#lNotes" }, "#listContent", "Thank you, we have it."],
+      ["the home page", `${APEX}/`, "Put me on the list", { name: "#lName", email: "#lEmail" }, "#listContent", "You\u2019re on the list."],
+      ["the Global Portal", `${APEX}/hub/`, "Register your interest", { name: "#bName", company: "#bCompany", email: "#bEmail", notes: "#bNotes" }, "#introContent", "Thank you, we have it."],
+    ];
+    for (const [where, url, button, f, box, done] of sends) {
+      await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
+        await page.goto(url);
+        await page.click(`.doors button:has-text("${button}")`);
+        await page.waitForSelector(`${box} form`);
+        await trapUnreachable(page.locator(`${box} [name="np_check"]`));
+        await page.fill(f.name, "Walk Tester");
+        if (f.company) await page.fill(f.company, "ZZ Walk Test Ltd");
+        await page.fill(f.email, "walk@example.com");
+        if (f.notes) await page.fill(f.notes, "A scanning app");
+        await page.click(`${box} button[type=submit]`);
+        await page.waitForFunction(([b, t]) => (document.querySelector(b) || {}).textContent.includes(t), [box, done]);
+        const b = apiCalls(world, "POST /requests").pop().body;
+        if (button === "Put me on the list")
+          eq([b.hub, b.side, b.contact_name, b.email, b.company, b.brief_ref, b.company_url], ["education", "join_list", "Walk Tester", "walk@example.com", "", "", ""], "the request body");
+        else
+          eq([b.hub, b.side, b.contact_name, b.company, b.email, b.brief_ref, b.payload, b.company_url],
+            ["opportunities", "request_intro", "Walk Tester", "ZZ Walk Test Ltd", "walk@example.com", "", { source: "Opportunities Board interest", notes: "A scanning app" }, ""], "the request body");
+      });
+    }
+    await step("the home page: a refused request says so and gives the button back", async () => {
+      world.api["POST /requests"] = () => [500, { error: "server_error" }];
+      await page.goto(`${APEX}/`);
+      await page.click('.doors button:has-text("Put me on the list")');
+      await page.fill("#lName", "Walk Tester");
+      await page.fill("#lEmail", "walk@example.com");
+      await page.click("#listContent button[type=submit]");
+      await page.waitForSelector("#listContent .list-error");
+      has(await page.textContent("#listContent .list-error"), "That did not go through.", "the failure line");
+      eq(await page.isDisabled("#listContent button[type=submit]"), false, "the button is disabled");
+      delete world.api["POST /requests"];
+    });
+    clean(world, errors, "the Coming soon doors' buttons");
+    await context.close();
+  }
 }
 
 // ================================================================ the Opportunities Board (plan 070)
