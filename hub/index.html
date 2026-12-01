@@ -208,8 +208,13 @@
 <body>
 <!-- The account check's flag goes on before anything is drawn (Will, 30 October 2026): the
      module that used to set it arrives after the first paint, so a signed-in visitor saw the
-     signed-out hero first. The timer is the fallback for a module that never arrives. -->
-<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000);</script>
+     signed-out hero first. The timer is the fallback for a module that never arrives.
+     A visitor this browser last saw signed in (the chip's label that assets/hub-account.js
+     remembers) is laid out signed in from the start, so the hero's shorter holder block
+     takes the stranger's place before the first paint and the headline above it does not
+     rise when the check answers (Will, 1 December 2026); the module sets the real state
+     once /auth/me has answered. -->
+<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000); try { if (localStorage.getItem('np_chip')) document.body.setAttribute('data-np-signed-in', ''); } catch (e) {}</script>
 <!--
 v3 · 2026-08-15 - rebuilt from Chris's 14 Aug review.
 CHANGED: hub cards are image-buttons and sit directly under the hero · Product Hub
