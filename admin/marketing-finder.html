@@ -22,6 +22,12 @@
   .ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--fg-2); }
   .ctl .input { padding: 6px 9px; }
   .fail { font-size: 12px; color: var(--err-ink); display: block; }
+  /* The clinic search's box on its opportunity (Will, 30 November 2026). */
+  .clinic { border: 1px solid var(--border-faint); border-radius: var(--radius-card); background: var(--bg-alt); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+  .clinic h3 { margin: 0; display: flex; align-items: center; gap: 6px; font: 600 14px/1.3 var(--font-display); color: var(--fg); }
+  .clinic p { margin: 0; font-size: 13px; color: var(--fg-1); }
+  .clinic .last { font-size: 12.5px; color: var(--fg-2); }
+  .clinic .tbl { font-size: 13px; }
   /* The section's four tabs stay one row on a phone, scrolling inside themselves. */
   @media (max-width: 560px) { .views[aria-label="Marketing"] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .views[aria-label="Marketing"] a { padding-inline: 9px; flex: none; } }
 </style>
@@ -108,18 +114,25 @@ const FINDER_INTENTS=['set-opportunity','rerun-job'];   // the intents this page
 /* A run that only found the lock held is not the finder's last run (System's rule). */
 const LOCKED_OUT={'skipped-because-locked':true};
 let opps=[],runs={},found={},state='loading',problem='',banners=[];
+/* The clinic search (Chris's brief, 30 November 2026): its counts come from
+   clinic-search.json, which the engine writes from seeker_search.yaml; its
+   last run from the New companies finder's steps. */
+let clinic=null,clinicRun=null;
+const CLINIC_MARK=': clinic search |';
 let pendingByOpp={},pendingDrafts={},rerunOf={};
 const UI={ask:null,deal:{slug:'',title:''}};
 
 async function load(){
   banners=[];
-  const [oq,rq,iq]=await Promise.all([
+  const [oq,rq,iq,cq]=await Promise.all([
     sb.from('opportunities').select('id,title,kind,match,keywords,deal_slug,active,ends_on,draft,updated_by,updated_at').order('title',{ascending:true}),
     sb.from('engine_runs').select('id,job,status,started_at,ended_at').in('job',FINDER_JOBS).order('started_at',{ascending:false}).limit(200),
     sb.from('engine_intents').select('id,type,payload_json,status,result_note,requested_at')
       .in('status',['pending','claimed','failed','done']).in('type',FINDER_INTENTS)
       .order('id',{ascending:false}).limit(1000),
+    fetch(`clinic-search.json?d=${today()}`,{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),
   ]);
+  clinic=cq&&cq.opportunity?cq:null;
   if(oq.error){state='error';problem=oq.error.message;render();return;}
   opps=oq.data||[];
   runs={};
@@ -128,9 +141,23 @@ async function load(){
   found={};
   const ids=Object.values(runs).map(r=>r.id);
   if(ids.length){
-    const qq=await sb.from('engine_lead_queue').select('id,run_id,status').in('run_id',ids);
+    const qq=await sb.from('engine_lead_queue').select('id,run_id,status,reasoning').in('run_id',ids);
     if(qq.error)banners.push(`Could not read the prospects the finders put on Prospects: ${qq.error.message}.`);
-    else (qq.data||[]).forEach(q=>{const f=found[q.run_id]=found[q.run_id]||{all:0,accepted:0};f.all++;if(q.status==='approved')f.accepted++;});
+    else (qq.data||[]).forEach(q=>{const f=found[q.run_id]=found[q.run_id]||{all:0,accepted:0,clinics:0};f.all++;if(q.status==='approved')f.accepted++;
+      if(String(q.reasoning||'').includes(CLINIC_MARK))f.clinics++;});
+  }
+  clinicRun=null;
+  const cold=runs['finder-cold'];
+  if(clinic&&cold){
+    const sq=await sb.from('engine_steps').select('name,detail').eq('run_id',cold.id).in('name',['generate-searches','search-candidates']);
+    if(!sq.error){
+      const d={};(sq.data||[]).forEach(r=>{d[r.name]=String(r.detail||'');});
+      const nums=(d['generate-searches']||'').match(/numbers (\d+) to (\d+) of (\d+)/);
+      const searches=(d['generate-searches']||'').match(/(\d+) clinic searches/);
+      const sites=(d['search-candidates']||'').match(/(\d+) of them clinic sites/);
+      if(searches)clinicRun={at:cold.started_at,searches:+searches[1],from:nums?+nums[1]:null,to:nums?+nums[2]:null,
+        sites:sites?+sites[1]:null,proposed:(found[cold.id]||{}).clinics||0};
+    }
   }
   if(iq.error)banners.push(`Could not read the queued changes: ${iq.error.message}.`);
   if((iq.data||[]).length===1000)banners.push('Showing the newest 1,000 queued changes; older ones are not shown.');
@@ -194,6 +221,26 @@ function runNowHtml(){
     (q&&q.status==='failed'?intentLine(q,'The run you asked for'):'')+ask;
 }
 
+const num=n=>Number(n).toLocaleString('en-GB');
+function clinicHtml(){
+  const c=clinic,weeks=Math.ceil(c.rotation/c.searches_a_week);
+  const rows=c.markets.map(m=>`<tr><td class="strong">${esc(m.name)}</td>`+
+    `<td>${m.on?'<span class="st ok">Being searched</span>':`<span class="st">Off</span><small>${m.phase==='second'?'Terms not checked yet':''}</small>`}</td>`+
+    `<td class="r num">${m.terms}</td><td class="r num">${m.places}</td></tr>`).join('');
+  const r=clinicRun;
+  const last=r
+    ?`Last run ${esc(NXCRM.fmtDate(r.at))}: ${r.from?`searches ${num(r.from)} to ${num(r.to)} of ${num(c.rotation)}`:`${r.searches} searches`}`+
+      `${r.sites!=null?`, ${plural(r.sites,'clinic site')} found`:''}, ${plural(r.proposed,'clinic')} put on Prospects.`
+    :'First run: next Sunday at 08:00.';
+  return `<div class="clinic"><h3>${ms('travel_explore','sm')}Clinic search</h3>`+
+    `<p>The New companies finder looks for clinics, not labs, market by market (Chris’s brief, 30 November). `+
+    `It runs ${c.searches_a_week} searches every Sunday, ${c.results_per_search} results each, and reads up to ${c.sites_read_a_week} new clinic sites. `+
+    `It works through ${num(c.rotation)} searches (every term in every place), taking the next ${c.searches_a_week} each week, so it goes round them all in about ${weeks} weeks.</p>`+
+    `<p class="last">${last}</p>`+
+    `<div class="tscroll"><table class="tbl"><thead><tr><th>Market</th><th>Searched</th><th class="r">Terms</th><th class="r">Places</th></tr></thead><tbody>${rows}</tbody></table></div>`+
+    `<p class="last">Labs, manufacturers, distributors, software firms and beauty or nail businesses are left out. Multi-site and digital clinics rank first. The Saturday finders use the clinic words above on Chris’s Fit360 lists.</p></div>`;
+}
+
 function oppHtml(o){
   const [cls,label]=oppState(o);
   /* The opportunity's newest intent: queued replaces its controls, a
@@ -206,6 +253,7 @@ function oppHtml(o){
   return `<div class="opp"><div class="opp-head"><b>${esc(o.title)}</b><span class="st ${cls}">${esc(label)}</span>`+
     (o.deal_slug?`<span class="muted-t">Deal: ${esc(o.deal_slug)}</span>`:'')+'</div>'+
     (o.match?`<p class="match">${esc(o.match)}</p>`:'')+(kws?`<div class="kw">${kws}</div>`:'')+
+    (clinic&&o.id===clinic.opportunity?clinicHtml():'')+
     `<div class="ctl">${intentLine(q,'Change')}${isQueued(q)?'':toggle}`+
     `<label for="end-${esc(o.id)}">End date</label><input class="input" type="date" id="end-${esc(o.id)}" data-end="${esc(o.id)}" value="${esc(o.ends_on?String(o.ends_on).slice(0,10):'')}"${isQueued(q)?' disabled':''}>`+
     (o.updated_by?`<span>Changed by ${esc(NXShell.personOf(o.updated_by))} ${esc(NXCRM.fmtDate(o.updated_at))}</span>`:'')+'</div></div>';
