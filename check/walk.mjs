@@ -4442,11 +4442,13 @@ async function walkTerms() {
       eq(await page.locator('script[src*="jsdelivr"], script[src*="supabase"]').count(), 0, "outside script tags");
       const key = `sb-${DB_HOST.split(".")[0]}-auth-token`;
       await page.evaluate((k) => localStorage.setItem(k, "{}"), key);
+      /* While the Coming soon sign is up (1 December 2026) the wall is down, so
+         signing out reloads the board, locked, instead of moving to the door.
+         When the sign comes down, put back the wait for the door at APEX/hub/. */
+      const reloaded = page.waitForEvent("load");
       await page.click('#memberStrip button[onclick="signOut()"]');
-      /* The wall's move to the door and the page's own reload both start here, so the
-         address is watched rather than one navigation waited for. */
-      await until(() => { try { const u = new URL(page.url()); return u.origin === APEX && u.pathname === "/hub/"; } catch (e) { return false; } },
-        "the door after signing out", 8000);
+      await reloaded;
+      eq(new URL(page.url()).origin, OPPS, "still on the board after signing out");
       eq(apiCalls(world, "POST /auth/logout").length, 1, "sign-outs sent to the hub account");
       await page.goto(`${OPPS}/assets/nexpoint-logo.png`);
       return eq(await page.evaluate((k) => localStorage.getItem(k), key), null, "the old session's key");
