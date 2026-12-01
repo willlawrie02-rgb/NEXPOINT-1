@@ -1400,6 +1400,73 @@ async function walkJoin() {
   await context.close();
 }
 
+/* Premade host accounts (1 December 2026): an invitation whose account
+   NexPoint has already made opens a box asking only for a password and the
+   Platform Terms tick; the claim signs the lab in, and the page goes to the
+   hub's listing form. A slip in the password is caught on the page, before
+   the invitation is spent. */
+async function walkJoinReady() {
+  area = "A ready account from a portal invitation";
+  const world = newWorld();
+  world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+    email: "ready@example.com", ready: true, logo_url: null }];
+  world.api["POST /auth/portal-invite/claim"] = (w) => { w.user = USER;
+    return [200, { ok: true, member: USER, return_to: `${PRINT}/offer.html` }]; };
+  const { context, page, errors } = await visit(world);
+  await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+  await step("the link opens the password box, not Create account", async () => {
+    await page.waitForSelector("form[data-np-claim]");
+    has(await page.textContent("#npAccountContent"), "Your account is ready.", "the heading");
+    has(await page.textContent("#npAccountContent"), "ZZ Ready Lab Ltd", "the company");
+    eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
+    eq(await page.locator('form[data-np-step="1"]').count(), 0, "the Create account form");
+    return (await page.locator("#qClaimPass").getAttribute("autocomplete")) === "new-password";
+  });
+  await step("a password that breaks the rules is stopped on the page, and nothing is sent", async () => {
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "alllowercase1!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    has(await page.textContent("form[data-np-claim] .np-sign-error"), "Add a capital letter.", "the line");
+    return apiCalls(world, "POST /auth/portal-invite/claim").length === 0;
+  });
+  await step("the terms must be ticked", async () => {
+    await page.uncheck("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    has(await page.textContent("form[data-np-claim] .np-sign-error"), "Tick to accept the Platform Terms.", "the line");
+    return apiCalls(world, "POST /auth/portal-invite/claim").length === 0;
+  });
+  await step("a good password signs the lab in and opens the listing form", async () => {
+    await page.check("#qClaimTerms");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForURL(`${PRINT}/offer.html`);
+    const b = apiCalls(world, "POST /auth/portal-invite/claim").pop().body;
+    eq([b.token, b.password, !!b.terms_version_id], [JOIN_TOKEN, "Shells-2026!", true], "the claim body");
+    await page.waitForSelector("body[data-np-open]");
+    return true;
+  });
+  await step("a used invitation says to sign in", async () => {
+    world.user = null;
+    world.api["POST /auth/portal-invite/claim"] = () => [409, { error: "invite_used" }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("form[data-np-claim] .np-sign-error") || {}).textContent?.includes("already been used"));
+    return true;
+  });
+  await step("an invitation from before accounts were made still opens Create account", async () => {
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Invited Lab Ltd", email: "invited@example.com", ready: false }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector('form[data-np-step="1"]');
+    return (await page.inputValue("#qCompany")) === "ZZ Invited Lab Ltd";
+  });
+  clean(world, errors, "the ready-account door");
+  await context.close();
+}
+
 const WALLED = [
   ["the 3D Print Hub", `${PRINT}/`], ["3D Print Hub: find", `${PRINT}/find.html`], ["3D Print Hub: offer", `${PRINT}/offer.html`],
   ["the Mill Hub", `${MILL}/`], ["Mill Hub: find", `${MILL}/find.html`], ["Mill Hub: offer", `${MILL}/offer.html`],
@@ -7902,7 +7969,7 @@ const started = Date.now();
 /* A part that cannot get going (the page it starts on is broken) is one
    failed check with the reason, and the parts after it still run. */
 const parts = []
-  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
+  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
   .concat(ONLY !== "public" ? [walkAdminDoor, walkBoards, walkMovedPages, walkInboxAndSystem, walkReviewedBoards, walkOrganisationsNames, walkProspectsCrm, walkBoardAdmin, walkSavesFirst] : []);
 /* The requests that never answer walk straight after the door's own waits. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkDoorReturn) + 1, 0, walkWaits);

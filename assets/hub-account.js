@@ -989,6 +989,101 @@
       history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch (e) { /* the address stays as it was */ }
   }
+  /* ── a premade account (1 December 2026) ─────────────────────
+     Will, walking the sign-up link as a test lab: "This link should be
+     adding to an account that already exists for them with their logo and
+     email. They just need to create a password and put in their printers".
+     NexPoint's invitation now makes the account before it is sent, so the
+     door asks for two things only: a password and the Platform Terms tick.
+     The worker's claim sets the password, confirms the address and signs the
+     lab in on this device, and the page goes straight to the hub's listing
+     form. The password rules are the confirmation page's (hub/confirm.html),
+     checked here first so a slip costs nothing. */
+  const CLAIM_RULE = 'Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.';
+  const CLAIM_SYMBOLS = "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~";
+  function claimShapeLine(pw) {
+    if (pw.length < 8) return 'Use at least 8 characters.';
+    if (pw.length > 72) return 'Use 72 characters or fewer.';
+    const kinds = [['a lower-case letter', (c) => c >= 'a' && c <= 'z'], ['a capital letter', (c) => c >= 'A' && c <= 'Z'],
+      ['a number', (c) => c >= '0' && c <= '9'], ['a symbol', (c) => CLAIM_SYMBOLS.includes(c)]];
+    const miss = kinds.find(([, has]) => ![...pw].some(has));
+    return miss ? 'Add ' + miss[0] + '. ' + CLAIM_RULE : null;
+  }
+  function claimStep(token, inv) {
+    let termsId = null;
+    content().innerHTML = `
+      ${inv.logo_url ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;margin:0 0 16px">` : ''}
+      <h2>Your account is ready.</h2>
+      <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on the NexPoint Global Portal. Choose a password and you go straight to your listing, to add your machines and materials.</p>
+      <form data-np-claim novalidate>
+        <div class="form-grid" style="grid-template-columns:1fr">
+          <div class="field"><label for="qClaimEmail">Email</label><input id="qClaimEmail" type="email" autocomplete="username" value="${esc(inv.email)}" readonly></div>
+          <div class="field"><label for="qClaimPass">Choose a password</label><input id="qClaimPass" type="password" autocomplete="new-password" required>
+            <span class="np-hint">${esc(CLAIM_RULE)}</span></div>
+        </div>
+        <div id="npClaimTerms" style="margin-top:16px"><p class="body" style="margin:0">Loading the Platform Terms…</p></div>
+        <p class="np-sign-error" style="display:none"></p>
+        <div class="modal-actions"><button class="btn btn-primary" type="submit" disabled>Save my password and continue</button></div>
+      </form>`;
+    const form = content().querySelector('form[data-np-claim]');
+    const btn = form.querySelector('button[type="submit"]');
+    const err = form.querySelector('.np-sign-error');
+    const say = (line) => { err.style.display = line ? 'block' : 'none'; err.textContent = line || ''; };
+    A.passwordEye(form.querySelector('#qClaimPass'));
+    loadPlatformTerms().then((d) => {
+      const box = content().querySelector('#npClaimTerms');
+      if (!box) return; // closed before the terms arrived
+      if (!d || d.error || !d.id) {
+        box.innerHTML = '<p class="np-sign-error" style="display:block">We couldn\'t load the current Platform Terms. Refresh and try again, or email hello@nexpoint.co.uk.</p>';
+        return;
+      }
+      termsId = d.id;
+      box.innerHTML = '<label class="np-terms-tick"><input type="checkbox" id="qClaimTerms"> <span>I accept the ' +
+        '<a href="https://nexpoint.co.uk/hub/terms/" target="_blank" rel="noopener">Platform Terms</a>' +
+        (d.version ? ', version ' + esc(d.version) : '') + '</span></label>' +
+        (d.version ? '<p class="np-terms-links">' + downloadLink('platform', d.version) + '</p>' : '');
+      btn.disabled = false;
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (btn.disabled) return;
+      const pw = form.querySelector('#qClaimPass').value;
+      const shape = claimShapeLine(pw);
+      if (shape) { say(shape); return; }
+      const tick = form.querySelector('#qClaimTerms');
+      if (!tick || !tick.checked) { say('Tick to accept the Platform Terms.'); return; }
+      say('');
+      const orig = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Saving…';
+      const d = await postJson('/auth/portal-invite/claim', { token: token, password: pw, terms_version_id: termsId });
+      const next = safeReturn(d.return_to) || ACCOUNT_URL;
+      if (d.ok) { location.href = next; return; }
+      if (d.error === 'weak_password' || d.error === 'password_not_set') {
+        /* Confirmed and signed in on this device, but the sign-in service did
+           not take the password (its own backstop; the rule above matches
+           its rule). The invitation is spent, so the lab goes on signed in
+           and sets a password later through Forgotten your password. */
+        say('You are signed in, but that password was not saved. Next time, use Forgotten your password on the sign-in box.');
+        btn.disabled = false; btn.textContent = 'Continue to your listing';
+        btn.type = 'button';
+        btn.addEventListener('click', () => { location.href = next; }, { once: true });
+        return;
+      }
+      btn.disabled = false; btn.textContent = orig;
+      if (d.error === 'password_too_short' || d.error === 'password_required') say('Use at least 8 characters.');
+      else if (d.error === 'password_too_long') say('Use 72 characters or fewer.');
+      else if (d.error === 'password_needs_each_kind') say(CLAIM_RULE);
+      else if (d.error === 'invalid terms_version_id') say('The Platform Terms have just been updated. Refresh the page and try again.');
+      else if (d.error === 'account_exists') say('This account already has a password. Close this and choose Sign in.');
+      else if (d.error === 'invite_used') say('This invitation has already been used. Close this and choose Sign in, or Forgotten your password.');
+      else if (d.error === 'invite_expired') say(JOIN_EXPIRED_READY);
+      else if (d.error === 'network') say('That did not save. Check your connection and try again.');
+      else say('That did not save. Try again, or email hello@nexpoint.co.uk' + (d.error ? ' quoting "' + String(d.error).slice(0, 80) + '".' : '.'));
+    });
+    show();
+  }
+  const JOIN_EXPIRED_READY = 'This invitation has expired. Email hello@nexpoint.co.uk and we will send you a new one.';
+
   A.openFromInvite = async function () {
     const token = joinToken();
     if (!token || !document.body || document.body.hasAttribute('data-np-wall') || A.user) return;
@@ -1002,6 +1097,7 @@
       if (d.ok) draft.portal_invite = token;
       return;
     }
+    if (d.ok && d.ready) { claimStep(token, d); return; }
     if (d.ok) {
       draft.company = d.company_name || '';
       draft.email = d.email || '';
