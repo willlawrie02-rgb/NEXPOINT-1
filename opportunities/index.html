@@ -152,9 +152,9 @@
   @media(max-width:560px){.np-map{height:200px}}
   .notice-warn{display:inline-flex;align-items:center;gap:8px;font:600 12px/1.4 var(--font-body);color:#F5C26B;background:rgba(245,166,35,.14);border:1px solid rgba(245,166,35,.38);border-radius:9999px;padding:7px 13px;cursor:pointer}
   .notice-warn:hover{background:rgba(245,166,35,.22)}
-  @media(max-width:1080px) and (min-width:901px){.wordmark img{height:46px}.nav-links{gap:18px}[data-np-account-slot]{gap:18px}.nav-links a{font-size:11.5px;letter-spacing:.03em}#navAccess,[data-np-account-slot] .btn{padding:11px 16px}}
+  @media(max-width:1080px) and (min-width:901px){.wordmark img{height:46px}.nav-links{gap:18px}[data-np-account-slot]{gap:18px}.nav-links a{font-size:11.5px;letter-spacing:.03em}[data-np-account-slot] .btn{padding:11px 16px}}
   @media(max-width:900px){.nav-links a.hide-m{display:none}}
-  @media(max-width:600px){.nav{height:62px}.nav-links{gap:12px}[data-np-account-slot]{gap:12px}#navAccess,[data-np-account-slot] .btn{padding:10px 14px;font-size:13px}}
+  @media(max-width:600px){.nav{height:62px}.nav-links{gap:12px}[data-np-account-slot]{gap:12px}[data-np-account-slot] .btn{padding:10px 14px;font-size:13px}}
   /* mobile hub switcher: hubs stay one tap away below 900px (ported from hub/assets/portal.css) */
   .hub-switch{display:none}
   @media(max-width:900px){
@@ -623,8 +623,17 @@
       <a href="https://millhub.nexpoint.co.uk/" class="hide-m">Mill Hub</a>
       <a href="#briefs" class="hide-m" aria-current="page">Opportunities Board</a>
       <button class="btn btn-outline" type="button" onclick="talkToDesk()">Talk to the desk</button>
-      <span data-np-account-slot><a href="#" id="navSignIn" onclick="event.preventDefault();openSignIn()">Sign in</a></span>
-      <button class="btn btn-primary" id="navAccess" onclick="openGate()">Create your hub account</button>
+      <!-- The slot starts with both signed-out controls, as assets/hub-account.js draws them, so
+           the header is already the width a stranger will see (Will, 1 December 2026). Create
+           your hub account used to sit outside the slot (#navAccess) and was taken away once
+           the module answered, which slid the links 215px for a signed-in visitor. -->
+      <span data-np-account-slot><a href="#" id="navSignIn" data-np-signin onclick="event.preventDefault();openSignIn()">Sign in</a> <button class="btn btn-primary" type="button" data-np-join onclick="openGate()">Create your hub account</button></span>
+      <!-- A visitor this browser last saw signed in gets their chip drawn now, before
+           the first paint, from the label assets/hub-account.js remembers: the chip and the
+           signed-out controls are different widths, so drawing it only once the account
+           check answered slid the links and Talk to the desk sideways (Will,
+           1 December 2026). The module redraws the slot with the real state either way. -->
+      <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
     </nav>
   </div>
 </header>
@@ -905,7 +914,7 @@
 <script>
   (function () {
     var apex = /(^|\.)nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk' : '';
-    var s = document.createElement('script'); s.src = apex + '/assets/hub-account.js?v=20261114-password';
+    var s = document.createElement('script'); s.src = apex + '/assets/hub-account.js?v=20261201-chip';
     document.head.appendChild(s);
   })();
 </script>
@@ -1721,12 +1730,9 @@ function syncMemberFromAccount(){
   unlock(true);
 }
 document.addEventListener('npaccount:change',syncMemberFromAccount);
-/* Once hub-account.js has rendered the slot it carries the right control for either state:
-   the chip when signed in, its own Sign in and Create your hub account when signed out. The
-   page's #navAccess button then stands down, so the header never shows two Create buttons
-   (audit plan 009). Until the module answers, and if it never loads, #navAccess stays. */
-function hideNavAccessOnceSlotIsLive(){ const b=document.getElementById('navAccess'); if(b && window.NPAccount) b.style.display='none'; }
-document.addEventListener('npaccount:change',hideNavAccessOnceSlotIsLive);
+/* The header's Create your hub account lives in the account slot from the start (1 December
+   2026), so hub-account.js redraws it with the slot and the header never shows two (audit
+   plan 009). If the module never loads, the slot's own controls stay. */
 syncMemberFromAccount();   // covers the case where NPAccount finished its /auth/me check before this listener was attached
 </script>
 </body>

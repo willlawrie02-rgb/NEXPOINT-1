@@ -208,8 +208,13 @@
 <body>
 <!-- The account check's flag goes on before anything is drawn (Will, 30 October 2026): the
      module that used to set it arrives after the first paint, so a signed-in visitor saw the
-     signed-out hero first. The timer is the fallback for a module that never arrives. -->
-<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000);</script>
+     signed-out hero first. The timer is the fallback for a module that never arrives.
+     A visitor this browser last saw signed in (the chip's label that assets/hub-account.js
+     remembers) is laid out signed in from the start, so the hero's shorter holder block
+     takes the stranger's place before the first paint and the headline above it does not
+     rise when the check answers (Will, 1 December 2026); the module sets the real state
+     once /auth/me has answered. -->
+<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000); try { if (localStorage.getItem('np_chip')) document.body.setAttribute('data-np-signed-in', ''); } catch (e) {}</script>
 <!--
 v3 · 2026-08-15 - rebuilt from Chris's 14 Aug review.
 CHANGED: hub cards are image-buttons and sit directly under the hero · Product Hub
@@ -245,6 +250,12 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <a href="https://millhub.nexpoint.co.uk/" class="hide-m">Mill Hub</a>
       <button class="btn btn-outline" onclick="openIntro('THE PORTAL','Talk to the desk')">Talk to the desk</button>
       <span data-np-account-slot><a href="#" data-np-signin onclick="event.preventDefault();openSignIn()">Sign in</a> <button class="btn btn-primary" type="button" data-np-join onclick="window.NPAccount&&NPAccount.openQuestionnaire({})">Create your hub account</button></span>
+      <!-- A visitor this browser last saw signed in gets their chip drawn now, before
+           the first paint, from the label assets/hub-account.js remembers: the chip and the
+           signed-out controls are different widths, so drawing it only once the account
+           check answered slid the links and Talk to the desk sideways (Will,
+           1 December 2026). The module redraws the slot with the real state either way. -->
+      <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
     </nav>
   </div>
 </header>
@@ -691,7 +702,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
 <!-- The shared modules come after the stage swap (30 October 2026): the swap must be set
      before the first paint, and a module the browser has to fetch or recheck would hold
      it back while the page painted the stacked layout, the doors showing under the hero. -->
-<script src="../assets/hub-account.js?v=20261114-password"></script>
+<script src="../assets/hub-account.js?v=20261201-chip"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
 <script src="assets/portal.js?v=20261201-board"></script>

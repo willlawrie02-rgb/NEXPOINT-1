@@ -382,6 +382,9 @@ async function answerApi(world, route, request, url) {
      down) or never answer at all (meHang). */
   if (key === "GET /auth/me" && world.meFailures > 0) { world.meFailures--; return route.abort("failed"); }
   if (key === "GET /auth/me" && world.meHang) return;
+  /* An answer that comes late (world.meDelay, ms), as the live one does: the
+     page has painted by then, so a header drawn twice shows its slide. */
+  if (key === "GET /auth/me" && world.meDelay) await new Promise((r) => setTimeout(r, world.meDelay));
   /* A route named in world.dropOnce fails at the network the first time it is asked. */
   if (world.dropOnce && world.dropOnce.has(key)) { world.dropOnce.delete(key); return route.abort("failed"); }
   /* A route named in world.hang is never answered (the vocabulary, in the account walk). */
@@ -5162,6 +5165,99 @@ async function walkHomepage() {
   await third.context.close();
 }
 
+// ================================================================ nothing slides on load (1 December 2026)
+/* Will saw the header's links and Talk to the desk slide sideways as the home
+   page and the Global Portal loaded for a signed-in visitor: the account slot
+   held the signed-out controls while the account check ran, at a different
+   width from the chip that replaced them. Anything drawn twice like that, a
+   guess first and the answer later, moves what sits beside it. This part loads
+   each way in with the account check answering late, as the live one does,
+   and watches every frame: once something in the header, or the page's
+   headline, is on screen, it must not move. Positions are read from the
+   layout (the offset chain), not the screen, so an entrance animation that
+   slides by transform is not a move; a page hidden behind its wall is not
+   watched until it opens. A signed-in visitor's very first load in a browser
+   may still slide, before the chip's label is remembered; every later load
+   must not. */
+const STEADY_WATCH = () => {
+  window.__npMoves = [];
+  const seen = new Map();
+  const at = (el) => { let x = 0, y = 0, e = el; while (e) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return [x, y]; };
+  const watched = () => {
+    const header = document.querySelector("header");
+    const els = header ? [...header.querySelectorAll("a, button")].filter((e) => !e.closest("[data-np-account-slot]")) : [];
+    const h1 = document.querySelector("h1");
+    return els.concat(h1 ? [h1] : []);
+  };
+  const shown = (el) => el.offsetParent !== null && el.offsetWidth > 0 && getComputedStyle(el).visibility !== "hidden";
+  const frame = () => {
+    if (document.body && getComputedStyle(document.body).visibility !== "hidden") {
+      watched().forEach((el, i) => {
+        if (!shown(el)) return;
+        const key = i + " " + (el.tagName === "H1" ? "the headline" : JSON.stringify((el.textContent || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30)));
+        const [x, y] = at(el);
+        const was = seen.get(key);
+        if (!was) { seen.set(key, [x, y]); return; }
+        if (Math.abs(was[0] - x) > 1 || Math.abs(was[1] - y) > 1) {
+          window.__npMoves.push(`${key} moved from ${was[0]},${was[1]} to ${x},${y}`);
+          seen.set(key, [x, y]);
+        }
+      });
+    }
+    if (performance.now() < 6000) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+};
+const STEADY_PAGES = [
+  ["the home page", `${APEX}/`, false], ["the Global Portal", `${APEX}/hub/`, false],
+  ["the 3D Print Hub", `${PRINT}/`, true], ["the Mill Hub", `${MILL}/`, true], ["the Opportunities Board", `${OPPS}/`, false],
+];
+/* The third field is whether a stranger is sent to the door before seeing the page. The
+   Opportunities Board is open to strangers while its Coming soon sign is up (1 December
+   2026); with its wall back, a stranger's load is the door's, which is watched anyway. */
+async function steadyLoad(page) {
+  await page.waitForFunction(() => performance.now() > 3000 && !document.body.hasAttribute("data-np-checking"), null, { timeout: 8000 });
+  return page.evaluate(() => window.__npMoves || []);
+}
+async function walkSteady() {
+  area = "Nothing slides as a page loads";
+  for (const [name, url, walled] of STEADY_PAGES) {
+    if (!walled) {
+      const world = newWorld({ meDelay: 700 });
+      const { context, page, errors } = await visit(world);
+      await context.addInitScript(STEADY_WATCH);
+      await step(`${name}, for a stranger: nothing in the header or the headline moves`, async () => {
+        await page.goto(url);
+        const moves = await steadyLoad(page);
+        if (moves.length) throw new Error(moves.slice(0, 3).join("; "));
+      });
+      clean(world, errors, `${name} (a stranger, watched for slides)`);
+      await context.close();
+    }
+    const world = newWorld({ user: USER, meDelay: 700 });
+    const { context, page, errors } = await visit(world);
+    await context.addInitScript(STEADY_WATCH);
+    await step(`${name}, signed in, on a later visit: nothing in the header or the headline moves`, async () => {
+      await page.goto(url);
+      await page.waitForSelector(".np-chip");
+      eq(await page.evaluate(() => localStorage.getItem("np_chip")), USER.name, "the chip's label remembered");
+      await page.reload();
+      await page.waitForSelector(".np-chip");
+      const moves = await steadyLoad(page);
+      if (moves.length) throw new Error(moves.slice(0, 3).join("; "));
+    });
+    if (name === "the Global Portal") {
+      await step("signing out forgets the chip's label, so the next load draws no stale name", async () => {
+        await page.click(".np-chip__out");
+        await page.waitForSelector("[data-np-account-slot] [data-np-signin]");
+        eq(await page.evaluate(() => localStorage.getItem("np_chip")), null, "the remembered label after sign-out");
+      });
+    }
+    clean(world, errors, `${name} (signed in, watched for slides)`);
+    await context.close();
+  }
+}
+
 async function walkLandings() {
   area = "Link landings and the legal pages";
   {
@@ -8071,6 +8167,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkPeopl
 /* The Opportunities Board (plan 070) walks straight after the signed-in pages, and its
    account-page answers straight after the hub answers. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkBoard);
+/* Nothing slides as a page loads (1 December 2026) walks straight after the signed-in pages. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkSteady);
 /* The board's Coming soon sign (1 December 2026) walks straight after the wall. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkWall) + 1, 0, walkBoardSoon);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountBoard);
