@@ -1011,6 +1011,8 @@
   }
   function claimStep(token, inv) {
     let termsId = null;
+    let onSession = false; // the claim has confirmed the account; set the password on the session
+    let next = null;
     content().innerHTML = `
       ${inv.logo_url ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;margin:0 0 16px">` : ''}
       <h2>Your account is ready.</h2>
@@ -1055,18 +1057,22 @@
       say('');
       const orig = btn.textContent;
       btn.disabled = true; btn.textContent = 'Saving…';
-      const d = await postJson('/auth/portal-invite/claim', { token: token, password: pw, terms_version_id: termsId });
-      const next = safeReturn(d.return_to) || ACCOUNT_URL;
-      if (d.ok) { location.href = next; return; }
-      if (d.error === 'weak_password' || d.error === 'password_not_set') {
-        /* Confirmed and signed in on this device, but the sign-in service did
-           not take the password (its own backstop; the rule above matches
-           its rule). The invitation is spent, so the lab goes on signed in
-           and sets a password later through Forgotten your password. */
-        say('You are signed in, but that password was not saved. Next time, use Forgotten your password on the sign-in box.');
-        btn.disabled = false; btn.textContent = 'Continue to your listing';
-        btn.type = 'button';
-        btn.addEventListener('click', () => { location.href = next; }, { once: true });
+      /* Once the claim has confirmed the account but the sign-in service
+         turned the password down, the invitation is spent and this device is
+         signed in: the next password goes up on that session, through the
+         reset route, as the confirmation page does (hub/confirm.html). */
+      const d = onSession
+        ? await postJson('/auth/reset-confirm', { password: pw })
+        : await postJson('/auth/portal-invite/claim', { token: token, password: pw, terms_version_id: termsId });
+      if (d.ok) { location.href = onSession ? next || ACCOUNT_URL : safeReturn(d.return_to) || ACCOUNT_URL; return; }
+      if (!onSession && (d.error === 'weak_password' || d.error === 'password_not_set')) {
+        onSession = true;
+        next = safeReturn(d.return_to) || ACCOUNT_URL;
+        form.querySelector('#qClaimPass').value = '';
+        btn.disabled = false; btn.textContent = orig;
+        say(d.error === 'weak_password'
+          ? 'Your account is confirmed, but that password was not accepted. Choose a different one.'
+          : 'Your account is confirmed, but the password did not save. Try again.');
         return;
       }
       btn.disabled = false; btn.textContent = orig;
@@ -1075,6 +1081,8 @@
       else if (d.error === 'password_needs_each_kind') say(CLAIM_RULE);
       else if (d.error === 'invalid terms_version_id') say('The Platform Terms have just been updated. Refresh the page and try again.');
       else if (d.error === 'account_exists') say('This account already has a password. Close this and choose Sign in.');
+      else if (d.error === 'weak_password') say('That password was not accepted. Choose a different one.');
+      else if (onSession && (d.error === 'reset_invalid' || d.error === 'current_password_required' || d.error === 'sign in required')) say('Your account is ready, but this page has timed out. Use Forgotten your password on the sign-in box.');
       else if (d.error === 'invite_used') say('This invitation has already been used. Close this and choose Sign in, or Forgotten your password.');
       else if (d.error === 'invite_expired') say(JOIN_EXPIRED_READY);
       else if (d.error === 'network') say('That did not save. Check your connection and try again.');

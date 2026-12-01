@@ -1446,6 +1446,24 @@ async function walkJoinReady() {
     await page.waitForSelector("body[data-np-open]");
     return true;
   });
+  await step("a password the sign-in service turns down is chosen again on the session, and the lab goes on", async () => {
+    world.user = null;
+    world.api["POST /auth/portal-invite/claim"] = () => [422, { error: "weak_password", confirmed: true,
+      member: USER, return_to: `${PRINT}/offer.html` }];
+    world.api["POST /auth/reset-confirm"] = (w) => { w.user = USER; return [200, { ok: true }]; };
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("form[data-np-claim] .np-sign-error") || {}).textContent?.includes("not accepted"));
+    await page.fill("#qClaimPass", "Other-Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForURL(`${PRINT}/offer.html`);
+    eq(apiCalls(world, "POST /auth/reset-confirm").pop().body, { password: "Other-Shells-2026!" }, "the second password");
+    delete world.api["POST /auth/reset-confirm"];
+    return true;
+  });
   await step("a used invitation says to sign in", async () => {
     world.user = null;
     world.api["POST /auth/portal-invite/claim"] = () => [409, { error: "invite_used" }];
