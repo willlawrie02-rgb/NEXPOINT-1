@@ -997,7 +997,7 @@ function signBoxForNewcomer(){
     return;
   }
 
-  /* The door's globe is up for about two seconds (1 December 2026), so where it starts decides
+  /* The door's globe is up for about a second (1 December 2026), so where it starts decides
      how many streaks a visitor sees. It starts facing the Middle East, with Europe, India and Asia
      in view: about two dozen pairs of points there can show a whole streak, against one facing the
      Atlantic (the old start, 0.35), where most points sit near the rim. */

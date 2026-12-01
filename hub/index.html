@@ -507,7 +507,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
    header, reads progress through the travel, eases toward it on one rAF loop and writes the
    numbers the CSS maps to transform and opacity. Three things keep the film watchable:
    nothing moves for the first tenth of the travel; progress is held at nought until the
-   globe has given way (the film's arrival animation ending, or 4 s), whatever the wheel
+   globe has given way (the film's arrival animation ending, or 3 s), whatever the wheel
    has done in the meantime; and the travel is two screens long, so the swap takes deliberate
    scrolling. A scroll that stops part-way stays exactly where it stopped (Will, 9 November
    2026: the page no longer finishes the move on its own). Next glides the page to the end
@@ -686,7 +686,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
      animations started on load (portal.css), and the film's end is the cue */
   if (root.classList.contains('np-reveal') && filmFrame) {
     filmFrame.addEventListener('animationend', (e) => { if (e.animationName === 'np-film-arrive') reveal(); });
-    setTimeout(reveal, 4000);   // the film is in at about 3.4 s (1 December 2026: the globe rises at 2 s)
+    setTimeout(reveal, 3000);   // the film is in at about 2.4 s (1 December 2026: the globe rises at 1 s)
   } else reveal();
 })();
 </script>
