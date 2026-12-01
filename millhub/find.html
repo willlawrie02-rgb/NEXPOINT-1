@@ -85,9 +85,14 @@ hub/assets/find.js owns all four steps, in the Mill Hub's own words.
     <nav class="nav-links" aria-label="Global Portal">
       <a href="https://printhub.nexpoint.co.uk/" class="hide-m">3D Print Hub</a>
       <a href="index.html" class="hide-m" aria-current="page">Mill Hub</a>
-      <a href="https://opportunities.nexpoint.co.uk/" class="hide-m">Opportunities Board</a>
       <button class="btn btn-outline" onclick="openIntro('MILL HUB','Talk to the desk')">Talk to the desk</button>
       <span data-np-account-slot><a href="#" onclick="event.preventDefault();openSignIn()">Sign in</a></span>
+      <!-- A visitor this browser last saw signed in gets their chip drawn now, before
+           the first paint, from the label assets/hub-account.js remembers: the chip and the
+           signed-out controls are different widths, so drawing it only once the account
+           check answered slid the links and Talk to the desk sideways (Will,
+           1 December 2026). The module redraws the slot with the real state either way. -->
+      <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
     </nav>
   </div>
 </header>
@@ -96,7 +101,6 @@ hub/assets/find.js owns all four steps, in the Mill Hub's own words.
   <a href="https://nexpoint.co.uk/hub/">Global Portal home</a>
   <a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a>
   <a href="index.html" aria-current="page">Mill Hub</a>
-  <a href="https://opportunities.nexpoint.co.uk/">Opportunities Board</a>
 </nav>
 
 <div class="container">
@@ -191,7 +195,6 @@ hub/assets/find.js owns all four steps, in the Mill Hub's own words.
         <li><a href="https://nexpoint.co.uk/">Main site</a></li>
         <li><a href="https://nexpoint.co.uk/#services">Services</a></li>
         <li><a href="https://nexpoint.co.uk/#network">Global network</a></li>
-        <li><a href="https://opportunities.nexpoint.co.uk/">The Opportunities Board</a></li>
       </ul>
     </div>
     <div class="footer__col">
@@ -247,7 +250,7 @@ hub/assets/find.js owns all four steps, in the Mill Hub's own words.
   (function () {
     var apex = window.NP_APEX || '';
     var srcs = [
-      '/assets/hub-account.js?v=20261114-password',
+      '/assets/hub-account.js?v=20261201-chip',
       '/hub/assets/portal.js',
       '/hub/assets/vocab.js?v=20261111-audit',
       '/hub/assets/typeahead.js?v=20261114-095',

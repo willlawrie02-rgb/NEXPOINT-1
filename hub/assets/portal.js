@@ -483,6 +483,45 @@ function eduSubmit(e){
   }, () => formFailState(form, state));
   return false;
 }
+/* The Opportunities Board's Coming soon card (Will, 1 December 2026): its
+   button, as Education's is its list. Name, company, email and what they would
+   post or look for, sent as a desk request (the board, no opportunity
+   reference), so it opens a conversation on the Desk that Will or Chris can
+   answer. The home page has its own copy of this form (index.html). */
+function openBoardInterest(){
+  const c = document.getElementById('introContent');
+  c.innerHTML = `
+    <h2>Register your interest in the Opportunities Board</h2>
+    <p class="body">Tell us who you are and what you would post or look for. We'll be in touch, and we'll write when the board opens.</p>
+    <form onsubmit="return boardInterestSubmit(event)">
+      ${TRAP_FIELD}
+      <div class="form-grid">
+        <div class="field"><label for="bName">Your name</label><input id="bName" required placeholder="Full name"></div>
+        <div class="field"><label for="bCompany">Company</label><input id="bCompany" required placeholder="Held in confidence"></div>
+        <div class="field full"><label for="bEmail">Email</label><input id="bEmail" type="email" required placeholder="you@company.com"></div>
+        <div class="field full"><label for="bNotes">What would you post, or look for? (optional)</label><textarea id="bNotes" placeholder="A product, a material, a technology, a partner or a market"></textarea></div>
+      </div>
+      <div class="modal-actions"><button class="btn btn-primary" type="submit">Register your interest</button></div>
+    </form>`;
+  openOverlay('introOverlay');
+}
+function boardInterestSubmit(e){
+  e.preventDefault();
+  const form = e.target, fields = serializeForm(form), state = formSendingState(form);
+  sendRequest({ hub: 'opportunities', side: 'request_intro', company: fields.bCompany || '', contact_name: fields.bName || '',
+    email: fields.bEmail || '', phone: '', location: '', brief_ref: '',
+    payload: { source: 'Opportunities Board interest', notes: fields.bNotes || '' }, company_url: trapValue(form) },
+  () => {
+    document.getElementById('introContent').innerHTML = `
+      <div class="success">
+        <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
+        <h2>Thank you, we have it.</h2>
+        <p>We'll be in touch within two working days, and we'll write the moment the board opens.</p>
+        <div class="modal-actions" style="justify-content:center"><button class="btn btn-outline" onclick="closeAll()">Back to the Global Portal</button></div>
+      </div>`;
+  }, () => formFailState(form, state));
+  return false;
+}
 /* The sign-in form's own nodes, kept while a card stands in their place
    (plan 104). Moved, not rebuilt from text: the show-password eye is wired
    to the real password box (assets/hub-account.js). */
@@ -680,7 +719,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); 
      function or Object.prototype rather than undefined. */
   const fns = Object.create(null);
   fns.openSignIn = openSignIn; fns.openIntro = openIntro;
-  fns.openEducationList = openEducationList; fns.closeAll = closeAll;
+  fns.openEducationList = openEducationList; fns.openBoardInterest = openBoardInterest; fns.closeAll = closeAll;
   const run = () => queue.forEach(call => {
     const name = call && call.name;
     const fn = (name && Object.prototype.hasOwnProperty.call(fns, name)) ? fns[name] : null;
