@@ -286,8 +286,22 @@
     document.querySelectorAll('[data-np-switch-account]').forEach((a) => { a.hidden = !A.user; });
   }
   const onAccountPage = /^\/hub\/account(\/|$)/.test(location.pathname);
+  /* The chip's label is remembered in this browser (Will, 1 December 2026) so
+     the main site can draw the same chip before its first paint: the header
+     is spaced edge to edge, and the signed-out controls are wider than the
+     chip, so swapping one for the other once /auth/me answered slid the
+     links and Talk to the desk sideways on every load. Only the label shown
+     on screen is kept, and it is forgotten on sign-out. */
+  const CHIP_KEY = 'np_chip';
+  function rememberChip(label) {
+    try {
+      if (label) localStorage.setItem(CHIP_KEY, label);
+      else localStorage.removeItem(CHIP_KEY);
+    } catch (e) { /* storage blocked: the page just draws later */ }
+  }
   function renderChip(failure) {
     syncAccountPills();
+    rememberChip(A.user ? (A.user.name || A.user.email || 'Your account') : '');
     const slot = document.querySelector('[data-np-account-slot]');
     if (!slot) return;
     if (A.user) {
