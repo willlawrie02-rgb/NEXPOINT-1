@@ -1005,14 +1005,26 @@ async function walkDoor() {
     // and centred on the film (measured by layout, which its animations do not change)
     const size = await page.evaluate(() => {
       const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
-      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.46, 640, window.innerHeight - 150) : Math.min(box.offsetHeight, 520);
+      // 2 December 2026 (Will): on the stage the hero sits above centre, and the globe gives up the
+      // room the stage holds back under the hero (--np-up), so it stays inside the stage
+      const stage = document.querySelector(".np-swap__stage"), hero = document.querySelector(".np-swap__hero .hub-hero");
+      const swap = document.documentElement.classList.contains("np-swap-on");
+      const up = swap ? parseFloat(stage.style.getPropertyValue("--np-up")) || 0 : 0;
+      // off the stage (a short window) the hero's own padding is smaller than portal.css's, and the
+      // globe gives up twice the difference
+      const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v)), vh = window.innerHeight / 100;
+      const less = swap ? 0 : clamp(56, 8 * vh, 96) - clamp(40, 5.5 * vh, 72);
+      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.46, 640, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
+      const st = stage.getBoundingClientRect(), hr = hero.getBoundingClientRect(), over = hr.top - st.top, under = st.bottom - hr.bottom;
       // its layout corner sits on the film's centre and it is drawn back by half its own size (the
       // translate property, so the animations' transform stacks on top)
       return { round: Math.abs(g.offsetWidth - g.offsetHeight) <= 1, sized: Math.abs(g.offsetHeight - want) <= 1.5,
         centred: Math.abs(g.offsetLeft - box.offsetWidth / 2) <= 1.5 && Math.abs(g.offsetTop - box.offsetHeight / 2) <= 1.5 &&
-          getComputedStyle(g).translate.replace(/\s+/g, " ") === "-50% -50%" };
+          getComputedStyle(g).translate.replace(/\s+/g, " ") === "-50% -50%",
+        lifted: !swap || (up > 0 && over >= 11 && Math.abs(under - over - up) <= 2) };
     });
     eq([size.round, size.sized, size.centred], [true, true, true], "the globe round, at its size, centred on the film");
+    eq(size.lifted, true, "on the stage the hero sits above centre by half the room held back, clear of the top bar");
     await page.waitForFunction(() => {
       const g = document.querySelector(".hero-reveal .hero-globe");
       return g && getComputedStyle(g).visibility === "hidden";

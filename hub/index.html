@@ -75,6 +75,13 @@
   html.np-swap-on .np-swap__hero { z-index: 2; transform: translate3d(0, calc(-33% * var(--np-h, 0)), 0); }
   html.np-swap-on .np-swap__hero [data-np-lift] { opacity: calc(1 - var(--np-e, 0)); transform: translate3d(0, calc(-1 * var(--np-rise, 0px) * var(--np-e, 0)), 0); }
   html.np-swap-on .np-swap__hero .hub-hero { padding: 0; }
+  /* The hero sits above centre (Will, 2 December 2026: too much white space under the top
+     bar, with the home page as the example of the right space). --np-up is room held back
+     under the hero, so the hero rises by half of it; the script's lift() sets it, and never
+     by more than leaves 12px over the hero. The globe is centred on the film, so it gives
+     up the same room and never reaches past the top of the stage. */
+  html.np-swap-on .np-swap__hero { padding-bottom: var(--np-up, 0px); }
+  html.np-swap-on.np-reveal .hub-hero .hero-globe { height: min(146%, 640px, calc(100vh - 150px - var(--np-up, 0px))); height: min(146%, 640px, calc(100svh - 150px - var(--np-up, 0px))); }
   /* the doors do not travel: they are already in place under the hero and only fade up
      (--np-a, per piece), the heading first and then the four cards left to right, a beat apart */
   html.np-swap-on .np-swap__doors { z-index: 1; }
@@ -106,6 +113,7 @@
     html.np-swap-on .np-swap::after { display: none; }
     html.np-swap-on .np-swap__stage { position: static; height: auto; overflow: visible; }
     html.np-swap-on .np-swap__panel { position: static; display: block; opacity: 1; transform: none; will-change: auto; }
+    html.np-swap-on .np-swap__hero { padding-bottom: 0; }
     html.np-swap-on [data-np-lift], html.np-swap-on [data-np-arrive] { opacity: 1; transform: none; will-change: auto; }
     html.np-swap-on .np-swap__next { display: none; }
   }
@@ -115,6 +123,14 @@
   /* ─── Draft C, 14 October 2026: the home page's scale on this hub page. Inline on purpose:
        portal.css is fetched from the live site and cached for hours; this layer rides with
        the page. Palette, fonts and components are portal.css's own. ─── */
+  /* Less room over the hero on the stacked page too (Will, 2 December 2026); the stage sets
+     its own. --np-less is how much came off portal.css's own padding: beside the copy the
+     globe is centred on the film, so it gives up twice that and keeps its distance from the
+     top bar. */
+  .hub-hero { --np-less: calc(clamp(56px, 8vh, 96px) - clamp(40px, 5.5vh, 72px)); padding-top: clamp(40px, 5.5vh, 72px); }
+  @media (min-width: 961px) {
+    html.np-reveal:not(.np-swap-on) .hub-hero .hero-globe { height: min(146%, 640px, calc(100vh - 150px - 2 * var(--np-less))); height: min(146%, 640px, calc(100svh - 150px - 2 * var(--np-less))); }
+  }
   .hub-hero h1 { font: 800 clamp(40px, 5vw, 70px)/1.02 var(--font-display); letter-spacing: -.035em; max-width: 20ch; }
   .hub-hero .lede { font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; }
   .section h2, .post h2 { font: 700 clamp(34px, 4.2vw, 60px)/1.05 var(--font-display); letter-spacing: -.03em; max-width: 900px; }
@@ -580,6 +596,15 @@ up in order, a beat apart; the dead hold at the end is shorter.
     const room = window.innerHeight - headH() - 24;   // a little air above and below
     return wide.matches && heroSection.offsetHeight <= room && doorsSection.offsetHeight <= room;
   }
+  /* How much room to hold back under the hero, so it sits above centre by half of it (Will,
+     2 December 2026). The wish follows the screen's height, 72px on a 720px screen and 122px
+     from 907px up, which starts the eyebrow where the home page's headline starts; it gives
+     way on a tight screen, so the hero never comes closer than 12px to the top bar. */
+  function lift(){
+    const spare = stage.offsetHeight - heroSection.offsetHeight;
+    const wish = Math.min(122, Math.max(72, window.innerHeight * 0.267 - 120));
+    return Math.max(0, Math.round(Math.min(wish, spare - 24)));
+  }
 
   function write(p){
     const h = easeInOut(win(p, HOLD_IN, 0.44));      // the hero's shared rise, a third of the stage
@@ -673,6 +698,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
       }
     }
     if (!on) return;
+    stage.style.setProperty('--np-up', lift() + 'px');
     readTarget();
     cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it
     if (!raf) raf = requestAnimationFrame(tick);
