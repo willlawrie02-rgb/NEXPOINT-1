@@ -33,7 +33,7 @@
      those files change in the same PR (check/sweep.mjs holds the two in
      step, and holds hub-account.js and vocab.js to one version each across
      every page that asks for them). -->
-<link rel="stylesheet" href="assets/portal.css?v=20261201-globe">
+<link rel="stylesheet" href="assets/portal.css?v=20261202-globe-in">
 <link rel="stylesheet" href="../assets/film-tags.css?v=1">
 <script src="../assets/film-tags.js?v=2" defer></script>
 <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
@@ -721,7 +721,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
      animations started on load (portal.css), and the film's end is the cue */
   if (root.classList.contains('np-reveal') && filmFrame) {
     filmFrame.addEventListener('animationend', (e) => { if (e.animationName === 'np-film-arrive') reveal(); });
-    setTimeout(reveal, 2500);   // the film is in at about 1.9 s (1 December 2026: the globe rises at 0.5 s)
+    setTimeout(reveal, 3200);   // the film is in at about 2.6 s (2 December 2026: the globe swells in as the home page's and rises at 1.2 s)
   } else reveal();
 })();
 </script>
@@ -731,6 +731,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
 <script src="../assets/hub-account.js?v=20261202-premade"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
-<script src="assets/portal.js?v=20261201-globe"></script>
+<script src="assets/portal.js?v=20261202-globe-in"></script>
 </body>
 </html>
