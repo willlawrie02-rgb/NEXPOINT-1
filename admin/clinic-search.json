@@ -1,0 +1,65 @@
+{
+  "opportunity": "print-hub-demand",
+  "searches_a_week": 40,
+  "sites_read_a_week": 100,
+  "results_per_search": 20,
+  "rotation": 3437,
+  "markets": [
+    {
+      "name": "UK",
+      "phase": "first",
+      "on": true,
+      "terms": 26,
+      "places": 40
+    },
+    {
+      "name": "Ireland",
+      "phase": "first",
+      "on": true,
+      "terms": 25,
+      "places": 8
+    },
+    {
+      "name": "US",
+      "phase": "first",
+      "on": true,
+      "terms": 26,
+      "places": 50
+    },
+    {
+      "name": "Canada (English)",
+      "phase": "first",
+      "on": true,
+      "terms": 23,
+      "places": 16
+    },
+    {
+      "name": "Australia",
+      "phase": "first",
+      "on": true,
+      "terms": 23,
+      "places": 15
+    },
+    {
+      "name": "New Zealand",
+      "phase": "first",
+      "on": true,
+      "terms": 23,
+      "places": 8
+    },
+    {
+      "name": "Spain",
+      "phase": "second",
+      "on": false,
+      "terms": 10,
+      "places": 20
+    },
+    {
+      "name": "Canada (French)",
+      "phase": "second",
+      "on": false,
+      "terms": 8,
+      "places": 10
+    }
+  ]
+}
