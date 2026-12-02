@@ -1004,7 +1004,7 @@ function stepperHtml(k){
 /* Invite to the portal: the address, prefilled from the company's people, and a name. */
 function inviteChoice(k){
   const first=C.people.find(p=>!p.archived_at&&(C.emails[p.id]||[]).length);
-  return `<div class="inline-choice"><span>Send the sign-up invitation from the portal. The card moves to Account created when they confirm.</span>`+
+  return `<div class="inline-choice"><span>We make their account now, with their logo from their website, and email them a link. They choose a password and go straight to their listing. The card moves to Account created when they do.</span>`+
     input('inv-email','Their email address',first?(C.emails[first.id]||[])[0]:'')+input('inv-name','Their name, if you know it',first?first.name:'')+
     `<span class="actions">${btn('confirmInvite','Send the invitation','send',{card:k.id},'primary')}${cancel()}</span></div>`;
 }
