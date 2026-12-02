@@ -33,7 +33,7 @@
      those files change in the same PR (check/sweep.mjs holds the two in
      step, and holds hub-account.js and vocab.js to one version each across
      every page that asks for them). -->
-<link rel="stylesheet" href="assets/portal.css?v=20261201-board">
+<link rel="stylesheet" href="assets/portal.css?v=20261201-globe">
 <link rel="stylesheet" href="../assets/film-tags.css?v=1">
 <script src="../assets/film-tags.js?v=2" defer></script>
 <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
@@ -516,7 +516,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
    header, reads progress through the travel, eases toward it on one rAF loop and writes the
    numbers the CSS maps to transform and opacity. Three things keep the film watchable:
    nothing moves for the first tenth of the travel; progress is held at nought until the
-   globe has given way (the film's arrival animation ending, or 2.6 s), whatever the wheel
+   globe has given way (the film's arrival animation ending, or 2.5 s), whatever the wheel
    has done in the meantime; and the travel is two screens long, so the swap takes deliberate
    scrolling. A scroll that stops part-way stays exactly where it stopped (Will, 9 November
    2026: the page no longer finishes the move on its own). Next glides the page to the end
@@ -695,7 +695,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
      animations started on load (portal.css), and the film's end is the cue */
   if (root.classList.contains('np-reveal') && filmFrame) {
     filmFrame.addEventListener('animationend', (e) => { if (e.animationName === 'np-film-arrive') reveal(); });
-    setTimeout(reveal, 2600);
+    setTimeout(reveal, 2500);   // the film is in at about 1.9 s (1 December 2026: the globe rises at 0.5 s)
   } else reveal();
 })();
 </script>
@@ -705,6 +705,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
 <script src="../assets/hub-account.js?v=20261201-chip"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
-<script src="assets/portal.js?v=20261201-board"></script>
+<script src="assets/portal.js?v=20261201-globe"></script>
 </body>
 </html>

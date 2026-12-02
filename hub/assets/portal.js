@@ -1036,7 +1036,11 @@ function signBoxForNewcomer(){
     return;
   }
 
-  let raf = 0, running = false, rotation = 0.35, lastT = null;
+  /* The door's globe is up for about half a second (1 December 2026), so where it starts decides
+     how many streaks a visitor sees. It starts facing the Middle East, with Europe, India and Asia
+     in view: about two dozen pairs of points there can show a whole streak, against one facing the
+     Atlantic (the old start, 0.35), where most points sit near the rim. */
+  let raf = 0, running = false, rotation = 5.25, lastT = null;
   const ROT_SPEED = (2 * Math.PI) / 52000;
   function loop(ts) {
     if (lastT == null) lastT = ts;
@@ -1047,7 +1051,9 @@ function signBoxForNewcomer(){
   }
   function start() { if (running || gone) return; running = true; lastT = null; raf = requestAnimationFrame(loop); }
   function stop() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
-  if (leaving) leaving.addEventListener('animationend', () => { gone = true; stop(); });
+  /* stopped for good once it has risen away: the leaving animation's end, not the swell-in's
+     (the globe has two animations since 1 December 2026, and the first ends at 1.2 s) */
+  if (leaving) leaving.addEventListener('animationend', (e) => { if (e.animationName !== 'np-globe-leave') return; gone = true; stop(); });
 
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
