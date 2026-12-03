@@ -33,7 +33,7 @@
      those files change in the same PR (check/sweep.mjs holds the two in
      step, and holds hub-account.js and vocab.js to one version each across
      every page that asks for them). -->
-<link rel="stylesheet" href="assets/portal.css?v=20261202-globe-in">
+<link rel="stylesheet" href="assets/portal.css?v=20261203-globe-size">
 <link rel="stylesheet" href="../assets/film-tags.css?v=1">
 <script src="../assets/film-tags.js?v=2" defer></script>
 <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
@@ -81,7 +81,7 @@
      by more than leaves 12px over the hero. The globe is centred on the film, so it gives
      up the same room and never reaches past the top of the stage. */
   html.np-swap-on .np-swap__hero { padding-bottom: var(--np-up, 0px); }
-  html.np-swap-on.np-reveal .hub-hero .hero-globe { height: min(146%, 640px, calc(100vh - 150px - var(--np-up, 0px))); height: min(146%, 640px, calc(100svh - 150px - var(--np-up, 0px))); }
+  html.np-swap-on.np-reveal .hub-hero .hero-globe { height: min(125%, 560px, calc(100vh - 150px - var(--np-up, 0px))); height: min(125%, 560px, calc(100svh - 150px - var(--np-up, 0px))); }
   /* the doors do not travel: they are already in place under the hero and only fade up
      (--np-a, per piece), the heading first and then the four cards left to right, a beat apart */
   html.np-swap-on .np-swap__doors { z-index: 1; }
@@ -129,7 +129,7 @@
      top bar. */
   .hub-hero { --np-less: calc(clamp(56px, 8vh, 96px) - clamp(40px, 5.5vh, 72px)); padding-top: clamp(40px, 5.5vh, 72px); }
   @media (min-width: 961px) {
-    html.np-reveal:not(.np-swap-on) .hub-hero .hero-globe { height: min(146%, 640px, calc(100vh - 150px - 2 * var(--np-less))); height: min(146%, 640px, calc(100svh - 150px - 2 * var(--np-less))); }
+    html.np-reveal:not(.np-swap-on) .hub-hero .hero-globe { height: min(125%, 560px, calc(100vh - 150px - 2 * var(--np-less))); height: min(125%, 560px, calc(100svh - 150px - 2 * var(--np-less))); }
   }
   .hub-hero h1 { font: 800 clamp(40px, 5vw, 70px)/1.02 var(--font-display); letter-spacing: -.035em; max-width: 20ch; }
   .hub-hero .lede { font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; }
@@ -731,6 +731,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
 <script src="../assets/hub-account.js?v=20261202-premade"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
-<script src="assets/portal.js?v=20261202-globe-in"></script>
+<script src="assets/portal.js?v=20261203-globe-size"></script>
 </body>
 </html>
