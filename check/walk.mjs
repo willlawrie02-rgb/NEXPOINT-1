@@ -1522,6 +1522,51 @@ async function walkJoinReady() {
   await context.close();
 }
 
+async function walkJoinSignedIn() {
+  area = "A portal invitation opened while signed in to another account";
+  const world = newWorld({ user: USER });
+  world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+    email: "ready@example.com", ready: true, logo_url: null }];
+  const { context, page, errors } = await visit(world);
+  await step("the page says whose invitation it is and who is signed in, and signs nobody out", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    const text = await page.textContent("#npAccountContent");
+    has(text, "You are signed in to another account.", "the heading");
+    has(text, "ZZ Ready Lab Ltd", "the company");
+    has(text, "ready@example.com", "the invitation's address");
+    has(text, "walk@example.com", "the signed-in address");
+    eq(new URL(page.url()).searchParams.get("join"), null, "the token left the address bar");
+    return apiCalls(world, "POST /auth/logout").length === 0;
+  });
+  await step("Stay signed in closes the box and keeps the account", async () => {
+    await page.click("[data-np-stay]");
+    await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    eq(apiCalls(world, "POST /auth/logout").length, 0, "sign-outs sent");
+    return /Sign out/.test(await page.textContent("[data-np-account-slot]"));
+  });
+  await step("Sign out and continue signs out and opens the password box", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    await page.click("[data-np-switch]");
+    await page.waitForSelector("form[data-np-claim]");
+    eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
+    return apiCalls(world, "POST /auth/logout").length === 1;
+  });
+  await step("an invitation for the address already signed in leaves the page alone", async () => {
+    world.user = USER;
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Walk Test Ltd",
+      email: USER.email, ready: true, logo_url: null }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForFunction(() => !new URLSearchParams(location.search).get("join"));
+    await settled(page);
+    eq(await page.locator("[data-np-switch], form[data-np-claim]").count(), 0, "a box");
+    return true;
+  });
+  clean(world, errors, "the signed-in invitation");
+  await context.close();
+}
+
 const WALLED = [
   ["the 3D Print Hub", `${PRINT}/`], ["3D Print Hub: find", `${PRINT}/find.html`], ["3D Print Hub: offer", `${PRINT}/offer.html`],
   ["the Mill Hub", `${MILL}/`], ["Mill Hub: find", `${MILL}/find.html`], ["Mill Hub: offer", `${MILL}/offer.html`],
@@ -8268,7 +8313,7 @@ const started = Date.now();
 /* A part that cannot get going (the page it starts on is broken) is one
    failed check with the reason, and the parts after it still run. */
 const parts = []
-  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
+  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkJoinSignedIn, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
   .concat(ONLY !== "public" ? [walkAdminDoor, walkBoards, walkMovedPages, walkInboxAndSystem, walkReviewedBoards, walkOrganisationsNames, walkProspectsCrm, walkBoardAdmin, walkSavesFirst] : []);
 /* The requests that never answer walk straight after the door's own waits. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkDoorReturn) + 1, 0, walkWaits);
