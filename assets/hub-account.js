@@ -1106,9 +1106,55 @@
   }
   const JOIN_EXPIRED_READY = 'This invitation has expired. Email hello@nexpoint.co.uk and we will send you a new one.';
 
+  /* ── an invitation opened while signed in (3 December 2026) ──────────
+     Will opened a lab's invitation in a Chrome already signed in to his own
+     account: the page showed his account and said nothing. Now a visitor
+     signed in to a different address is told whose invitation it is, and
+     Sign out and continue opens it on this device. Nothing is signed out
+     unless they press it; an invitation for the address already signed in,
+     or one that is used or expired, leaves the page as it is. */
+  function signedInStep(token, inv) {
+    const who = A.user.name && A.user.email ? A.user.name + ' (' + A.user.email + ')' : A.user.email || A.user.name || 'another account';
+    content().innerHTML = `
+      <h2>You are signed in to another account.</h2>
+      <p class="body">This invitation is for <strong>${esc(inv.company_name)}</strong> (${esc(inv.email)}). This device is signed in as ${esc(who)}.</p>
+      <p class="body">Sign out to set up ${esc(inv.company_name)}, or stay signed in and open the invitation later on another device.</p>
+      <p class="np-sign-error" style="display:none"></p>
+      <div class="modal-actions">
+        <button class="btn btn-outline" type="button" data-np-stay>Stay signed in</button>
+        <button class="btn btn-primary" type="button" data-np-switch>Sign out and continue</button>
+      </div>`;
+    const err = content().querySelector('.np-sign-error');
+    const go = content().querySelector('[data-np-switch]');
+    content().querySelector('[data-np-stay]').addEventListener('click', hide);
+    go.addEventListener('click', async () => {
+      go.disabled = true; go.textContent = 'Signing out…';
+      const d = await A.signOut();
+      if (!d || !d.ok || A.user) {
+        go.disabled = false; go.textContent = 'Sign out and continue';
+        err.style.display = 'block';
+        err.textContent = 'Could not sign out. Check your connection and try again.';
+        return;
+      }
+      if (inv.ready) { claimStep(token, inv); return; }
+      draft.company = inv.company_name || '';
+      draft.email = inv.email || '';
+      draft.portal_invite = token;
+      A.openQuestionnaire({});
+    });
+    show();
+  }
+
   A.openFromInvite = async function () {
     const token = joinToken();
-    if (!token || !document.body || document.body.hasAttribute('data-np-wall') || A.user) return;
+    if (!token || !document.body || document.body.hasAttribute('data-np-wall')) return;
+    if (A.user) {
+      const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
+      dropJoin();
+      const mine = String(A.user.email || '').toLowerCase() === String(d.email || '').toLowerCase();
+      if (d.ok && A.user && !mine) signedInStep(token, d);
+      return;
+    }
     delete draft.portal_invite; delete draft.join_note;
     const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
     dropJoin();
