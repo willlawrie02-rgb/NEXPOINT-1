@@ -230,7 +230,15 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     // A due day far ahead, so the case reads "is due by" whatever day the check runs.
     const inv = { number: "INV-0042", amount_text: "£1,000", due_on: "2099-12-01", pay_url: payUrl };
     const words = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const BUTTON = `<a class="btn btn-primary acct-btn-sm" href="${payUrl}" target="_blank" rel="noopener">Pay the invoice</a>`;
+    const payButton = (label) => `<a class="btn btn-primary acct-btn-sm" href="${payUrl}" target="_blank" rel="noopener">${label}</a>`;
+    const BUTTON = payButton("Pay the invoice");
+    // 3 December 2026: an invoice that says how it is paid (`pay`) opens
+    // NexPoint's own page for it, and the button says so. With no `pay` (a
+    // worker from before that day) every row above reads as it did.
+    const VIEW = payButton("View the invoice and pay");
+    const BANK = { "Account name": "NexPoint Global Limited", "Sort code": "00-00-00", "Account number": "00000000" };
+    const byPaypal = { ...inv, amount_text: "£100", period: "monthly", pay: { method: "paypal", paypal_url: "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=P-WALK" } };
+    const byBank = { ...inv, period: "annual", pay: { method: "bank", bank: BANK, reference: "INV-0042" } };
     const PAID = "Paid already? A payment can take a few working days to reach us. Email hello@nexpoint.co.uk if you would like us to check.";
     const rows = [
       ["paused by NexPoint", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: null },
@@ -261,20 +269,34 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
       ["a pay link with more after the token", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: payUrl + "/x" } },
         "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", false, true],
       ["nothing wrong and no invoice", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: null }, "", false, false],
+      ["due, paid monthly by PayPal", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byPaypal },
+        "Membership invoice INV-0042 for £100 is due by 1 Dec 2099. Paid monthly by PayPal. If you have already set it up, there is nothing more to do. View the invoice and pay", true, false, true],
+      ["due, paid yearly by bank transfer", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byBank },
+        "Membership invoice INV-0042 for £1,000 is due by 1 Dec 2099. Paid yearly by bank transfer, in pounds, to this account. Account name NexPoint Global Limited Sort code 00-00-00 Account number 00000000 Use INV-0042 as the payment reference. View the invoice and pay", true, false, true],
+      ["unpaid, by bank transfer with no account sent", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay: { method: "bank", bank: null, reference: "" } } },
+        "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. Paid by bank transfer. Use INV-0042 as the payment reference. View the invoice and pay " + PAID, true, true, true],
+      ["paused by NexPoint, with an invoice that says how it is paid", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: byBank },
+        "NexPoint has paused your listing, so nobody searching the hubs can see it. Email hello@nexpoint.co.uk and we will tell you why and what happens next.", false, true],
+      ["a way to pay the page does not know", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, pay: { method: "cheque" } } },
+        "Membership invoice INV-0042 for £1,000 is due by 1 Dec 2099. View the invoice and pay", true, false, true],
       ["not a host", { host: false, pausedByDesk: true, hiddenUnpaid: true, invoice: inv }, "", false, false],
       ["a closed account", { host: true, closed: { at: "2026-11-01" }, pausedByDesk: true, hiddenUnpaid: true, invoice: inv }, "", false, false],
     ];
-    for (const [name, s, want, button, alarm] of rows) {
+    for (const [name, s, want, button, alarm, view] of rows) {
       let html;
       try { html = notice(s); } catch (e) { fail(`hub/assets/dashboard.js: listingNotice threw on "${name}": ${e.message}`); continue; }
       if (words(html) !== want) fail(`hub/assets/dashboard.js: listingNotice, ${name}: reads "${words(html)}"`);
-      if (html.includes(BUTTON) !== button) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the Pay the invoice button is ${button ? "missing" : "shown"}`);
+      if (html.includes(view ? VIEW : BUTTON) !== button) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the ${view ? "View the invoice and pay" : "Pay the invoice"} button is ${button ? "missing" : "shown"}`);
+      if (html.includes(view ? BUTTON : VIEW)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the button has the other label`);
+      if (/paypal\.com/.test(html)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: a PayPal address reached the account page`);
       if (want && html.includes('<div class="acct-notice">') !== alarm) fail(`hub/assets/dashboard.js: listingNotice, ${name}: ${alarm ? "is not shown as a notice" : "is shown as an alarm"}`);
       if (html.includes("—")) fail(`hub/assets/dashboard.js: listingNotice, ${name}: an em-dash`);
     }
     // What the worker sends is escaped before it reaches the page.
     const odd = notice({ host: true, hiddenUnpaid: true, invoice: { ...inv, number: '<b>"x"</b>' } });
     if (odd.includes("<b>")) fail("hub/assets/dashboard.js: listingNotice does not escape the invoice number");
+    const oddBank = notice({ host: true, invoice: { ...inv, pay: { method: "bank", bank: { "<i>Name</i>": "<b>x</b>" }, reference: "<u>ref</u>" } } });
+    if (/<(b|i|u)>/.test(oddBank)) fail("hub/assets/dashboard.js: listingNotice does not escape the bank details or the reference");
   }
 
   // The refusals the button for the introduction email can also meet. The
@@ -748,6 +770,64 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   for (const page of ["printhub/find.html", "millhub/find.html"]) {
     if (!read(page).includes("it sees your company's name with your request. It has 14 days to answer. Your contact details are exchanged only once it accepts."))
       fail(`${page}: the form's hint does not say the site sees the company's name, and contact details only on acceptance (plan 106, W4)`);
+  }
+}
+
+// ---------------------------------------------------------------- an invited lab goes live and pays (3 December 2026)
+// A lab NexPoint invited sends its first listing and it goes live and is
+// invoiced at once; a lab that found the form by itself still waits for the
+// review. The words of both routes are held here, with the one address the
+// form takes from an answer and makes a link of (PayPal's) run against the
+// addresses that must not pass. No button says Submit.
+{
+  const LF = "hub/assets/listing-form.js";
+  const lf = read(LF);
+  for (const want of ["Send your listing for review", "Send your listing and go live",
+    "Choose one. Nothing is charged until we approve your listing.",
+    "Choose one. Your listing goes live and your first invoice is raised when you send this form.",
+    "'paid by PayPal'", "'paid by bank transfer'",
+    "Your listing is going live", "Your listing is live", "We will email you as soon as it is live.",
+    "Set up your monthly payment with PayPal", "Open your account page",
+    "Use your invoice number as the reference. It is in the email and on your account page.",
+    "d.auto_approve === true", "d.going_live === true", "d.invited === true"]) {
+    if (!lf.includes(want)) fail(`${LF}: missing "${want}" (invited labs, 3 December 2026)`);
+  }
+  for (const gone of ["Submit your listing", ">Submit<", "'Submit'"]) {
+    if (lf.includes(gone)) fail(`${LF}: still says "${gone}" (no button says Submit)`);
+  }
+  const m = lf.match(/function paypalUrl\(pay\) \{[\s\S]*?\n  \}/);
+  if (!m) fail(`${LF}: paypalUrl was not found`);
+  else {
+    const paypalUrl = new Function(`${m[0]}; return paypalUrl;`)();
+    const good = "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=P-1";
+    if (paypalUrl({ paypal_url: good }) !== good) fail(`${LF}: paypalUrl turns away PayPal's own address`);
+    for (const bad of ["http://www.paypal.com/x", "https://www.paypal.com.elsewhere.example/x", "https://paypal.com/x",
+      "https://elsewhere.example/https://www.paypal.com/", "javascript:alert(1)", " https://www.paypal.com/x", "", null, 7, {}]) {
+      let got;
+      try { got = paypalUrl({ paypal_url: bad }); } catch (e) { fail(`${LF}: paypalUrl threw on ${JSON.stringify(bad)}`); continue; }
+      if (got !== "") fail(`${LF}: paypalUrl lets ${JSON.stringify(bad)} through`);
+    }
+    for (const none of [null, undefined, {}]) {
+      try { if (paypalUrl(none) !== "") fail(`${LF}: paypalUrl makes an address of nothing`); } catch (e) { fail(`${LF}: paypalUrl threw with no pay`); }
+    }
+  }
+  // The only link made from the answer is that one, and it is escaped.
+  if (!/href="' \+ esc\(url\) \+\s*'" target="_blank" rel="noopener">Set up your monthly payment with PayPal/.test(lf)) fail(`${LF}: the PayPal button is not the checked, escaped address in a new tab`);
+  for (const line of lf.split("\n")) {
+    if (line.includes("—") && /going live|is live|invoice|PayPal|bank transfer|go live/.test(line)) fail(`${LF}: an em-dash in the invited-lab words: ${line.trim().slice(0, 80)}`);
+  }
+  const dash = read("hub/assets/dashboard.js");
+  for (const want of ["Paid monthly by PayPal. If you have already set it up, there is nothing more to do.", "View the invoice and pay", "as the payment reference."]) {
+    if (!dash.includes(want)) fail(`hub/assets/dashboard.js: missing "${want}" (how a host pays, 3 December 2026)`);
+  }
+  if (dash.includes("paypal_url")) fail("hub/assets/dashboard.js: the account page makes no link of the PayPal address; the invoice page has it");
+  // The offer pages say what is true of both routes.
+  for (const p of ["printhub/offer.html", "millhub/offer.html"]) {
+    const t = read(p);
+    if (!t.includes("NexPoint reviews every host before its listing goes live.")) fail(`${p}: missing "NexPoint reviews every host before its listing goes live."`);
+    for (const gone of ["Every listing is reviewed personally", "We review every listing before it appears"]) {
+      if (t.includes(gone)) fail(`${p}: still says "${gone}", which is not true of a lab NexPoint invited`);
+    }
   }
 }
 

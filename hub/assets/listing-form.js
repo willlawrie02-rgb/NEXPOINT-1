@@ -6,6 +6,13 @@
    page has five faces (signed out, unconfirmed, none, pending, live) and a
    sixth for a declined one.
 
+   One exception (Will, 3 December 2026): a lab NexPoint invited, whose
+   account was made for it, sends its first listing and it goes live and is
+   invoiced at once, with no review wait. The worker says which lab that is
+   (`invited` on GET /listings/mine) and what happened to the send
+   (`auto_approve` and `pay` on the POST's answer); a worker from before that
+   day sends neither, and the page is then exactly what it was.
+
    Started by portal.js's np:modules boot, like every other page module.
 
    Degrading: when GET /listings/mine answers 404 the marketplace routes are
@@ -155,7 +162,7 @@
   }
   function renderSignedOut() {
     body().innerHTML =
-      '<p class="body">Sign in or create your hub account to list your site. NexPoint checks every listing personally, and nothing is listed until we have approved it.</p>' +
+      '<p class="body">Sign in or create your hub account to list your site. NexPoint reviews every host before its listing goes live.</p>' +
       '<div class="modal-actions">' +
       '<button class="btn btn-primary" type="button" data-l-signin>Sign in</button>' +
       '<button class="btn btn-outline" type="button" data-l-join>Create your hub account</button>' +
@@ -210,6 +217,110 @@
       '<div class="modal-actions" style="justify-content:center">' +
       '<a class="btn btn-outline" href="' + ACCOUNT_URL + '">Go to your account</a></div>' +
       '</div>';
+  }
+
+  /* ── an invited lab's first listing (Will, 3 December 2026) ──────────
+     NexPoint made the account, so NexPoint has already reviewed the host:
+     the first listing goes live when it is sent and the first invoice is
+     raised with it. A billed site has listed before, so this is never its
+     first. Read off the worker's own answer, never guessed: with no
+     `invited` the form is the ordinary one. */
+  const HUB_NAME = HUB === 'mill' ? 'the Mill Hub' : 'the 3D Print Hub';
+  const LIVE_POLL_MS = 10000;
+  const LIVE_POLLS = 30;   /* every 10 seconds for 5 minutes */
+  let lastPay = null;      /* the `pay` of the send answered in this page's life */
+  let liveWatch = 0;
+
+  function invitedFirst(d) {
+    const m = (d && d.membership) || null;
+    return !!(d && d.invited === true && !d.live && !(m && m.billed));
+  }
+  function goingLive(d) { return !!(d && d.going_live === true && !d.live); }
+
+  /* The pounds account as the worker labels it: the same object the
+     consultancy sign-up page draws (sign/sign.js, bankRows), a label to a
+     value, shown in the worker's order and words. */
+  function bankRows(bank) {
+    const keys = bank && typeof bank === 'object' && !Array.isArray(bank)
+      ? Object.keys(bank).filter((k) => bank[k] != null && String(bank[k]) !== '') : [];
+    if (!keys.length) return '';
+    return '<dl class="lread" id="goingLiveBank">' +
+      keys.map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>').join('') + '</dl>';
+  }
+  /* The PayPal link is the only address this page takes from an answer and
+     makes a link of, so it is held to PayPal's own site. */
+  function paypalUrl(pay) {
+    const url = pay && typeof pay.paypal_url === 'string' ? pay.paypal_url : '';
+    return url.indexOf('https://www.paypal.com/') === 0 ? url : '';
+  }
+  function payHtml(pay) {
+    if (!pay || typeof pay !== 'object') return '';
+    const line = (s) => '<p style="max-width:none;margin:0 0 12px">' + s + '</p>';
+    if (pay.method === 'paypal') {
+      const url = paypalUrl(pay);
+      return line('Your membership is £100 a month, paid by PayPal.') +
+        (url
+          ? '<div class="modal-actions" style="margin-top:0"><a class="btn btn-primary" id="goingLivePaypal" href="' + esc(url) +
+            '" target="_blank" rel="noopener">Set up your monthly payment with PayPal</a></div>'
+          : line('How to set it up is in the invoice email and on your account page.'));
+    }
+    if (pay.method === 'bank') {
+      const rows = bankRows(pay.bank);
+      const ref = pay.reference
+        ? 'Use <strong>' + esc(pay.reference) + '</strong> as the payment reference.'
+        : 'Use your invoice number as the reference. It is in the email and on your account page.';
+      return (rows
+        ? line('Pay by bank transfer, in pounds, to this account.') + rows
+        : line('Pay by bank transfer. The account to pay is on your invoice.')) +
+        '<p style="max-width:none;margin:12px 0 0">' + ref + '</p>';
+    }
+    return '';
+  }
+
+  /* The face an invited lab's first listing lands on, after the send and on
+     any visit while the listing is being made live. The heading and the line
+     under it are the only words that change, each in a box it already has. */
+  function renderGoingLive(pay, rev) {
+    const how = payHtml(pay);
+    body().innerHTML =
+      '<div class="success" id="goingLive">' +
+      '<div class="ok">' + TICK_SVG + '</div>' +
+      '<div aria-live="polite"><h2 id="goingLiveHead">Your listing is going live</h2></div>' +
+      '<p>Your first invoice is on its way by email, and it will show on your account page' +
+      (how ? '.' : ', with how to pay it.') + '</p>' +
+      '<p id="goingLiveNote" role="status" style="margin-top:8px">This page will say when it is live.</p>' +
+      (how ? '<div class="lsec" id="goingLivePay"><div class="lsec__h">How to pay</div>' + how + '</div>' : '') +
+      '<div class="modal-actions" style="justify-content:center">' +
+      '<a class="btn ' + (paypalUrl(pay) && pay.method === 'paypal' ? 'btn-outline' : 'btn-primary') +
+      '" id="goingLiveAccount" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
+      '</div>' +
+      (rev ? '<div class="lsec"><div class="lsec__h">What you sent us</div>' + revisionSummary(rev) + '</div>' : '');
+    watchLive();
+  }
+
+  /* Ask every 10 seconds, for 5 minutes, whether the listing is live. A
+     watch ends when the face it was started for has gone or been redrawn. */
+  function watchLive() {
+    const run = ++liveWatch;
+    let left = LIVE_POLLS;
+    const mineStill = () => run === liveWatch && !!el('goingLiveHead');
+    const tick = async () => {
+      if (!mineStill()) return;
+      left -= 1;
+      const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB));
+      if (!mineStill()) return;
+      if (d && !d.error && (d.status === 'live' || d.live)) {
+        el('goingLiveHead').textContent = 'Your listing is live';
+        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'It is on ' + HUB_NAME + ' now.';
+        return;
+      }
+      if (left <= 0) {
+        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'We will email you as soon as it is live.';
+        return;
+      }
+      setTimeout(tick, LIVE_POLL_MS);
+    };
+    setTimeout(tick, LIVE_POLL_MS);
   }
 
   /* An edit's answer (plan 068, D6): what went live on save and what waits
@@ -335,6 +446,9 @@
   }
 
   function renderPending(d) {
+    /* An invited lab's first listing, sent and being made live, is not
+       "under review" (3 December 2026). */
+    if (goingLive(d)) { renderGoingLive(lastPay, d.pending || null); return; }
     const liveBlock = d.live
       ? '<div class="lsec"><div class="lsec__h">Live now</div>' + revisionSummary(d.live) + '</div>'
       : '';
@@ -452,10 +566,15 @@
       '<span>' + esc(label) + '</span></label>';
   }
 
-  function pickRadio(name, value, label, on) {
-    return '<label class="pick' + (on ? ' is-on' : '') + '">' +
+  /* `tail` is a second part of the label that may drop to a line of its own
+     (how a membership choice is paid, 3 December 2026): the membership panel
+     is a narrow column, and its pills do not wrap by themselves. The style
+     rides here, not in portal.css, which a browser may hold for hours. */
+  function pickRadio(name, value, label, on, tail) {
+    return '<label class="pick' + (on ? ' is-on' : '') + '"' +
+      (tail ? ' style="white-space:normal;line-height:1.35;border-radius:16px"' : '') + '>' +
       '<input type="radio" name="' + esc(name) + '" value="' + esc(value) + '"' + (on ? ' checked' : '') + '>' +
-      '<span>' + esc(label) + '</span></label>';
+      '<span>' + esc(label) + (tail ? ', <span style="white-space:nowrap">' + esc(tail) + '</span>' : '') + '</span></label>';
   }
   /* The membership panel (D4, register 20 Oct 2026; Host Agreement 1.3 §3:
      "you choose yearly or monthly on the listing form"; invoiced in pounds
@@ -482,13 +601,21 @@
         '3D Print Hub and the Mill Hub, so there is nothing more to choose.</p>';
     }
     const chosen = (d && d.prefill && d.prefill.billing_period) || '';
+    /* How each choice is paid (Will, 3 December 2026), in the worker's own
+       words for it: yearly by bank transfer, monthly by PayPal, or by bank
+       transfer too while there is no PayPal link. A worker that sends no
+       `pay_methods` gets the labels as they were. */
+    const pm = m && m.pay_methods && typeof m.pay_methods === 'object' ? m.pay_methods : null;
+    const paidBy = (way) => (way === 'paypal' ? 'paid by PayPal' : way === 'bank' ? 'paid by bank transfer' : '');
     return '<div class="lsec__h">Hosting membership</div>' +
       '<p class="body"><strong>£1,000 a year, or £100 a month</strong>, invoiced in pounds whatever your country. ' +
       'One membership covers hosting on both the 3D Print Hub and the Mill Hub.</p>' +
       '<div class="lgroup" role="radiogroup" aria-label="Billing period">' +
-      pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual') +
-      pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly') +
-      '</div><span class="np-hint">Choose one. Nothing is charged until we approve your listing.</span>';
+      pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual', pm ? paidBy(pm.annual) : '') +
+      pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly', pm ? paidBy(pm.monthly) : '') +
+      '</div><span class="np-hint">' + (invitedFirst(d)
+        ? 'Choose one. Your listing goes live and your first invoice is raised when you send this form.'
+        : 'Choose one. Nothing is charged until we approve your listing.') + '</span>';
   }
   /* The base service is fixed (Will, 6 Oct): every host prints or mills, so
      the first chip is a statement, not a choice. */
@@ -609,6 +736,7 @@
     termsRequired = !d.host_terms_accepted_version_id;
     const editing = !!live;
     editingLive = editing;
+    const invited = !editing && invitedFirst(d);
     const listingDefs = (vocab && vocab.attributes && vocab.attributes.listing) || [];
     const regions = (vocab && vocab.regions) || [];
     const services = (vocab && vocab.services) || [];
@@ -628,7 +756,9 @@
         ? 'Your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
-        : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
+        : invited
+          ? 'NexPoint invited you to host, so your listing goes live when you send this form, and your first invoice is raised with it.'
+          : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
       '</p>' +
       '<form id="listingForm" novalidate>' +
 
@@ -699,7 +829,7 @@
       '</div>' +
       '<p class="np-sign-error" id="listingErr" style="display:none"></p>' +
       '<div class="modal-actions"><button class="btn btn-primary" type="submit" id="listingSubmit">' +
-      (editing ? 'Save changes' : 'Submit your listing for review') + '</button></div>' +
+      (editing ? 'Save changes' : invited ? 'Send your listing and go live' : 'Send your listing for review') + '</button></div>' +
       '</form>';
 
     TA.siteCountry = NPTypeahead.attach(el('siteCountry'), {
@@ -1064,7 +1194,12 @@
       /* An edit's answer carries what went live and what waits (plan 068);
          a first listing, or an older worker, gets the thank-you. */
       if (editingLive && (Array.isArray(d.live_now) || Array.isArray(d.waiting))) renderSaved(d);
-      else renderSuccess();
+      /* An invited lab's first listing (3 December 2026): live and invoiced
+         on the send, so the page says so and how the invoice is paid. */
+      else if (d.auto_approve === true) {
+        lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
+        renderGoingLive(lastPay, null);
+      } else renderSuccess();
       return;
     }
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = orig; }
@@ -1200,7 +1335,7 @@
       monthly_capacity: val('hostCapacity'), lead_times: val('hostLeadTimes'),
       countries_served: val('hostCountries'), notes: val('hostNotes'),
     };
-    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Submitting…';
+    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     const d = await postJson('/host/apply', { hub: HUB, profile: profile, terms_version_id: legacyTermsId });
     if (d && d.ok) { legacyStatus('pending'); return; }
     btn.disabled = false; btn.textContent = orig;
@@ -1254,6 +1389,9 @@
     mine = d;
     resetPanelState();
     const status = d.status || 'none';
+    /* Sent by an invited lab and being made live: its own face, whatever
+       status the listing is passing through (3 December 2026). */
+    if (goingLive(d)) { renderPending(d); return; }
     if (status === 'pending' || status === 'live_pending_edit') {
       if (d.pending) { renderPending(d); return; }
       /* a pending status with no revision behind it is a shell: let them fill it in */
