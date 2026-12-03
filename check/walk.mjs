@@ -1000,8 +1000,9 @@ async function walkDoor() {
   // Plan 055, point 6 (Will, 13 October 2026): the globe rises and fades on
   // load and the Global Portal film is revealed where it stood.
   await step("the globe gives way to the film: the film stands in the hero with one play button", async () => {
-    // 1 December 2026 (Will): the globe as the home page's, side by side with the copy 146% of
-    // the film's height, at most 640px and never taller than the screen below the header; round
+    // 1 December 2026 (Will): the globe remade as the home page's; 3 December 2026 (Will: slightly
+    // too large next to the words): side by side with the copy 125% of the film's height, at
+    // most 560px (146% and 640px before) and never taller than the screen below the header; round
     // and centred on the film (measured by layout, which its animations do not change)
     const size = await page.evaluate(() => {
       const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
@@ -1014,7 +1015,7 @@ async function walkDoor() {
       // globe gives up twice the difference
       const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v)), vh = window.innerHeight / 100;
       const less = swap ? 0 : clamp(56, 8 * vh, 96) - clamp(40, 5.5 * vh, 72);
-      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.46, 640, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
+      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.25, 560, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
       const st = stage.getBoundingClientRect(), hr = hero.getBoundingClientRect(), over = hr.top - st.top, under = st.bottom - hr.bottom;
       // its layout corner sits on the film's centre and it is drawn back by half its own size (the
       // translate property, so the animations' transform stacks on top)
@@ -1519,6 +1520,51 @@ async function walkJoinReady() {
     return (await page.inputValue("#qCompany")) === "ZZ Invited Lab Ltd";
   });
   clean(world, errors, "the ready-account door");
+  await context.close();
+}
+
+async function walkJoinSignedIn() {
+  area = "A portal invitation opened while signed in to another account";
+  const world = newWorld({ user: USER });
+  world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+    email: "ready@example.com", ready: true, logo_url: null }];
+  const { context, page, errors } = await visit(world);
+  await step("the page says whose invitation it is and who is signed in, and signs nobody out", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    const text = await page.textContent("#npAccountContent");
+    has(text, "You are signed in to another account.", "the heading");
+    has(text, "ZZ Ready Lab Ltd", "the company");
+    has(text, "ready@example.com", "the invitation's address");
+    has(text, "walk@example.com", "the signed-in address");
+    eq(new URL(page.url()).searchParams.get("join"), null, "the token left the address bar");
+    return apiCalls(world, "POST /auth/logout").length === 0;
+  });
+  await step("Stay signed in closes the box and keeps the account", async () => {
+    await page.click("[data-np-stay]");
+    await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    eq(apiCalls(world, "POST /auth/logout").length, 0, "sign-outs sent");
+    return /Sign out/.test(await page.textContent("[data-np-account-slot]"));
+  });
+  await step("Sign out and continue signs out and opens the password box", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    await page.click("[data-np-switch]");
+    await page.waitForSelector("form[data-np-claim]");
+    eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
+    return apiCalls(world, "POST /auth/logout").length === 1;
+  });
+  await step("an invitation for the address already signed in leaves the page alone", async () => {
+    world.user = USER;
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Walk Test Ltd",
+      email: USER.email, ready: true, logo_url: null }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForFunction(() => !new URLSearchParams(location.search).get("join"));
+    await settled(page);
+    eq(await page.locator("[data-np-switch], form[data-np-claim]").count(), 0, "a box");
+    return true;
+  });
+  clean(world, errors, "the signed-in invitation");
   await context.close();
 }
 
@@ -8535,7 +8581,7 @@ const started = Date.now();
 /* A part that cannot get going (the page it starts on is broken) is one
    failed check with the reason, and the parts after it still run. */
 const parts = []
-  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
+  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkJoinSignedIn, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
   .concat(ONLY !== "public" ? [walkAdminDoor, walkBoards, walkMovedPages, walkInboxAndSystem, walkReviewedBoards, walkOrganisationsNames, walkProspectsCrm, walkBoardAdmin, walkSavesFirst] : []);
 /* The requests that never answer walk straight after the door's own waits. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkDoorReturn) + 1, 0, walkWaits);
