@@ -2893,6 +2893,12 @@ async function walkOfferCommit() {
   };
   const heading = async (page) => (await page.textContent("#goingLiveHead")).trim();
   const note = async (page) => (await page.textContent("#goingLiveNote")).trim();
+  /* WALK_SHOTS: a picture of the panel as it stands, for reading by eye. */
+  const snap = async (page, name) => {
+    if (!SHOTS) return;
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    await page.screenshot({ path: join(SHOTS, `invited-${name}.png`) });
+  };
   /* One ask of the page: time moves 10 seconds and the answer lands. */
   const oneAsk = async (world, page) => {
     const before = asked(world);
@@ -2942,6 +2948,17 @@ async function walkOfferCommit() {
       eq(await paypal.getAttribute("href"), PAYPAL_URL, "where it goes");
       eq(await paypal.getAttribute("target"), "_blank", "it opens a new tab");
       eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+      eq(await page.evaluate(() => {
+        const head = document.querySelector("header").getBoundingClientRect();
+        return document.querySelector("#goingLive .ok").getBoundingClientRect().top >= head.bottom;
+      }), true, "the tick sits clear of the page's bar after the send");
+      eq(await page.evaluate(() => {
+        const card = document.getElementById("goingLivePay").getBoundingClientRect();
+        const pay = document.getElementById("goingLivePaypal").getBoundingClientRect();
+        const acct = document.getElementById("goingLiveAccount").getBoundingClientRect();
+        return Math.abs(acct.left - card.left) <= 1 && Math.abs(acct.right - card.right) <= 1 && pay.left > card.left && pay.right < card.right;
+      }), true, "the account button is the card's width and the PayPal button sits inside the card");
+      await snap(page, "paypal-going");
       return eq(await page.getAttribute("#goingLiveAccount", "href"), "https://nexpoint.co.uk/hub/account/", "where the account button goes");
     });
     await step("ten seconds on it asks once, and still says going live while the listing is not", async () => {
@@ -2956,6 +2973,7 @@ async function walkOfferCommit() {
       await page.waitForSelector('#goingLiveHead:text-is("Your listing is live")');
       eq(await note(page), "It is on the 3D Print Hub now.", "the line under it");
       eq(await page.locator("#goingLivePay a").count(), 1, "the PayPal button is still there");
+      await snap(page, "paypal-live");
       const before = asked(world);
       await page.clock.runFor(60000);
       await settled(page);
@@ -2984,6 +3002,7 @@ async function walkOfferCommit() {
         Object.entries(SIGN_BANK_GBP).flat(), "the account, label by label");
       has(await page.textContent("#goingLivePay"), "Use your invoice number as the reference. It is in the email and on your account page.", "the reference line");
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      await snap(page, "bank-going");
       return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
     });
     await step("after five minutes of asking every ten seconds it stops, keeps the panel and says it is taking longer than usual and we will email", async () => {

@@ -253,16 +253,26 @@
     const url = pay && typeof pay.paypal_url === 'string' ? pay.paypal_url : '';
     return url.indexOf('https://www.paypal.com/') === 0 ? url : '';
   }
+  /* One card, so the way to pay reads as one thing: its title, a line, then
+     the button or the account, all on the card's left edge (Will, 3 December
+     2026: the first cut, a loose left block under centred words, "looks
+     extremely messy"). Styled here, not in portal.css: the offer pages link
+     that sheet with no version, so a new rule there could be four hours late. */
+  const PAY_CARD = 'max-width:440px;margin:24px auto 0;padding:22px 24px 24px;text-align:left;' +
+    'background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-lg)';
+  const PAY_TITLE = 'font:600 17px/1.3 var(--font-display);color:#0E1626;margin:0 0 8px';
+  const PAY_LINE = 'max-width:none;margin:0;font-size:15px;line-height:1.55';
+  const WIDE_BTN = 'display:flex;justify-content:center;width:100%;box-sizing:border-box;white-space:normal;text-align:center';
   function payHtml(pay) {
     if (!pay || typeof pay !== 'object') return '';
-    const line = (s) => '<p style="max-width:none;margin:0 0 12px">' + s + '</p>';
+    const line = (s, top) => '<p style="' + PAY_LINE + (top ? ';margin-top:' + top : '') + '">' + s + '</p>';
     if (pay.method === 'paypal') {
       const url = paypalUrl(pay);
       return line('Your membership is £100 a month, paid by PayPal.') +
         (url
-          ? '<div class="modal-actions" style="margin-top:0"><a class="btn btn-primary" id="goingLivePaypal" href="' + esc(url) +
-            '" target="_blank" rel="noopener">Set up your monthly payment with PayPal</a></div>'
-          : line('How to set it up is in the invoice email and on your account page.'));
+          ? '<a class="btn btn-primary" id="goingLivePaypal" style="' + WIDE_BTN + ';margin-top:16px" href="' + esc(url) +
+            '" target="_blank" rel="noopener">Set up your monthly payment with PayPal</a>'
+          : line('How to set it up is in the invoice email and on your account page.', '8px'));
     }
     if (pay.method === 'bank') {
       const rows = bankRows(pay.bank);
@@ -270,31 +280,42 @@
         ? 'Use <strong>' + esc(pay.reference) + '</strong> as the payment reference.'
         : 'Use your invoice number as the reference. It is in the email and on your account page.';
       return (rows
-        ? line('Pay by bank transfer, in pounds, to this account.') + rows
+        ? line('Pay by bank transfer, in pounds, to this account.') + '<div style="margin-top:14px">' + rows + '</div>'
         : line('Pay by bank transfer. The account to pay is on your invoice.')) +
-        '<p style="max-width:none;margin:12px 0 0">' + ref + '</p>';
+        line(ref, '14px');
     }
     return '';
   }
 
   /* The face an invited lab's first listing lands on, after the send and on
      any visit while the listing is being made live. The heading and the line
-     under it are the only words that change, each in a box it already has. */
-  function renderGoingLive(pay, rev) {
+     under it are the only words that change, each in a box it already has.
+     Centred words, then the card, then one button the card's own width.
+     `fromSend` brings the top of the panel under the page's bar: the form was
+     long, and the send button sat at its foot. */
+  function renderGoingLive(pay, rev, fromSend) {
     const how = payHtml(pay);
+    const hasPaypal = !!(pay && pay.method === 'paypal' && paypalUrl(pay));
     body().innerHTML =
-      '<div class="success" id="goingLive">' +
+      '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
       '<div aria-live="polite"><h2 id="goingLiveHead">Your listing is going live</h2></div>' +
-      '<p>Your first invoice is on its way by email, and it will show on your account page' +
+      '<p id="goingLiveNote" role="status">This page will say when it is live.</p>' +
+      '<p style="margin-top:6px">Your first invoice is on its way by email, and it will show on your account page' +
       (how ? '.' : ', with how to pay it.') + '</p>' +
-      '<p id="goingLiveNote" role="status" style="margin-top:8px">This page will say when it is live.</p>' +
-      (how ? '<div class="lsec" id="goingLivePay"><div class="lsec__h">How to pay</div>' + how + '</div>' : '') +
-      '<div class="modal-actions" style="justify-content:center">' +
-      '<a class="btn ' + (paypalUrl(pay) && pay.method === 'paypal' ? 'btn-outline' : 'btn-primary') +
-      '" id="goingLiveAccount" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
+      (how ? '<div id="goingLivePay" style="' + PAY_CARD + '"><div style="' + PAY_TITLE + '">How to pay</div>' + how + '</div>' : '') +
+      '<div style="max-width:440px;margin:16px auto 0">' +
+      '<a class="btn ' + (hasPaypal ? 'btn-outline' : 'btn-primary') +
+      '" id="goingLiveAccount" style="' + WIDE_BTN + '" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
       '</div>' +
       (rev ? '<div class="lsec"><div class="lsec__h">What you sent us</div>' + revisionSummary(rev) + '</div>' : '');
+    if (fromSend) {
+      const top = body().closest('.panel') || body();
+      top.style.scrollMarginTop = '96px';
+      /* At once: the page scrolls smoothly by default, and a slow glide up a
+         long form would show the panel half under the bar on the way. */
+      if (top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
     watchLive();
   }
 
@@ -1210,7 +1231,7 @@
          on the send, so the page says so and how the invoice is paid. */
       else if (d.auto_approve === true) {
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
-        renderGoingLive(lastPay, null);
+        renderGoingLive(lastPay, null, true);
       } else renderSuccess();
       return;
     }
