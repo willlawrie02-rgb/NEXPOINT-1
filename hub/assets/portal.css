@@ -762,8 +762,10 @@ html.np-reveal .hero-globe{display:block;position:absolute;top:50%;left:50%;tran
   box-shadow:0 0 0 1px rgba(61,142,235,.22),0 0 56px 2px rgba(0,92,200,.28),18px 22px 72px rgba(139,197,63,.22);
   animation:np-globe-in 1.1s cubic-bezier(.2,.8,.2,1) .1s backwards,np-globe-leave 1.2s cubic-bezier(.5,0,.2,1) 1.2s forwards}
 @media (min-width:961px){
-  /* 146% of the film's height, at most 640px, and never taller than the screen below the header */
-  html.np-reveal .hub-hero .hero-globe{height:min(146%,640px,calc(100vh - 150px));height:min(146%,640px,calc(100svh - 150px));max-height:none;
+  /* 125% of the film's height, at most 560px, and never taller than the screen below the header.
+     It was 146% and 640px, the home page's size (1 December 2026); Will, 3 December 2026: slightly
+     too large next to the words, so it now stands about as tall as the copy beside it. */
+  html.np-reveal .hub-hero .hero-globe{height:min(125%,560px,calc(100vh - 150px));height:min(125%,560px,calc(100svh - 150px));max-height:none;
     box-shadow:0 0 0 1px rgba(61,142,235,.22),0 0 72px 4px rgba(0,92,200,.30),26px 30px 96px rgba(139,197,63,.24)}
 }
 html.np-reveal .hero-globe canvas{display:block;width:100%;height:100%}

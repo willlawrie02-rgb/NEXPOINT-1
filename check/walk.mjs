@@ -1000,8 +1000,9 @@ async function walkDoor() {
   // Plan 055, point 6 (Will, 13 October 2026): the globe rises and fades on
   // load and the Global Portal film is revealed where it stood.
   await step("the globe gives way to the film: the film stands in the hero with one play button", async () => {
-    // 1 December 2026 (Will): the globe as the home page's, side by side with the copy 146% of
-    // the film's height, at most 640px and never taller than the screen below the header; round
+    // 1 December 2026 (Will): the globe remade as the home page's; 3 December 2026 (Will: slightly
+    // too large next to the words): side by side with the copy 125% of the film's height, at
+    // most 560px (146% and 640px before) and never taller than the screen below the header; round
     // and centred on the film (measured by layout, which its animations do not change)
     const size = await page.evaluate(() => {
       const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
@@ -1014,7 +1015,7 @@ async function walkDoor() {
       // globe gives up twice the difference
       const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v)), vh = window.innerHeight / 100;
       const less = swap ? 0 : clamp(56, 8 * vh, 96) - clamp(40, 5.5 * vh, 72);
-      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.46, 640, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
+      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.25, 560, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
       const st = stage.getBoundingClientRect(), hr = hero.getBoundingClientRect(), over = hr.top - st.top, under = st.bottom - hr.bottom;
       // its layout corner sits on the film's centre and it is drawn back by half its own size (the
       // translate property, so the animations' transform stacks on top)
