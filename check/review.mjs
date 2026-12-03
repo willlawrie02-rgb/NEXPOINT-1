@@ -786,7 +786,8 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     "Choose one. Nothing is charged until we approve your listing.",
     "Choose one. Your listing goes live and your first invoice is raised when you send this form.",
     "'paid by PayPal'", "'paid by bank transfer'",
-    "Your listing is going live", "Your listing is live", "We will email you as soon as it is live.",
+    "Your listing is going live", "Your listing is live", "This is taking longer than usual. We will email you as soon as it is live.",
+    "d.going_live !== true",
     "Set up your monthly payment with PayPal", "Open your account page",
     "Use your invoice number as the reference. It is in the email and on your account page.",
     "d.auto_approve === true", "d.going_live === true", "d.invited === true"]) {

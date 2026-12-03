@@ -2940,13 +2940,13 @@ async function walkOfferCommit() {
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
       return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
     });
-    await step("after five minutes of asking every ten seconds it stops, keeps the panel and says We will email you as soon as it is live.", async () => {
+    await step("after five minutes of asking every ten seconds it stops, keeps the panel and says it is taking longer than usual and we will email", async () => {
       const before = asked(world);
       for (let i = 0; i < 30; i += 1) {
         eq(await note(page), "This page will say when it is live.", `the line under the heading before ask ${i + 1}`);
         await oneAsk(world, page);
       }
-      await page.waitForSelector('#goingLiveNote:text-is("We will email you as soon as it is live.")');
+      await page.waitForSelector('#goingLiveNote:text-is("This is taking longer than usual. We will email you as soon as it is live.")');
       eq(asked(world), before + 30, "asks in five minutes");
       eq(await heading(page), "Your listing is going live", "the heading");
       eq(await page.locator("#goingLiveBank").count(), 1, "the account is still shown");
@@ -2998,6 +2998,45 @@ async function walkOfferCommit() {
       return has(await page.textContent("#goingLivePay"), "How to set it up is in the invoice email and on your account page.", "the line in its place");
     });
     clean(world, errors, "the send with a PayPal address that is not PayPal's");
+    await context.close();
+  }
+
+  // 8e. the automatic approval refused: the listing waits for a person after all
+  {
+    /* The worker sets going_live as soon as the send is answered, so an
+       answer without it, for a listing that is not live, is real. The page
+       must not sit on "going live" and then promise an email saying so. */
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+      auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+    world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+    await fillFirst(page);
+    await page.click('#hostMembership input[value="annual"] + span');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#goingLive");
+    await step("while the worker still says going live, the face stays", async () => {
+      await oneAsk(world, page);
+      return eq(await heading(page), "Your listing is going live", "the heading");
+    });
+    await step("when the answer no longer says going live and the listing is not live, the page becomes the ordinary Under review face and stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, going_live: false }];
+      await oneAsk(world, page);
+      await page.waitForSelector("#listingLockNotice");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "Under review. NexPoint checks every listing personally; you can edit again once it is approved.", "the lock line");
+      has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
+      eq(await page.locator("#goingLive").count(), 0, "the going-live face");
+      eq(text.includes("going live"), false, "going live");
+      eq(text.includes("We will email you as soon as it is live"), false, "the promise of an email saying it is live");
+      eq(await page.locator("#goingLiveBank").count(), 0, "the account to pay, with nothing yet to pay");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after the face changed");
+    });
+    clean(world, errors, "the automatic approval refused");
     await context.close();
   }
 }

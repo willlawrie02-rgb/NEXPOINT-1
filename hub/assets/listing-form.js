@@ -299,7 +299,12 @@
   }
 
   /* Ask every 10 seconds, for 5 minutes, whether the listing is live. A
-     watch ends when the face it was started for has gone or been redrawn. */
+     watch ends when the face it was started for has gone or been redrawn.
+     The worker sets `going_live` as soon as the send is answered, so an
+     answer without it, for a listing that is not live, is real: the
+     automatic approval was refused and the listing waits for a person like
+     any other. The page is then drawn again from that answer, by the
+     ordinary route, and never promises an email that says it is live. */
   function watchLive() {
     const run = ++liveWatch;
     let left = LIVE_POLLS;
@@ -309,13 +314,20 @@
       left -= 1;
       const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB));
       if (!mineStill()) return;
-      if (d && !d.error && (d.status === 'live' || d.live)) {
+      const answered = !!d && !d.error;
+      if (answered && (d.status === 'live' || d.live)) {
         el('goingLiveHead').textContent = 'Your listing is live';
         if (el('goingLiveNote')) el('goingLiveNote').textContent = 'It is on ' + HUB_NAME + ' now.';
         return;
       }
+      if (answered && d.going_live !== true) {
+        liveWatch += 1;
+        lastPay = null;
+        route(d);
+        return;
+      }
       if (left <= 0) {
-        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'We will email you as soon as it is live.';
+        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
         return;
       }
       setTimeout(tick, LIVE_POLL_MS);
@@ -1385,7 +1397,12 @@
       return;
     }
     if (!d) { renderLoadFailed(); return; }
+    route(d);
+  }
 
+  /* The face for one answer of GET /listings/mine. The load ends here, and
+     so does a watch on a listing that turned out not to be going live. */
+  function route(d) {
     mine = d;
     resetPanelState();
     const status = d.status || 'none';
