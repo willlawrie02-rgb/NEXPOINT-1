@@ -787,7 +787,7 @@
     const extraRegions = chosenRegions.filter((t) => regionTerms.indexOf(t) === -1);
 
     body().innerHTML =
-      '<p class="body" style="margin-bottom:20px">Listing <strong>' + esc(u.company || 'your site') + '</strong>' +
+      '<p class="body lform-intro">Listing <strong>' + esc(u.company || 'your site') + '</strong>' +
       (u.email ? ' (' + esc(u.email) + ')' : '') + '. ' +
       (editing
         /* D6 (plan 068; Host Agreement 1.3 §2), with P1: a mixed save waits in full. */
@@ -804,10 +804,10 @@
       /* Not an input, so not a `for`: the site name is read off the account
          and shown, and a label pointing at a paragraph labels nothing. The
          hint is in the Host Agreement's words (§2). */
-      '<div class="field full"><label>Site name' +
+      '<div class="field full"><label>Site name</label>' +
+      '<p class="body lform-fixed" id="siteName">' + esc(u.company || 'Your site') + '</p>' +
       '<span class="np-hint">Taken from your hub account, and shown to seekers who have accepted the Seeker Agreement; ' +
-      'your contact details are released only when you accept an introduction.</span></label>' +
-      '<p class="body" id="siteName" style="margin:0">' + esc(u.company || 'Your site') + '</p></div>' +
+      'your contact details are released only when you accept an introduction.</span></div>' +
       '<div class="field full"><label for="siteAddress1">Business address</label>' +
       '<input id="siteAddress1" value="' + esc((rev && rev.address_line) || '') + '"></div>' +
       '<div class="field full"><label for="siteAddress2">Address line 2 (optional)</label>' +

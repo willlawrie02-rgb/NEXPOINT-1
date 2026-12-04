@@ -122,9 +122,10 @@ for (const p of pages) {
   for (const p of ["hub/index.html", "printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
     if (/standard network price/i.test(read(p))) fail(`${p}: promises a "standard network price" nobody has set (plan 050)`);
   }
-  for (const p of ["printhub/offer.html", "millhub/offer.html"]) {
-    if (!/class="split offer-split"/.test(read(p))) fail(`${p}: the offer split needs the offer-split class so the form sits level with the text (plan 045)`);
-  }
+  // The Mill Hub's offer page keeps the split, level with its text (plan 045). The 3D Print Hub's
+  // is one centred column since 4 December 2026 (Will): the introduction above the form, nothing beside it.
+  if (!/class="split offer-split"/.test(read("millhub/offer.html"))) fail("millhub/offer.html: the offer split needs the offer-split class so the form sits level with the text (plan 045)");
+  if (!/class="offer-col"/.test(read("printhub/offer.html")) || /class="split/.test(read("printhub/offer.html"))) fail("printhub/offer.html: the form sits in one centred column (offer-col), with nothing beside it (Will, 4 December 2026)");
   if (/Type and press Enter/.test(read("hub/assets/find.js"))) fail('hub/assets/find.js: still says "Type and press Enter" (plan 045)');
   // Will's ruling of 6 Oct (evening): "the twenty" leaves the hub pages; the recognition lines stay.
   for (const p of ["hub/index.html", "printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
