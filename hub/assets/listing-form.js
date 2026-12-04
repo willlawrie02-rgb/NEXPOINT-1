@@ -787,11 +787,12 @@
     const extraRegions = chosenRegions.filter((t) => regionTerms.indexOf(t) === -1);
 
     body().innerHTML =
-      '<p class="body lform-intro">Listing <strong>' + esc(u.company || 'your site') + '</strong>' +
-      (u.email ? ' (' + esc(u.email) + ')' : '') + '. ' +
+      /* The note opens on the site's name alone (Will, 4 December 2026): no
+         "Listing", and no email address, which the lab knows and the bar shows. */
+      '<p class="body lform-intro"><strong>' + esc(u.company || 'Your site') + '</strong>, ' +
       (editing
         /* D6 (plan 068; Host Agreement 1.3 §2), with P1: a mixed save waits in full. */
-        ? 'Your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
+        ? 'your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
         : invited
