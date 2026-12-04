@@ -2873,13 +2873,13 @@ async function walkOfferCommit() {
      send that it has gone live (`auto_approve`) and how to pay (`pay`). The
      page then asks every 10 seconds, for 5 minutes, whether it is live. */
   area = "Offering capacity: a lab NexPoint invited goes live and pays";
-  const PAY_METHODS = { annual: "bank", monthly: "paypal" };
+  const PAY_METHODS = { annual: "bank", monthly: "card" };
   const MINE_INVITED = { ...MINE_NONE, invited: true, going_live: false, membership: { ...MINE_NONE.membership, pay_methods: PAY_METHODS } };
   const SENT_REV = { ...LIVE_REV, id: 1, revision_no: 1, status: "pending", billing_period: "monthly" };
   const MINE_GOING = { ...MINE_INVITED, listing: { id: "listing-1", hub: "print", status: "pending" }, pending: SENT_REV, status: "pending",
     going_live: true, host_terms_accepted_version_id: 12 };
   const MINE_NOW_LIVE = { ...MINE_LIVE, invited: true, going_live: false, membership: { billed: true, period: "monthly", rate: 100, pay_methods: PAY_METHODS } };
-  const PAYPAL_URL = "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=P-WALK";
+  const CARD_URL = "https://buy.stripe.com/test_walk?client_reference_id=org-41";
   const asked = (world) => apiCalls(world, "GET /listings/mine").length;
   /* The page's own clock, so the walk moves the 10 seconds and the 5 minutes. */
   const openInvited = async (mine) => {
@@ -2907,13 +2907,13 @@ async function walkOfferCommit() {
     await settled(page);
   };
 
-  // 8a. monthly, by PayPal: sent, going live, then live
+  // 8a. monthly, by card: sent, going live, then live
   {
     const { world, context, page, errors } = await openInvited(MINE_INVITED);
     await page.waitForSelector("#listingForm");
     await step("an invited lab reads how each choice is paid, that the listing goes live when sent, and Send your listing and go live", async () => {
       eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
-        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by PayPal"], "the two choices");
+        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by card"], "the two choices");
       has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live and your first invoice is raised when you send this form.", "the line under the choices");
       const text = await page.textContent("#hostAppBody");
       has(text, "your listing goes live when you send this form", "the intro line");
@@ -2925,9 +2925,9 @@ async function walkOfferCommit() {
       }), true, "the two choices stay inside the membership panel");
       return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing and go live", "the button");
     });
-    await step("sending it says Your listing is going live, with the PayPal button and the way to the account page", async () => {
+    await step("sending it says Your listing is going live, with the card button and the way to the account page", async () => {
       world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
-        auto_approve: true, pay: { method: "paypal", paypal_url: PAYPAL_URL } }];
+        auto_approve: true, pay: { method: "card", card_url: CARD_URL } }];
       world.api["GET /listings/mine"] = () => [200, MINE_GOING];
       await fillFirst(page);
       await page.click('#hostMembership input[value="monthly"] + span');
@@ -2942,11 +2942,19 @@ async function walkOfferCommit() {
       has(text, "Your first invoice is on its way by email, and it will show on your account page.", "the invoice line");
       has(text, "How to pay", "the heading over the way to pay");
       eq(text.includes("Nothing is listed until we have checked it"), false, "the review thank-you");
-      const paypal = page.locator("#goingLivePay a");
-      eq(await paypal.count(), 1, "links in How to pay");
-      eq((await paypal.textContent()).trim(), "Set up your monthly payment with PayPal", "the PayPal button");
-      eq(await paypal.getAttribute("href"), PAYPAL_URL, "where it goes");
-      eq(await paypal.getAttribute("target"), "_blank", "it opens a new tab");
+      has(text, "Your membership is £100 a month, paid by card.", "how it is paid");
+      const card = page.locator("#goingLivePay a");
+      eq(await card.count(), 1, "links in How to pay");
+      eq((await card.textContent()).trim(), "Set up your monthly card payment", "the card button");
+      eq(await card.getAttribute("id"), "goingLiveCard", "the card button's id");
+      eq(await card.getAttribute("href"), CARD_URL, "where it goes");
+      eq(await card.getAttribute("target"), "_blank", "it opens a new tab");
+      eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe.", "the quiet line under the button");
+      eq(await page.evaluate(() => {
+        const b = document.getElementById("goingLiveCard").getBoundingClientRect(), n = document.getElementById("goingLiveCardNote").getBoundingClientRect();
+        return n.top >= b.bottom;
+      }), true, "the quiet line sits under the button");
+      eq(text.split("Stripe").length - 1, 1, "times the panel names who takes the card");
       eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
       eq(await page.evaluate(() => {
         const head = document.querySelector("header").getBoundingClientRect();
@@ -2954,11 +2962,11 @@ async function walkOfferCommit() {
       }), true, "the tick sits clear of the page's bar after the send");
       eq(await page.evaluate(() => {
         const card = document.getElementById("goingLivePay").getBoundingClientRect();
-        const pay = document.getElementById("goingLivePaypal").getBoundingClientRect();
+        const pay = document.getElementById("goingLiveCard").getBoundingClientRect();
         const acct = document.getElementById("goingLiveAccount").getBoundingClientRect();
         return Math.abs(acct.left - card.left) <= 1 && Math.abs(acct.right - card.right) <= 1 && pay.left > card.left && pay.right < card.right;
-      }), true, "the account button is the card's width and the PayPal button sits inside the card");
-      await snap(page, "paypal-going");
+      }), true, "the account button is the How to pay card's width and the card button sits inside it");
+      await snap(page, "card-going");
       return eq(await page.getAttribute("#goingLiveAccount", "href"), "https://nexpoint.co.uk/hub/account/", "where the account button goes");
     });
     await step("ten seconds on it asks once, and still says going live while the listing is not", async () => {
@@ -2972,8 +2980,8 @@ async function walkOfferCommit() {
       await oneAsk(world, page);
       await page.waitForSelector('#goingLiveHead:text-is("Your listing is live")');
       eq(await note(page), "It is on the 3D Print Hub now.", "the line under it");
-      eq(await page.locator("#goingLivePay a").count(), 1, "the PayPal button is still there");
-      await snap(page, "paypal-live");
+      eq(await page.locator("#goingLivePay a").count(), 1, "the card button is still there");
+      await snap(page, "card-live");
       const before = asked(world);
       await page.clock.runFor(60000);
       await settled(page);
@@ -3040,19 +3048,19 @@ async function walkOfferCommit() {
     await context.close();
   }
 
-  // 8d. a PayPal address that is not PayPal's, and monthly by bank transfer
+  // 8d. a card address that is not the card payment page's, and monthly by bank transfer
   {
     const { world, context, page, errors } = await openInvited({ ...MINE_NONE, membership: { ...MINE_NONE.membership, pay_methods: { annual: "bank", monthly: "bank" } } });
     await page.waitForSelector("#listingForm");
-    await step("with no PayPal link set up, monthly reads paid by bank transfer, and a lab that was not invited still sends for review", async () => {
+    await step("with no card link set up, monthly reads paid by bank transfer, and a lab that was not invited still sends for review", async () => {
       eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
         ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by bank transfer"], "the two choices");
       has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
       return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
     });
-    await step("a PayPal address on another site draws no link", async () => {
+    await step("a card address on another site draws no link, and names nobody", async () => {
       world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
-        auto_approve: true, pay: { method: "paypal", paypal_url: "https://www.paypal.com.elsewhere.example/subscribe" } }];
+        auto_approve: true, pay: { method: "card", card_url: "https://buy.stripe.com.elsewhere.example/subscribe" } }];
       world.api["GET /listings/mine"] = () => [200, MINE_GOING];
       await fillFirst(page);
       await page.click('#hostMembership input[value="monthly"] + span');
@@ -3060,9 +3068,10 @@ async function walkOfferCommit() {
       await page.click("#listingSubmit");
       await page.waitForSelector("#goingLive");
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      eq((await page.textContent("#goingLivePay")).includes("Stripe"), false, "the quiet line, with no button to sit under");
       return has(await page.textContent("#goingLivePay"), "How to set it up is in the invoice email and on your account page.", "the line in its place");
     });
-    clean(world, errors, "the send with a PayPal address that is not PayPal's");
+    clean(world, errors, "the send with a card address that is not the card payment page's");
     await context.close();
   }
 
@@ -3533,21 +3542,23 @@ async function walkAccount() {
     // and the button opens NexPoint's own page for the invoice.
     {
       const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
-        due_on: "2099-12-01", period: "monthly", pay: { method: "paypal", paypal_url: "https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=P-WALK" } } });
+        due_on: "2099-12-01", period: "monthly", pay: { method: "card", card_url: "https://buy.stripe.com/test_walk?client_reference_id=org-41" } } });
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("an invoice paid monthly by PayPal says so beside it, and the button reads View the invoice and pay", async () => {
+      await step("an invoice paid monthly by card says so beside it, and the button reads View the invoice and pay", async () => {
         await page.waitForSelector("#profile .acct-list");
         const text = await page.textContent("#profile");
         has(text, "Membership invoice INV-0042 for £100 is due by", "the invoice");
-        has(text, "Paid monthly by PayPal. If you have already set it up, there is nothing more to do.", "how it is paid");
+        has(text, "Paid monthly by card. If you have already set it up, there is nothing more to do.", "how it is paid");
+        has(text, "Card payments are taken securely by Stripe.", "the quiet line");
+        eq(text.split("Stripe").length - 1, 1, "times the card names who takes the card");
         const pay = page.locator("#profile a", { hasText: "View the invoice and pay" });
         eq(await pay.count(), 1, "View the invoice and pay buttons");
         eq(await pay.getAttribute("href"), payUrl, "where the button goes");
         eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "buttons with the old label");
-        eq(await page.locator('#profile a[href*="paypal"]').count(), 0, "links to PayPal on the account page");
+        eq(await page.locator('#profile a[href*="stripe"]').count(), 0, "links to the card payment page on the account page");
       });
-      clean(world, errors, "the host paying monthly by PayPal");
+      clean(world, errors, "the host paying monthly by card");
       await context.close();
     }
     {

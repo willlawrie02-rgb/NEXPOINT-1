@@ -247,11 +247,13 @@
     return '<dl class="lread" id="goingLiveBank">' +
       keys.map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>').join('') + '</dl>';
   }
-  /* The PayPal link is the only address this page takes from an answer and
-     makes a link of, so it is held to PayPal's own site. */
-  function paypalUrl(pay) {
-    const url = pay && typeof pay.paypal_url === 'string' ? pay.paypal_url : '';
-    return url.indexOf('https://www.paypal.com/') === 0 ? url : '';
+  /* The card link is the only address this page takes from an answer and
+     makes a link of, so it is held to the payment pages of the firm that
+     takes the cards (Will, 4 December 2026: monthly is paid by card). It may
+     carry ?client_reference_id=... after the path. */
+  function cardUrl(pay) {
+    const url = pay && typeof pay.card_url === 'string' ? pay.card_url : '';
+    return url.indexOf('https://buy.stripe.com/') === 0 ? url : '';
   }
   /* One card, so the way to pay reads as one thing: its title, a line, then
      the button or the account, all on the card's left edge (Will, 3 December
@@ -266,12 +268,15 @@
   function payHtml(pay) {
     if (!pay || typeof pay !== 'object') return '';
     const line = (s, top) => '<p style="' + PAY_LINE + (top ? ';margin-top:' + top : '') + '">' + s + '</p>';
-    if (pay.method === 'paypal') {
-      const url = paypalUrl(pay);
-      return line('Your membership is £100 a month, paid by PayPal.') +
+    if (pay.method === 'card') {
+      const url = cardUrl(pay);
+      return line('Your membership is £100 a month, paid by card.') +
         (url
-          ? '<a class="btn btn-primary" id="goingLivePaypal" style="' + WIDE_BTN + ';margin-top:16px" href="' + esc(url) +
-            '" target="_blank" rel="noopener">Set up your monthly payment with PayPal</a>'
+          ? '<a class="btn btn-primary" id="goingLiveCard" style="' + WIDE_BTN + ';margin-top:16px" href="' + esc(url) +
+            '" target="_blank" rel="noopener">Set up your monthly card payment</a>' +
+            /* the one place the page names who takes the card, said quietly */
+            '<p id="goingLiveCardNote" style="' + PAY_LINE + ';margin-top:10px;font-size:12.5px;line-height:1.5">' +
+            'Card payments are taken securely by Stripe.</p>'
           : line('How to set it up is in the invoice email and on your account page.', '8px'));
     }
     if (pay.method === 'bank') {
@@ -295,7 +300,7 @@
      long, and the send button sat at its foot. */
   function renderGoingLive(pay, rev, fromSend) {
     const how = payHtml(pay);
-    const hasPaypal = !!(pay && pay.method === 'paypal' && paypalUrl(pay));
+    const hasCard = !!(pay && pay.method === 'card' && cardUrl(pay));
     body().innerHTML =
       '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
@@ -305,7 +310,7 @@
       (how ? '.' : ', with how to pay it.') + '</p>' +
       (how ? '<div id="goingLivePay" style="' + PAY_CARD + '"><div style="' + PAY_TITLE + '">How to pay</div>' + how + '</div>' : '') +
       '<div style="max-width:440px;margin:16px auto 0">' +
-      '<a class="btn ' + (hasPaypal ? 'btn-outline' : 'btn-primary') +
+      '<a class="btn ' + (hasCard ? 'btn-outline' : 'btn-primary') +
       '" id="goingLiveAccount" style="' + WIDE_BTN + '" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
       '</div>' +
       (rev ? '<div class="lsec"><div class="lsec__h">What you sent us</div>' + revisionSummary(rev) + '</div>' : '');
@@ -635,11 +640,11 @@
     }
     const chosen = (d && d.prefill && d.prefill.billing_period) || '';
     /* How each choice is paid (Will, 3 December 2026), in the worker's own
-       words for it: yearly by bank transfer, monthly by PayPal, or by bank
-       transfer too while there is no PayPal link. A worker that sends no
+       words for it: yearly by bank transfer, monthly by card, or by bank
+       transfer too while there is no card link. A worker that sends no
        `pay_methods` gets the labels as they were. */
     const pm = m && m.pay_methods && typeof m.pay_methods === 'object' ? m.pay_methods : null;
-    const paidBy = (way) => (way === 'paypal' ? 'paid by PayPal' : way === 'bank' ? 'paid by bank transfer' : '');
+    const paidBy = (way) => (way === 'card' ? 'paid by card' : way === 'bank' ? 'paid by bank transfer' : '');
     return '<div class="lsec__h">Hosting membership</div>' +
       '<p class="body"><strong>£1,000 a year, or £100 a month</strong>, invoiced in pounds whatever your country. ' +
       'One membership covers hosting on both the 3D Print Hub and the Mill Hub.</p>' +
