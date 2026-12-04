@@ -15,7 +15,18 @@
 <script src="https://nexpoint.co.uk/hub/assets/site-map.js" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
+<style>
+  /* ─── The page in one centred column (Will, 4 December 2026): the heading
+       and two lines of introduction above, the form below, nothing beside it. ─── */
+  .offer-head{text-align:center}
+  .offer-head .lede{max-width:720px;margin:0 auto 10px;text-wrap:balance}
+  .offer-head .lede:last-child{margin-bottom:0}
+  .offer-col{max-width:800px;margin:0 auto}
+  .offer-alt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px;
+    margin-top:clamp(32px,4vh,48px);padding-top:clamp(22px,3vh,30px);border-top:1px solid var(--border)}
+  .offer-alt p{margin:0;font-size:14px;color:var(--on-surface-var)}
+</style>
 <style>
   /* ─── The listing form, tidied (Will, 4 December 2026: "tidier, neater and
        cleaner"). Rides with the page, as printhub/index.html's layer does:
@@ -125,41 +136,27 @@ the database, is the only money-bearing surface.
   <nav class="crumbs" aria-label="Breadcrumb"><a href="https://nexpoint.co.uk/hub/">Global Portal</a><span class="sep">/</span><a href="index.html">Mill Hub</a><span class="sep">/</span><b>Offer capacity</b></nav>
 </div>
 
-<section class="page-head">
+<section class="page-head offer-head">
   <div class="container">
     <span class="eyebrow"><span class="live-dot"></span>I have capacity</span>
     <h1>Run a milling facility? <em>The hub needs you next.</em></h1>
+    <p class="lede">Cells in Europe and Australia are the next two the network needs. If you already mill orthoses at volume, list your capacity and the regions you supply, and labs looking for it can pick you directly.</p>
+    <p class="lede">Tell us about your facility and machines. NexPoint reviews every host before its listing goes live.</p>
   </div>
 </section>
 
 <section style="padding-bottom:var(--section-pad)">
   <div class="container">
-    <div class="split offer-split" style="align-items:start">
-      <div class="enter enter--left">
-        <p class="lede">Cells in Europe and Australia are the next two the network needs. If you already mill orthoses at volume, list your capacity and the regions you supply, and labs looking for it can pick you directly.</p>
-        <p class="lede">Tell us about your facility and machines. NexPoint reviews every host before its listing goes live.</p>
-        <ul class="benefits">
-          <li><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Requests matched to your capacity and the regions you supply</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>One named production manager per client cell, on your terms</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Accept or decline each request from your account page</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Redundancy both ways: place your overflow with another cell on the Mill Hub, and take theirs</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Your contact details released only when you accept an introduction</li>
-        </ul>
-        <div class="locked" style="margin-top:24px">
-          <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>What we verify before a node joins</span>
-          <div class="note" style="margin-top:0;font-size:13px;line-height:20px">Machines and spare capacity, direct-milled and moulded insole capability, materials and blanks, coating, branding and packaging standards, and the production management that would run a dedicated cell.</div>
-        </div>
-      </div>
-
-      <div class="panel enter enter--right">
+    <div class="offer-col">
+      <div class="panel enter">
         <div class="steps-head">Your listing</div>
         <div id="hostAppBody"><p class="body">Loading…</p></div>
       </div>
-    </div>
 
-    <div style="margin-top:clamp(40px,5vh,64px);padding-top:clamp(28px,3.5vh,40px);border-top:1px solid var(--border)">
-      <p style="font-size:14px;color:var(--on-surface-var);margin-bottom:16px">Looking for capacity instead?</p>
-      <a class="btn btn-outline" href="find.html">Find milled capacity instead</a>
+      <div class="offer-alt">
+        <p>Looking for capacity instead?</p>
+        <a class="btn btn-outline" href="find.html">Find milled capacity instead</a>
+      </div>
     </div>
   </div>
 </section>
