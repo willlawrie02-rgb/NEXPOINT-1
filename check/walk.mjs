@@ -2645,6 +2645,13 @@ async function walkOfferCommit() {
       has(panel, "invoiced in pounds", "the currency");
       return has(panel, "covers hosting on both the 3D Print Hub and the Mill Hub", "one fee, both hubs");
     });
+    await step("a lab that found the form by itself, on a worker that says nothing of how to pay, reads the form as it was", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year", "Monthly: £100 a month"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
+      has(await page.textContent("#hostAppBody"), "nothing appears until we have approved it", "the intro line");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
+    });
     await step("the Site name says it is shown to seekers who have accepted the Seeker Agreement", async () =>
       has(await page.textContent("#listingForm"), "shown to seekers who have accepted the Seeker Agreement", "the name line"));
     await step("a first listing shows the Host Agreement with Download a copy and the tick", async () => {
@@ -2856,6 +2863,254 @@ async function walkOfferCommit() {
       return eq(await page.isChecked('#hostMembership input[name="billing"][value="annual"]'), true, "Yearly is chosen");
     });
     clean(world, errors, "the listing sent back for changes");
+    await context.close();
+  }
+
+  // 8. a lab NexPoint invited (Will, 3 December 2026)
+  /* Its account was made for it, so its first listing goes live and is
+     invoiced when it is sent, with no review wait. The worker says which lab
+     that is (`invited`), how each choice is paid (`pay_methods`), and on the
+     send that it has gone live (`auto_approve`) and how to pay (`pay`). The
+     page then asks every 10 seconds, for 5 minutes, whether it is live. */
+  area = "Offering capacity: a lab NexPoint invited goes live and pays";
+  const PAY_METHODS = { annual: "bank", monthly: "card" };
+  const MINE_INVITED = { ...MINE_NONE, invited: true, going_live: false, membership: { ...MINE_NONE.membership, pay_methods: PAY_METHODS } };
+  const SENT_REV = { ...LIVE_REV, id: 1, revision_no: 1, status: "pending", billing_period: "monthly" };
+  const MINE_GOING = { ...MINE_INVITED, listing: { id: "listing-1", hub: "print", status: "pending" }, pending: SENT_REV, status: "pending",
+    going_live: true, host_terms_accepted_version_id: 12 };
+  const MINE_NOW_LIVE = { ...MINE_LIVE, invited: true, going_live: false, membership: { billed: true, period: "monthly", rate: 100, pay_methods: PAY_METHODS } };
+  const CARD_URL = "https://buy.stripe.com/test_walk?client_reference_id=org-41";
+  const asked = (world) => apiCalls(world, "GET /listings/mine").length;
+  /* The page's own clock, so the walk moves the 10 seconds and the 5 minutes. */
+  const openInvited = async (mine) => {
+    const world = newWorld({ user: USER });
+    world.api["GET /listings/mine"] = () => [200, mine];
+    const { context, page, errors } = await visit(world);
+    await page.clock.install();
+    await page.goto(`${PRINT}/offer.html`);
+    await page.waitForSelector("body[data-np-open]");
+    return { world, context, page, errors };
+  };
+  const heading = async (page) => (await page.textContent("#goingLiveHead")).trim();
+  const note = async (page) => (await page.textContent("#goingLiveNote")).trim();
+  /* WALK_SHOTS: a picture of the panel as it stands, for reading by eye. */
+  const snap = async (page, name) => {
+    if (!SHOTS) return;
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    await page.screenshot({ path: join(SHOTS, `invited-${name}.png`) });
+  };
+  /* One ask of the page: time moves 10 seconds and the answer lands. */
+  const oneAsk = async (world, page) => {
+    const before = asked(world);
+    await page.clock.runFor(10000);
+    await until(() => asked(world) > before, "the page asking whether the listing is live");
+    await settled(page);
+  };
+
+  // 8a. monthly, by card: sent, going live, then live
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    await step("an invited lab reads how each choice is paid, that the listing goes live when sent, and Send your listing and go live", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by card"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live and your first invoice is raised when you send this form.", "the line under the choices");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "your listing goes live when you send this form", "the intro line");
+      eq(text.includes("nothing appears until we have approved it"), false, "the review line");
+      eq(text.includes("Nothing is charged until we approve"), false, "the old line under the choices");
+      eq(await page.evaluate(() => {
+        const box = document.getElementById("hostMembership").getBoundingClientRect();
+        return [...document.querySelectorAll("#hostMembership .pick")].every((p) => p.getBoundingClientRect().right <= box.right);
+      }), true, "the two choices stay inside the membership panel");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing and go live", "the button");
+    });
+    await step("sending it says Your listing is going live, with the card button and the way to the account page", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "card", card_url: CARD_URL } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="monthly"] + span');
+      /* From here time moves only when the walk moves it. */
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await until(() => posted(world).length > 0, "the POST");
+      eq(posted(world)[0].body.billing_period, "monthly", "the period sent");
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Your listing is going live", "the heading");
+      const text = await page.textContent("#goingLive");
+      has(text, "Your first invoice is on its way by email, and it will show on your account page.", "the invoice line");
+      has(text, "How to pay", "the heading over the way to pay");
+      eq(text.includes("Nothing is listed until we have checked it"), false, "the review thank-you");
+      has(text, "Your membership is £100 a month, paid by card.", "how it is paid");
+      const card = page.locator("#goingLivePay a");
+      eq(await card.count(), 1, "links in How to pay");
+      eq((await card.textContent()).trim(), "Set up your monthly card payment", "the card button");
+      eq(await card.getAttribute("id"), "goingLiveCard", "the card button's id");
+      eq(await card.getAttribute("href"), CARD_URL, "where it goes");
+      eq(await card.getAttribute("target"), "_blank", "it opens a new tab");
+      eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe.", "the quiet line under the button");
+      eq(await page.evaluate(() => {
+        const b = document.getElementById("goingLiveCard").getBoundingClientRect(), n = document.getElementById("goingLiveCardNote").getBoundingClientRect();
+        return n.top >= b.bottom;
+      }), true, "the quiet line sits under the button");
+      eq(text.split("Stripe").length - 1, 1, "times the panel names who takes the card");
+      eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+      eq(await page.evaluate(() => {
+        const head = document.querySelector("header").getBoundingClientRect();
+        return document.querySelector("#goingLive .ok").getBoundingClientRect().top >= head.bottom;
+      }), true, "the tick sits clear of the page's bar after the send");
+      eq(await page.evaluate(() => {
+        const card = document.getElementById("goingLivePay").getBoundingClientRect();
+        const pay = document.getElementById("goingLiveCard").getBoundingClientRect();
+        const acct = document.getElementById("goingLiveAccount").getBoundingClientRect();
+        return Math.abs(acct.left - card.left) <= 1 && Math.abs(acct.right - card.right) <= 1 && pay.left > card.left && pay.right < card.right;
+      }), true, "the account button is the How to pay card's width and the card button sits inside it");
+      await snap(page, "card-going");
+      return eq(await page.getAttribute("#goingLiveAccount", "href"), "https://nexpoint.co.uk/hub/account/", "where the account button goes");
+    });
+    await step("ten seconds on it asks once, and still says going live while the listing is not", async () => {
+      const before = asked(world);
+      await oneAsk(world, page);
+      eq(asked(world), before + 1, "asks in ten seconds");
+      return eq(await heading(page), "Your listing is going live", "the heading");
+    });
+    await step("when the listing is live the heading says Your listing is live, and the page stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, MINE_NOW_LIVE];
+      await oneAsk(world, page);
+      await page.waitForSelector('#goingLiveHead:text-is("Your listing is live")');
+      eq(await note(page), "It is on the 3D Print Hub now.", "the line under it");
+      eq(await page.locator("#goingLivePay a").count(), 1, "the card button is still there");
+      await snap(page, "card-live");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live");
+    });
+    clean(world, errors, "the invited lab's monthly send");
+    await context.close();
+  }
+
+  // 8b. yearly, by bank transfer: the account, and the five minutes running out
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    await step("a yearly send shows the pounds account as the worker labels it, and says to use the invoice number as the reference", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="annual"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await until(() => posted(world).length > 0, "the POST");
+      eq(posted(world)[0].body.billing_period, "annual", "the period sent");
+      await page.waitForSelector("#goingLive");
+      eq(await page.$$eval("#goingLiveBank dt, #goingLiveBank dd", (els) => els.map((e) => e.textContent.trim())),
+        Object.entries(SIGN_BANK_GBP).flat(), "the account, label by label");
+      has(await page.textContent("#goingLivePay"), "Use your invoice number as the reference. It is in the email and on your account page.", "the reference line");
+      eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      await snap(page, "bank-going");
+      return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+    });
+    await step("after five minutes of asking every ten seconds it stops, keeps the panel and says it is taking longer than usual and we will email", async () => {
+      const before = asked(world);
+      for (let i = 0; i < 30; i += 1) {
+        eq(await note(page), "This page will say when it is live.", `the line under the heading before ask ${i + 1}`);
+        await oneAsk(world, page);
+      }
+      await page.waitForSelector('#goingLiveNote:text-is("This is taking longer than usual. We will email you as soon as it is live.")');
+      eq(asked(world), before + 30, "asks in five minutes");
+      eq(await heading(page), "Your listing is going live", "the heading");
+      eq(await page.locator("#goingLiveBank").count(), 1, "the account is still shown");
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before + 30, "asks after the five minutes");
+    });
+    clean(world, errors, "the invited lab's yearly send");
+    await context.close();
+  }
+
+  // 8c. back on the page while it is being made live
+  {
+    const { world, context, page, errors } = await openInvited(MINE_GOING);
+    await step("an invited lab back on the page before the listing is live reads going live, never Under review", async () => {
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Your listing is going live", "the heading");
+      const text = await page.textContent("#hostAppBody");
+      eq(text.includes("Under review"), false, "Under review");
+      has(text, "it will show on your account page, with how to pay it.", "where the way to pay is");
+      has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
+      eq(await page.locator("#goingLivePay").count(), 0, "a How to pay block with nothing to put in it");
+      return eq(await page.locator("#listingLockNotice").count(), 0, "the lock notice");
+    });
+    clean(world, errors, "the invited lab's return");
+    await context.close();
+  }
+
+  // 8d. a card address that is not the card payment page's, and monthly by bank transfer
+  {
+    const { world, context, page, errors } = await openInvited({ ...MINE_NONE, membership: { ...MINE_NONE.membership, pay_methods: { annual: "bank", monthly: "bank" } } });
+    await page.waitForSelector("#listingForm");
+    await step("with no card link set up, monthly reads paid by bank transfer, and a lab that was not invited still sends for review", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by bank transfer"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
+    });
+    await step("a card address on another site draws no link, and names nobody", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "card", card_url: "https://buy.stripe.com.elsewhere.example/subscribe" } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="monthly"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await page.waitForSelector("#goingLive");
+      eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      eq((await page.textContent("#goingLivePay")).includes("Stripe"), false, "the quiet line, with no button to sit under");
+      return has(await page.textContent("#goingLivePay"), "How to set it up is in the invoice email and on your account page.", "the line in its place");
+    });
+    clean(world, errors, "the send with a card address that is not the card payment page's");
+    await context.close();
+  }
+
+  // 8e. the automatic approval refused: the listing waits for a person after all
+  {
+    /* The worker sets going_live as soon as the send is answered, so an
+       answer without it, for a listing that is not live, is real. The page
+       must not sit on "going live" and then promise an email saying so. */
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+      auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+    world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+    await fillFirst(page);
+    await page.click('#hostMembership input[value="annual"] + span');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#goingLive");
+    await step("while the worker still says going live, the face stays", async () => {
+      await oneAsk(world, page);
+      return eq(await heading(page), "Your listing is going live", "the heading");
+    });
+    await step("when the answer no longer says going live and the listing is not live, the page becomes the ordinary Under review face and stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, going_live: false }];
+      await oneAsk(world, page);
+      await page.waitForSelector("#listingLockNotice");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "Under review. NexPoint checks every listing personally; you can edit again once it is approved.", "the lock line");
+      has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
+      eq(await page.locator("#goingLive").count(), 0, "the going-live face");
+      eq(text.includes("going live"), false, "going live");
+      eq(text.includes("We will email you as soon as it is live"), false, "the promise of an email saying it is live");
+      eq(await page.locator("#goingLiveBank").count(), 0, "the account to pay, with nothing yet to pay");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after the face changed");
+    });
+    clean(world, errors, "the automatic approval refused");
     await context.close();
   }
 }
@@ -3281,6 +3536,48 @@ async function walkAccount() {
         eq(await page.locator("#profile .acct-dot.is-live").count(), 1, "green dots");
       });
       clean(world, errors, "the live host's page");
+      await context.close();
+    }
+    // How a host pays (Will, 3 December 2026): the invoice says it (`pay`),
+    // and the button opens NexPoint's own page for the invoice.
+    {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
+        due_on: "2099-12-01", period: "monthly", pay: { method: "card", card_url: "https://buy.stripe.com/test_walk?client_reference_id=org-41" } } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("an invoice paid monthly by card says so beside it, and the button reads View the invoice and pay", async () => {
+        await page.waitForSelector("#profile .acct-list");
+        const text = await page.textContent("#profile");
+        has(text, "Membership invoice INV-0042 for £100 is due by", "the invoice");
+        has(text, "Paid monthly by card. If you have already set it up, there is nothing more to do.", "how it is paid");
+        has(text, "Card payments are taken securely by Stripe.", "the quiet line");
+        eq(text.split("Stripe").length - 1, 1, "times the card names who takes the card");
+        const pay = page.locator("#profile a", { hasText: "View the invoice and pay" });
+        eq(await pay.count(), 1, "View the invoice and pay buttons");
+        eq(await pay.getAttribute("href"), payUrl, "where the button goes");
+        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "buttons with the old label");
+        eq(await page.locator('#profile a[href*="stripe"]').count(), 0, "links to the card payment page on the account page");
+      });
+      clean(world, errors, "the host paying monthly by card");
+      await context.close();
+    }
+    {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice,
+        due_on: "2099-12-01", period: "annual", pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "INV-0042" } } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("an invoice paid yearly by bank transfer shows the pounds account and the invoice number as the reference", async () => {
+        await page.waitForSelector("#profile .acct-list");
+        const text = await page.textContent("#profile");
+        has(text, "Paid yearly by bank transfer, in pounds, to this account.", "how it is paid");
+        eq(await page.$$eval("#profile dl.lread dt, #profile dl.lread dd", (els) => els.map((e) => e.textContent.trim())),
+          Object.entries(SIGN_BANK_GBP).flat(), "the account, label by label");
+        has(text, "Use INV-0042 as the payment reference.", "the reference");
+        const pay = page.locator("#profile a", { hasText: "View the invoice and pay" });
+        eq(await pay.count(), 1, "View the invoice and pay buttons");
+        eq(await pay.getAttribute("href"), payUrl, "where the button goes");
+      });
+      clean(world, errors, "the host paying yearly by bank transfer");
       await context.close();
     }
   }

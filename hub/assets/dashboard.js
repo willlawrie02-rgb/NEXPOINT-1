@@ -284,6 +284,13 @@
      those stay with NexPoint. The button is the link the invoice email
      carries, drawn only when it has the shape of one and is on the API
      address this page talks to (API_BASE).
+     How the invoice is paid (Will, 3 December 2026) is said beside it, from
+     the invoice's own `pay`: monthly by card, or by bank transfer to the
+     pounds account with the invoice number as the reference. The bank
+     details are a label to a value, drawn as the consultancy sign-up page
+     draws the same object (sign/sign.js). The link then opens NexPoint's own
+     page for the invoice, so the button says so. An invoice with no `pay`
+     (a worker from before that day) reads exactly as it did.
      Uses only esc, fmtDate, isHost, HELLO and API_BASE, so check/review.mjs
      can lift it out and run every row of the plan's table. */
   function listingNotice(s) {
@@ -324,14 +331,34 @@
       return '';
     }
     var button = payable && payUrl;
+    var pay = payable && inv && inv.pay && typeof inv.pay === 'object' ? inv.pay : null;
+    var how = '';
+    /* The one place the card says who takes the card payment, quietly, under
+       the button when there is one (Will, 4 December 2026). */
+    var byCard = !!(pay && pay.method === 'card');
+    var cardNote = byCard ? '<p class="hint" style="margin:8px 0 0;font-size:12px">Card payments are taken securely by Stripe.</p>' : '';
+    if (byCard) {
+      how = '<p class="hint" style="margin:10px 0 0">Paid monthly by card. If you have already set it up, there is nothing more to do.</p>';
+    } else if (pay && pay.method === 'bank') {
+      var bank = pay.bank && typeof pay.bank === 'object' && !Array.isArray(pay.bank) ? pay.bank : {};
+      var rows = Object.keys(bank).filter(function (k) { return bank[k] != null && String(bank[k]) !== ''; }).map(function (k) {
+        return '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>';
+      }).join('');
+      var often = inv.period === 'monthly' ? 'monthly ' : inv.period === 'annual' ? 'yearly ' : '';
+      how = '<p class="hint" style="margin:10px 0 0">Paid ' + often + 'by bank transfer' + (rows ? ', in pounds, to this account.' : '.') + '</p>' +
+        (rows ? '<dl class="lread" style="margin:10px 0 0;max-width:420px">' + rows + '</dl>' : '') +
+        '<p class="hint" style="margin:10px 0 0">Use <strong>' + esc(pay.reference || inv.number) + '</strong> as the payment reference.</p>';
+    }
     return (alarm ? '<div class="acct-notice">' + words + '</div>' : '<p class="hint" style="margin:14px 0 0">' + words + '</p>') +
+      how +
       (button
         ? '<div class="modal-actions" style="margin-top:14px"><a class="btn btn-primary acct-btn-sm" href="' + esc(payUrl) +
-            '" target="_blank" rel="noopener">Pay the invoice</a></div>' +
+            '" target="_blank" rel="noopener">' + (pay ? 'View the invoice and pay' : 'Pay the invoice') + '</a></div>' +
+          cardNote +
           /* the line the invoice email ends on, under the rows that say "unpaid" */
           (alarm ? '<p class="hint" style="margin:10px 0 0">Paid already? A payment can take a few working days to reach us. Email ' +
             HELLO + ' if you would like us to check.</p>' : '')
-        : '');
+        : cardNote);
   }
 
   /* ── the logo (plan 055, decision 25) ─────────────────────────────
