@@ -1027,8 +1027,9 @@
     let termsId = null;
     let onSession = false; // the claim has confirmed the account; set the password on the session
     let next = null;
-    /* Tidied (Will, 4 December 2026): a narrow box in the middle of a calm
-       page, the lab's own mark and name at its head, the two things asked
+    /* Tidied (Will, 4 December 2026): a narrow box in the middle of the
+       page, over the site's usual blurred backdrop (a pale wash in its place
+       was tried and Will asked for the blur back), the lab's own mark and name at its head, the two things asked
        under it and one button its full width. The styles ride with this
        script, which every page asks for by version; portal.css is cached for
        hours. The class on the overlay goes when the box closes (hide). */
@@ -1036,7 +1037,6 @@
     overlay().classList.add('np-claim-open');
     content().innerHTML = `
       <style>
-        #npAccountOverlay.np-claim-open{background:rgba(245,247,250,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
         #npAccountOverlay.np-claim-open .modal{max-width:480px;margin:auto;padding:36px 36px 32px;box-shadow:0 18px 48px rgba(14,22,38,.14)}
         .np-claim__head{text-align:center;margin-bottom:24px}
         .np-claim__tile{width:56px;height:56px;border-radius:12px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;background:rgba(0,92,200,.10);border:1px solid rgba(0,92,200,.20);color:var(--blue);font:700 18px/1 var(--font-display);letter-spacing:.02em}
