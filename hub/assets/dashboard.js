@@ -41,8 +41,8 @@
   var DECLARE_PAGE = 'declare/';
 
   /* The API address the page talks to, by portal.js's own rule (listing-form.js
-     and find.js keep the same copy). Plan 095: the Pay the invoice button is
-     drawn only for a pay link on this address. */
+     and find.js keep the same copy). Plan 095: the View invoice and pay
+     button is drawn only for a pay link on this address. */
   var API_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
     ? 'http://localhost:8787' : 'https://api.nexpoint.co.uk';
 
@@ -213,6 +213,7 @@
       pausedByDesk: site.paused_by_desk != null ? !!site.paused_by_desk
         : (!!site.paused && org.sub_status !== 'hidden'),
       invoice: d.membership_invoice && typeof d.membership_invoice === 'object' ? d.membership_invoice : null,
+      justPaid: justPaid,
       verified: !!site.verified,
       /* Plan 069: the closed shape, when the holder closed the account. */
       closed: d.closed && typeof d.closed === 'object' ? d.closed : null,
@@ -284,15 +285,17 @@
      those stay with NexPoint. The button is the link the invoice email
      carries, drawn only when it has the shape of one and is on the API
      address this page talks to (API_BASE).
-     How the invoice is paid (Will, 3 December 2026) is said beside it, from
-     the invoice's own `pay`: monthly by card, or by bank transfer to the
-     pounds account with the invoice number as the reference. The bank
-     details are a label to a value, drawn as the consultancy sign-up page
-     draws the same object (sign/sign.js). The link then opens NexPoint's own
-     page for the invoice, so the button says so. An invoice with no `pay`
-     (a worker from before that day) reads exactly as it did.
-     Uses only esc, fmtDate, isHost, HELLO and API_BASE, so check/review.mjs
-     can lift it out and run every row of the plan's table. */
+     Will, 7 December 2026: an invoice that is simply due is ONE button,
+     "View invoice and pay", and nothing else. Its number, amount, due day
+     and how it is paid (by card, or the bank details and the reference) are
+     on the invoice page the button opens, and are not said twice. The red
+     notice stays for a listing that is hidden for an unpaid invoice or
+     paused by NexPoint, because that is about the listing, not the bill.
+     The button goes by itself once the invoice is paid: the worker stops
+     sending the invoice (a card payment the moment it is taken, a bank
+     transfer once it is matched in Xero).
+     Uses only esc, isHost, HELLO and API_BASE, so check/review.mjs can lift
+     it out and run every row of the plan's table. */
   function listingNotice(s) {
     if (s.closed || !isHost(s)) return '';
     var inv = s.invoice && s.invoice.number && s.invoice.amount_text ? s.invoice : null;
@@ -300,8 +303,7 @@
     var payPrefix = API_BASE + '/membership/pay/';
     var payUrl = inv && typeof inv.pay_url === 'string' && inv.pay_url.indexOf(payPrefix) === 0 &&
       /^[0-9a-f]{64}$/.test(inv.pay_url.slice(payPrefix.length)) ? inv.pay_url : '';
-    var words;
-    var alarm = true;
+    var words = '';
     var payable = true;
     if (s.pausedByDesk && s.hiddenUnpaid) {
       words = 'Your listing is hidden from the hubs. ' + (inv ? 'Membership ' + bill : 'Your membership invoice') +
@@ -315,50 +317,25 @@
       words = 'Your listing is hidden from the hubs because ' + (inv ? 'membership ' + bill : 'your membership invoice') +
         ' is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.' +
         (inv ? '' : ' The invoice email has the button to pay; email ' + HELLO + ' if you cannot find it.');
-    } else if (inv) {
-      /* A bill that is simply due: said plainly, not as an alarm. Once its due
-         day has gone by (the listing is not hidden yet) it says "was due on",
-         never "is due by" a day in the past. Days are compared as the
-         calendar dates the worker sends, in the reader's own time. */
-      alarm = false;
-      var now = new Date();
-      var today = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
-      var dueDay = typeof inv.due_on === 'string' && /^\d{4}-\d{2}-\d{2}/.test(inv.due_on) ? inv.due_on.slice(0, 10) : '';
-      words = 'Membership ' + bill + (!inv.due_on ? ' is waiting to be paid.'
-        : dueDay && dueDay < today ? ' was due on ' + esc(fmtDate(inv.due_on)) + '.'
-          : ' is due by ' + esc(fmtDate(inv.due_on)) + '.');
-    } else {
+    } else if (!inv) {
       return '';
     }
-    var button = payable && payUrl;
-    var pay = payable && inv && inv.pay && typeof inv.pay === 'object' ? inv.pay : null;
-    var how = '';
-    /* The one place the card says who takes the card payment, quietly, under
-       the button when there is one (Will, 4 December 2026). */
-    var byCard = !!(pay && pay.method === 'card');
-    var cardNote = byCard ? '<p class="hint" style="margin:8px 0 0;font-size:12px">Card payments are taken securely by Stripe.</p>' : '';
-    if (byCard) {
-      how = '<p class="hint" style="margin:10px 0 0">Paid monthly by card. If you have already set it up, there is nothing more to do.</p>';
-    } else if (pay && pay.method === 'bank') {
-      var bank = pay.bank && typeof pay.bank === 'object' && !Array.isArray(pay.bank) ? pay.bank : {};
-      var rows = Object.keys(bank).filter(function (k) { return bank[k] != null && String(bank[k]) !== ''; }).map(function (k) {
-        return '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>';
-      }).join('');
-      var often = inv.period === 'monthly' ? 'monthly ' : inv.period === 'annual' ? 'yearly ' : '';
-      how = '<p class="hint" style="margin:10px 0 0">Paid ' + often + 'by bank transfer' + (rows ? ', in pounds, to this account.' : '.') + '</p>' +
-        (rows ? '<dl class="lread" style="margin:10px 0 0;max-width:420px">' + rows + '</dl>' : '') +
-        '<p class="hint" style="margin:10px 0 0">Use <strong>' + esc(pay.reference || inv.number) + '</strong> as the payment reference.</p>';
+    var button = payable && payUrl
+      ? '<div class="modal-actions" style="margin-top:14px"><a class="btn btn-primary acct-btn-sm" href="' + esc(payUrl) +
+        '" target="_blank" rel="noopener">View invoice and pay</a></div>'
+      : '';
+    /* Just back from the card page: the payment is a moment ahead of the
+       worker hearing of it, so the button is not offered a second time. */
+    if (s.justPaid === true && button) {
+      return (words ? '<div class="acct-notice">' + words + '</div>' : '') +
+        '<p class="hint" id="acctJustPaid" role="status" style="margin:14px 0 0">Thank you. Your card payment is being recorded, which can take a minute.</p>';
     }
-    return (alarm ? '<div class="acct-notice">' + words + '</div>' : '<p class="hint" style="margin:14px 0 0">' + words + '</p>') +
-      how +
-      (button
-        ? '<div class="modal-actions" style="margin-top:14px"><a class="btn btn-primary acct-btn-sm" href="' + esc(payUrl) +
-            '" target="_blank" rel="noopener">' + (pay ? 'View the invoice and pay' : 'Pay the invoice') + '</a></div>' +
-          cardNote +
-          /* the line the invoice email ends on, under the rows that say "unpaid" */
-          (alarm ? '<p class="hint" style="margin:10px 0 0">Paid already? A payment can take a few working days to reach us. Email ' +
-            HELLO + ' if you would like us to check.</p>' : '')
-        : cardNote);
+    /* A bill that is simply due: the button, and nothing beside it. */
+    if (!words) return button;
+    return '<div class="acct-notice">' + words + '</div>' + button +
+      /* the line the invoice email ends on, under the rows that say "unpaid" */
+      (button ? '<p class="hint" style="margin:10px 0 0">Paid already? A payment can take a few working days to reach us. Email ' +
+        HELLO + ' if you would like us to check.</p>' : '');
   }
 
   /* ── the logo (plan 055, decision 25) ─────────────────────────────
@@ -1737,6 +1714,34 @@
     clearTimeout(queued);
     queued = setTimeout(doLoad, 0);
   }
+  /* Back from the card page (Will, 7 December 2026: a lab that has paid is
+     not offered the button again). The card page returns the lab to this
+     page with ?paid=card, a moment before the worker has heard of the
+     payment. For that visit the button is held back, and the page asks
+     quietly, every 5 seconds for a minute, whether the invoice is still
+     owed. When it is not, or when the minute is up, the page is drawn again
+     as it truly stands: the mark hides a button for one visit and settles
+     nothing, so anyone adding it by hand only waits a minute for the button. */
+  var PAID_ASK_MS = 5000, PAID_ASKS = 12;
+  var justPaid = /(?:^|[?&])paid=card(?:&|$)/.test(String(location.search || '').slice(1));
+  var paidWatch = 0;
+  function watchPaid() {
+    if (!justPaid || paidWatch) return;
+    var left = PAID_ASKS;
+    var done = function () { justPaid = false; load(); };
+    var ask = function () {
+      if (!justPaid) return;
+      left -= 1;
+      api('/account/summary').then(function (d) {
+        if (!justPaid) return;
+        var owed = d && !d.error && d.membership_invoice && typeof d.membership_invoice === 'object';
+        if (d && !d.error && !owed) { done(); return; }
+        if (left <= 0) { done(); return; }
+        paidWatch = setTimeout(ask, PAID_ASK_MS);
+      });
+    };
+    paidWatch = setTimeout(ask, PAID_ASK_MS);
+  }
   function doLoad() {
     if (!window.NPAccount || !NPAccount.user) { showSignedOut(); return; }
     var mine = ++seq;
@@ -1755,7 +1760,12 @@
       /* Draw once the words are in, but never wait on them for long: after
          VOCAB_WAIT_MS the page draws with humanised fallback labels, and draws
          again when the vocabulary does arrive. */
-      var draw = function () { if (mine === seq) { render(d); } };
+      var draw = function () {
+        if (mine !== seq) return;
+        render(d);
+        if (justPaid && d.membership_invoice) watchPaid();
+        else justPaid = false;
+      };
       var timer = setTimeout(draw, VOCAB_WAIT_MS);
       loadVocab(hubsOf(d)).then(function () {
         clearTimeout(timer);

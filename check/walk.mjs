@@ -2871,7 +2871,11 @@ async function walkOfferCommit() {
      invoiced when it is sent, with no review wait. The worker says which lab
      that is (`invited`), how each choice is paid (`pay_methods`), and on the
      send that it has gone live (`auto_approve`) and how to pay (`pay`). The
-     page then asks every 10 seconds, for 5 minutes, whether it is live. */
+     form then turns into the pay step (Will, 7 December 2026): no waiting
+     words, one button to the card page for a monthly lab, the pounds account
+     for a yearly one. The page asks every 10 seconds, for 5 minutes, whether
+     the listing is live and whether the invoice has its number, which is the
+     bank transfer's reference and fills in by itself. */
   area = "Offering capacity: a lab NexPoint invited goes live and pays";
   const PAY_METHODS = { annual: "bank", monthly: "card" };
   const MINE_INVITED = { ...MINE_NONE, invited: true, going_live: false, membership: { ...MINE_NONE.membership, pay_methods: PAY_METHODS } };
@@ -2880,6 +2884,10 @@ async function walkOfferCommit() {
     going_live: true, host_terms_accepted_version_id: 12 };
   const MINE_NOW_LIVE = { ...MINE_LIVE, invited: true, going_live: false, membership: { billed: true, period: "monthly", rate: 100, pay_methods: PAY_METHODS } };
   const CARD_URL = "https://buy.stripe.com/test_walk?client_reference_id=org-41";
+  const SENT_LINE = "Thank you. Your listing goes live on the 3D Print Hub straight away.";
+  const LIVE_LINE = "Thank you. Your listing is live on the 3D Print Hub.";
+  const REF_COMING = "Your invoice number. It will show here in about a minute.";
+  const invoiceOf = (pay) => ({ number: "INV-0042", pay });
   const asked = (world) => apiCalls(world, "GET /listings/mine").length;
   /* The page's own clock, so the walk moves the 10 seconds and the 5 minutes. */
   const openInvited = async (mine) => {
@@ -2914,9 +2922,10 @@ async function walkOfferCommit() {
     await step("an invited lab reads how each choice is paid, that the listing goes live when sent, and Send your listing and go live", async () => {
       eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
         ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by card"], "the two choices");
-      has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live and your first invoice is raised when you send this form.", "the line under the choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.", "the line under the choices");
       const text = await page.textContent("#hostAppBody");
-      has(text, "your listing goes live when you send this form", "the intro line");
+      has(text, "NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.", "the intro line");
+      eq(text.includes("your first invoice is raised"), false, "the old words about the invoice being raised");
       eq(text.includes("nothing appears until we have approved it"), false, "the review line");
       eq(text.includes("Nothing is charged until we approve"), false, "the old line under the choices");
       eq(await page.evaluate(() => {
@@ -2925,7 +2934,7 @@ async function walkOfferCommit() {
       }), true, "the two choices stay inside the membership panel");
       return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing and go live", "the button");
     });
-    await step("sending it says Your listing is going live, with the card button and the way to the account page", async () => {
+    await step("sending it turns the form into the pay step: Pay your first invoice, the one card button and the way to the account page", async () => {
       world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
         auto_approve: true, pay: { method: "card", card_url: CARD_URL } }];
       world.api["GET /listings/mine"] = () => [200, MINE_GOING];
@@ -2937,9 +2946,10 @@ async function walkOfferCommit() {
       await until(() => posted(world).length > 0, "the POST");
       eq(posted(world)[0].body.billing_period, "monthly", "the period sent");
       await page.waitForSelector("#goingLive");
-      eq(await heading(page), "Your listing is going live", "the heading");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await note(page), SENT_LINE, "the line under it");
       const text = await page.textContent("#goingLive");
-      has(text, "Your first invoice is on its way by email, and it will show on your account page.", "the invoice line");
+      for (const gone of ["going live", "This page will say", "on its way", "approved"]) eq(text.includes(gone), false, `the waiting words "${gone}"`);
       has(text, "How to pay", "the heading over the way to pay");
       eq(text.includes("Nothing is listed until we have checked it"), false, "the review thank-you");
       has(text, "Your membership is £100 a month, paid by card.", "how it is paid");
@@ -2948,7 +2958,7 @@ async function walkOfferCommit() {
       eq((await card.textContent()).trim(), "Set up your monthly card payment", "the card button");
       eq(await card.getAttribute("id"), "goingLiveCard", "the card button's id");
       eq(await card.getAttribute("href"), CARD_URL, "where it goes");
-      eq(await card.getAttribute("target"), "_blank", "it opens a new tab");
+      eq(await card.getAttribute("target"), null, "it opens in this tab, so no pay step is left open behind the card page");
       eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe.", "the quiet line under the button");
       eq(await page.evaluate(() => {
         const b = document.getElementById("goingLiveCard").getBoundingClientRect(), n = document.getElementById("goingLiveCardNote").getBoundingClientRect();
@@ -2969,17 +2979,19 @@ async function walkOfferCommit() {
       await snap(page, "card-going");
       return eq(await page.getAttribute("#goingLiveAccount", "href"), "https://nexpoint.co.uk/hub/account/", "where the account button goes");
     });
-    await step("ten seconds on it asks once, and still says going live while the listing is not", async () => {
+    await step("ten seconds on it asks once, for the listing and its invoice, and the pay step stands as it was", async () => {
       const before = asked(world);
       await oneAsk(world, page);
       eq(asked(world), before + 1, "asks in ten seconds");
-      return eq(await heading(page), "Your listing is going live", "the heading");
+      eq(apiCalls(world, "GET /listings/mine").pop().query, { hub: "print", invoice: "1" }, "what it asks for");
+      eq(await note(page), SENT_LINE, "the line under the heading");
+      return eq(await heading(page), "Pay your first invoice", "the heading");
     });
-    await step("when the listing is live the heading says Your listing is live, and the page stops asking", async () => {
-      world.api["GET /listings/mine"] = () => [200, MINE_NOW_LIVE];
+    await step("when the listing is live the line says so, the heading and the card button stay, and the page stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
       await oneAsk(world, page);
-      await page.waitForSelector('#goingLiveHead:text-is("Your listing is live")');
-      eq(await note(page), "It is on the 3D Print Hub now.", "the line under it");
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      eq(await heading(page), "Pay your first invoice", "the heading");
       eq(await page.locator("#goingLivePay a").count(), 1, "the card button is still there");
       await snap(page, "card-live");
       const before = asked(world);
@@ -2995,7 +3007,7 @@ async function walkOfferCommit() {
   {
     const { world, context, page, errors } = await openInvited(MINE_INVITED);
     await page.waitForSelector("#listingForm");
-    await step("a yearly send shows the pounds account as the worker labels it, and says to use the invoice number as the reference", async () => {
+    await step("a yearly send shows the pounds account at once, as the worker labels it, with a Reference row that waits for the invoice number", async () => {
       world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
         auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
       world.api["GET /listings/mine"] = () => [200, MINE_GOING];
@@ -3006,22 +3018,26 @@ async function walkOfferCommit() {
       await until(() => posted(world).length > 0, "the POST");
       eq(posted(world)[0].body.billing_period, "annual", "the period sent");
       await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await note(page), SENT_LINE, "the line under it");
+      has(await page.textContent("#goingLivePay"), "Pay £1,000 by bank transfer, in pounds, to this account.", "what to pay and how");
       eq(await page.$$eval("#goingLiveBank dt, #goingLiveBank dd", (els) => els.map((e) => e.textContent.trim())),
-        Object.entries(SIGN_BANK_GBP).flat(), "the account, label by label");
-      has(await page.textContent("#goingLivePay"), "Use your invoice number as the reference. It is in the email and on your account page.", "the reference line");
+        [...Object.entries(SIGN_BANK_GBP).flat(), "Reference", REF_COMING], "the account, label by label, then the reference");
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
       await snap(page, "bank-going");
       return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
     });
-    await step("after five minutes of asking every ten seconds it stops, keeps the panel and says it is taking longer than usual and we will email", async () => {
+    await step("after five minutes of asking every ten seconds with no invoice number and no live listing it stops, keeps the account and says where the number is", async () => {
       const before = asked(world);
       for (let i = 0; i < 30; i += 1) {
-        eq(await note(page), "This page will say when it is live.", `the line under the heading before ask ${i + 1}`);
+        eq(await note(page), SENT_LINE, `the line under the heading before ask ${i + 1}`);
+        eq((await page.textContent("#goingLiveRef")).trim(), REF_COMING, `the reference before ask ${i + 1}`);
         await oneAsk(world, page);
       }
       await page.waitForSelector('#goingLiveNote:text-is("This is taking longer than usual. We will email you as soon as it is live.")');
       eq(asked(world), before + 30, "asks in five minutes");
-      eq(await heading(page), "Your listing is going live", "the heading");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq((await page.textContent("#goingLiveRef")).trim(), "Your invoice number. It is on your account page.", "the reference once the page stops asking");
       eq(await page.locator("#goingLiveBank").count(), 1, "the account is still shown");
       await page.clock.runFor(60000);
       await settled(page);
@@ -3031,18 +3047,74 @@ async function walkOfferCommit() {
     await context.close();
   }
 
+  // 8b2. yearly: the invoice number arrives and fills the reference in
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+      auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+    world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+    await fillFirst(page);
+    await page.click('#hostMembership input[value="annual"] + span');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#goingLive");
+    await step("a listing that is live before its invoice has a number says so and keeps asking for the number", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: null }];
+      const before = asked(world);
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      eq((await page.textContent("#goingLiveRef")).trim(), REF_COMING, "the reference");
+      await oneAsk(world, page);
+      return eq(asked(world), before + 2, "asks while the number is still to come");
+    });
+    await step("when the invoice has its number the reference fills in by itself, the account stays, and the page stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE,
+        invoice: invoiceOf({ method: "bank", bank: SIGN_BANK_GBP, reference: "INV-0042" }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector('#goingLiveRef strong:text-is("INV-0042")');
+      eq(await page.$$eval("#goingLiveBank dt, #goingLiveBank dd", (els) => els.map((e) => e.textContent.trim())),
+        [...Object.entries(SIGN_BANK_GBP).flat(), "Reference", "INV-0042"], "the account, then the reference");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await note(page), LIVE_LINE, "the line under it");
+      await snap(page, "bank-reference");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after the reference is in");
+    });
+    clean(world, errors, "the invited lab's yearly send with its invoice number");
+    await context.close();
+  }
+
   // 8c. back on the page while it is being made live
   {
     const { world, context, page, errors } = await openInvited(MINE_GOING);
-    await step("an invited lab back on the page before the listing is live reads going live, never Under review", async () => {
+    await step("an invited lab back on the page before the listing is live reads the pay step, never Under review", async () => {
       await page.waitForSelector("#goingLive");
-      eq(await heading(page), "Your listing is going live", "the heading");
+      eq(await heading(page), "Pay your first invoice", "the heading");
       const text = await page.textContent("#hostAppBody");
       eq(text.includes("Under review"), false, "Under review");
-      has(text, "it will show on your account page, with how to pay it.", "where the way to pay is");
+      has(text, "Your first invoice will show here in about a minute, with how to pay it.", "where the way to pay will be");
       has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
       eq(await page.locator("#goingLivePay").count(), 0, "a How to pay block with nothing to put in it");
       return eq(await page.locator("#listingLockNotice").count(), 0, "the lock notice");
+    });
+    await step("once the invoice has its number the way to pay is drawn in, here the card button, and the listing going live ends the asking", async () => {
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector("#goingLiveCard");
+      eq(await page.getAttribute("#goingLiveCard", "href"), CARD_URL, "where the card button goes");
+      eq(await page.locator("#goingLiveSoon").count(), 0, "the line that said the invoice would show");
+      eq(await page.getAttribute("#goingLiveAccount", "class"), "btn btn-outline", "the account button steps back for the card button");
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live and the invoice is shown");
     });
     clean(world, errors, "the invited lab's return");
     await context.close();
@@ -3069,7 +3141,7 @@ async function walkOfferCommit() {
       await page.waitForSelector("#goingLive");
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
       eq((await page.textContent("#goingLivePay")).includes("Stripe"), false, "the quiet line, with no button to sit under");
-      return has(await page.textContent("#goingLivePay"), "How to set it up is in the invoice email and on your account page.", "the line in its place");
+      return has(await page.textContent("#goingLivePay"), "Open your account page and choose View invoice and pay.", "the line in its place");
     });
     clean(world, errors, "the send with a card address that is not the card payment page's");
     await context.close();
@@ -3090,9 +3162,9 @@ async function walkOfferCommit() {
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await page.click("#listingSubmit");
     await page.waitForSelector("#goingLive");
-    await step("while the worker still says going live, the face stays", async () => {
+    await step("while the worker still says going live, the pay step stays", async () => {
       await oneAsk(world, page);
-      return eq(await heading(page), "Your listing is going live", "the heading");
+      return eq(await heading(page), "Pay your first invoice", "the heading");
     });
     await step("when the answer no longer says going live and the listing is not live, the page becomes the ordinary Under review face and stops asking", async () => {
       world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, going_live: false }];
@@ -3101,8 +3173,9 @@ async function walkOfferCommit() {
       const text = await page.textContent("#hostAppBody");
       has(text, "Under review. NexPoint checks every listing personally; you can edit again once it is approved.", "the lock line");
       has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
-      eq(await page.locator("#goingLive").count(), 0, "the going-live face");
-      eq(text.includes("going live"), false, "going live");
+      eq(await page.locator("#goingLive").count(), 0, "the pay step");
+      eq(text.includes("Pay your first invoice"), false, "Pay your first invoice");
+      eq(text.includes("is live"), false, "a word that the listing is live");
       eq(text.includes("We will email you as soon as it is live"), false, "the promise of an email saying it is live");
       eq(await page.locator("#goingLiveBank").count(), 0, "the account to pay, with nothing yet to pay");
       const before = asked(world);
@@ -3468,7 +3541,7 @@ async function walkAccount() {
         await page.waitForSelector("#profile .acct-notice");
         eq((await page.textContent("#profile .acct-notice")).trim(), PAUSED, "the notice");
         eq(await page.getAttribute("#profile .acct-notice a", "href"), "mailto:hello@nexpoint.co.uk", "the address is a link");
-        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "Pay the invoice buttons");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
         eq((await page.textContent("#profile")).includes("we will put it back"), false, "the old advice");
         await notShown(page);
       });
@@ -3480,12 +3553,13 @@ async function walkAccount() {
       world.summary.org.sub_status = "hidden";
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("a host hidden for an unpaid membership invoice reads the invoice, and Pay the invoice goes to the link the worker sent", async () => {
+      await step("a host hidden for an unpaid membership invoice reads the red notice, and View invoice and pay goes to the link the worker sent", async () => {
         await page.waitForSelector("#profile .acct-notice");
         eq((await page.textContent("#profile .acct-notice")).trim(),
           "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", "the notice");
-        const pay = page.locator("#profile a", { hasText: "Pay the invoice" });
-        eq(await pay.count(), 1, "Pay the invoice buttons");
+        const pay = page.locator("#profile a", { hasText: "View invoice and pay" });
+        eq(await pay.count(), 1, "View invoice and pay buttons");
+        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "buttons with the old label");
         eq(await pay.getAttribute("href"), payUrl, "where the button goes");
         eq(await pay.getAttribute("target"), "_blank", "the button opens a new tab");
         has(await page.textContent("#profile"), "Paid already? A payment can take a few working days to reach us.", "the line under the button");
@@ -3503,10 +3577,10 @@ async function walkAccount() {
       world.summary.org.sub_status = "hidden";
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("a pay link on another address draws no Pay the invoice button", async () => {
+      await step("a pay link on another address draws no View invoice and pay button", async () => {
         await page.waitForSelector("#profile .acct-notice");
         has(await page.textContent("#profile .acct-notice"), "membership invoice INV-0042 for £1,000 is unpaid", "the notice");
-        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "Pay the invoice buttons");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
       });
       clean(world, errors, "the unpaid host's page with a pay link elsewhere");
       await context.close();
@@ -3538,26 +3612,33 @@ async function walkAccount() {
       clean(world, errors, "the live host's page");
       await context.close();
     }
-    // How a host pays (Will, 3 December 2026): the invoice says it (`pay`),
-    // and the button opens NexPoint's own page for the invoice.
+    // An invoice that is simply due (Will, 7 December 2026): one button,
+    // "View invoice and pay", for every host, and nothing beside it. How the
+    // invoice is paid, the account to pay and the reference are on the
+    // invoice's own page, which the button opens.
+    const NOT_SAID = ["is due by", "was due on", "waiting to be paid", "Paid monthly by card", "by bank transfer", "Stripe",
+      "Sort code", "Account number", "payment reference", "Paid already?", "INV-0042", "£100", "£1,000"];
+    const oneButton = async (page) => {
+      await page.waitForSelector("#profile .acct-list");
+      const pay = page.locator("#profile a", { hasText: "View invoice and pay" });
+      eq(await pay.count(), 1, "View invoice and pay buttons");
+      eq((await pay.textContent()).trim(), "View invoice and pay", "the button's words");
+      eq(await pay.getAttribute("href"), payUrl, "where the button goes");
+      eq(await pay.getAttribute("target"), "_blank", "the button opens a new tab");
+      const text = await page.textContent("#profile");
+      for (const gone of NOT_SAID) eq(text.includes(gone), false, `"${gone}" beside the button`);
+      for (const old of ["Pay the invoice", "View the invoice and pay"]) eq(await page.locator("#profile a", { hasText: old }).count(), 0, `buttons reading ${old}`);
+      eq(await page.locator("#profile .acct-notice").count(), 0, "red notices for an invoice that is only due");
+      eq(await page.locator("#profile dl.lread").count(), 0, "bank accounts on the account page");
+      eq(await page.locator('#profile a[href*="stripe"]').count(), 0, "links to the card payment page on the account page");
+      has(await page.textContent("#profile .acct-list"), "Live since 1 Oct 2026", "the listing row");
+    };
     {
       const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
         due_on: "2099-12-01", period: "monthly", pay: { method: "card", card_url: "https://buy.stripe.com/test_walk?client_reference_id=org-41" } } });
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("an invoice paid monthly by card says so beside it, and the button reads View the invoice and pay", async () => {
-        await page.waitForSelector("#profile .acct-list");
-        const text = await page.textContent("#profile");
-        has(text, "Membership invoice INV-0042 for £100 is due by", "the invoice");
-        has(text, "Paid monthly by card. If you have already set it up, there is nothing more to do.", "how it is paid");
-        has(text, "Card payments are taken securely by Stripe.", "the quiet line");
-        eq(text.split("Stripe").length - 1, 1, "times the card names who takes the card");
-        const pay = page.locator("#profile a", { hasText: "View the invoice and pay" });
-        eq(await pay.count(), 1, "View the invoice and pay buttons");
-        eq(await pay.getAttribute("href"), payUrl, "where the button goes");
-        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "buttons with the old label");
-        eq(await page.locator('#profile a[href*="stripe"]').count(), 0, "links to the card payment page on the account page");
-      });
+      await step("a live host with a monthly invoice due reads one button, View invoice and pay, and nothing about how it is paid", () => oneButton(page));
       clean(world, errors, "the host paying monthly by card");
       await context.close();
     }
@@ -3566,18 +3647,78 @@ async function walkAccount() {
         due_on: "2099-12-01", period: "annual", pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "INV-0042" } } });
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("an invoice paid yearly by bank transfer shows the pounds account and the invoice number as the reference", async () => {
-        await page.waitForSelector("#profile .acct-list");
-        const text = await page.textContent("#profile");
-        has(text, "Paid yearly by bank transfer, in pounds, to this account.", "how it is paid");
-        eq(await page.$$eval("#profile dl.lread dt, #profile dl.lread dd", (els) => els.map((e) => e.textContent.trim())),
-          Object.entries(SIGN_BANK_GBP).flat(), "the account, label by label");
-        has(text, "Use INV-0042 as the payment reference.", "the reference");
-        const pay = page.locator("#profile a", { hasText: "View the invoice and pay" });
-        eq(await pay.count(), 1, "View the invoice and pay buttons");
-        eq(await pay.getAttribute("href"), payUrl, "where the button goes");
-      });
+      await step("a live host with a yearly invoice due reads the same one button, with no account to pay and no reference", () => oneButton(page));
       clean(world, errors, "the host paying yearly by bank transfer");
+      await context.close();
+    }
+    {
+      // Overdue but not yet hidden: still only the button.
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, due_on: "2026-11-18", period: "annual" } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a live host whose invoice is past its date reads the same one button until the listing is hidden", () => oneButton(page));
+      clean(world, errors, "the host with an invoice past its date");
+      await context.close();
+    }
+    // Back from the card page (Will, 7 December 2026: a lab that has paid
+    // is not offered the button again). The card page returns the lab with
+    // ?paid=card, a moment before the worker has heard of the payment.
+    const JUST_PAID = "Thank you. Your card payment is being recorded, which can take a minute.";
+    const summaries = (world) => apiCalls(world, "GET /account/summary").length;
+    const backFromCard = async () => {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
+        due_on: "2099-12-01", period: "monthly" } });
+      const { context, page, errors } = await visit(world);
+      await page.clock.install();
+      await page.goto(`${APEX}/hub/account/?paid=card`);
+      await page.waitForSelector("#acctJustPaid");
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      return { world, context, page, errors };
+    };
+    const askAgain = async (world, page) => {
+      const before = summaries(world);
+      await page.clock.runFor(5000);
+      await until(() => summaries(world) > before, "the page asking whether the invoice is still owed");
+      await settled(page);
+    };
+    {
+      const { world, context, page, errors } = await backFromCard();
+      await step("a lab just back from the card page is thanked and not offered the button, and the line goes once the worker has the payment", async () => {
+        eq((await page.textContent("#acctJustPaid")).trim(), JUST_PAID, "the line");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
+        await askAgain(world, page);
+        eq(await page.locator("#acctJustPaid").count(), 1, "the line while the invoice is still owed");
+        world.summary.membership_invoice = null;
+        await askAgain(world, page);
+        await page.clock.runFor(100);
+        await page.waitForSelector("#acctJustPaid", { state: "detached" });
+        await page.waitForSelector("#profile .acct-list");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons once it is paid");
+        has(await page.textContent("#profile .acct-list"), "Live since 1 Oct 2026", "the listing row");
+        const before = summaries(world);
+        await page.clock.runFor(60000);
+        await settled(page);
+        return eq(summaries(world), before, "asks after the payment is in");
+      });
+      clean(world, errors, "the host back from the card page");
+      await context.close();
+    }
+    {
+      const { world, context, page, errors } = await backFromCard();
+      await step("when no payment is heard of within a minute the button comes back, so an invoice that is owed can still be paid", async () => {
+        for (let i = 0; i < 12; i += 1) {
+          eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, `View invoice and pay buttons before ask ${i + 1}`);
+          await askAgain(world, page);
+        }
+        await page.clock.runFor(100);
+        await page.waitForSelector("#profile a:has-text('View invoice and pay')");
+        eq(await page.locator("#acctJustPaid").count(), 0, "the thank-you line");
+        const before = summaries(world);
+        await page.clock.runFor(60000);
+        await settled(page);
+        return eq(summaries(world), before, "asks after the minute");
+      });
+      clean(world, errors, "the host back from the card page with no payment heard of");
       await context.close();
     }
   }

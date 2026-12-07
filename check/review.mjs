@@ -190,7 +190,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   const lf = read("hub/assets/listing-form.js");
 
   if (dash.includes("we will put it back")) fail('hub/assets/dashboard.js: still says "we will put it back" (plan 095)');
-  for (const want of ["NexPoint has paused your listing", "Pay the invoice", "Send the introduction email again"]) {
+  for (const want of ["NexPoint has paused your listing", "View invoice and pay", "Send the introduction email again"]) {
     if (!dash.includes(want)) fail(`hub/assets/dashboard.js: missing "${want}" (plan 095)`);
   }
   for (const want of ["commitMultiOnBlur", "pending:"]) {
@@ -231,67 +231,71 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     const inv = { number: "INV-0042", amount_text: "£1,000", due_on: "2099-12-01", pay_url: payUrl };
     const words = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const payButton = (label) => `<a class="btn btn-primary acct-btn-sm" href="${payUrl}" target="_blank" rel="noopener">${label}</a>`;
-    const BUTTON = payButton("Pay the invoice");
-    // 3 December 2026: an invoice that says how it is paid (`pay`) opens
-    // NexPoint's own page for it, and the button says so. With no `pay` (a
-    // worker from before that day) every row above reads as it did.
-    const VIEW = payButton("View the invoice and pay");
+    // Will, 7 December 2026: one button, "View invoice and pay", and for an
+    // invoice that is simply due nothing else. The number, the amount, the
+    // due day and how it is paid (card, or the bank details and the
+    // reference) are on the invoice page the button opens, not said twice.
+    // The red notice stays for a listing hidden or paused.
+    const BUTTON = payButton("View invoice and pay");
     const BANK = { "Account name": "NexPoint Global Limited", "Sort code": "00-00-00", "Account number": "00000000" };
     const byCard = { ...inv, amount_text: "£100", period: "monthly", pay: { method: "card", card_url: "https://buy.stripe.com/test_walk?client_reference_id=org-41" } };
     const byBank = { ...inv, period: "annual", pay: { method: "bank", bank: BANK, reference: "INV-0042" } };
     const PAID = "Paid already? A payment can take a few working days to reach us. Email hello@nexpoint.co.uk if you would like us to check.";
+    const JUST_PAID = "Thank you. Your card payment is being recorded, which can take a minute.";
+    const PAUSED = "NexPoint has paused your listing, so nobody searching the hubs can see it. Email hello@nexpoint.co.uk and we will tell you why and what happens next.";
+    const HIDDEN = "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.";
     const rows = [
-      ["paused by NexPoint", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: null },
-        "NexPoint has paused your listing, so nobody searching the hubs can see it. Email hello@nexpoint.co.uk and we will tell you why and what happens next.", false, true],
-      ["paused, with an invoice that is only due", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: inv },
-        "NexPoint has paused your listing, so nobody searching the hubs can see it. Email hello@nexpoint.co.uk and we will tell you why and what happens next.", false, true],
+      ["paused by NexPoint", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: null }, PAUSED, false, true],
+      ["paused, with an invoice that is only due", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: inv }, PAUSED, false, true],
       ["unpaid, invoice known", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: inv },
-        "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. Pay the invoice " + PAID, true, true],
+        HIDDEN + " View invoice and pay " + PAID, true, true],
       ["unpaid, invoice not known", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: null },
         "Your listing is hidden from the hubs because your membership invoice is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. The invoice email has the button to pay; email hello@nexpoint.co.uk if you cannot find it.", false, true],
       ["both, invoice known", { host: true, pausedByDesk: true, hiddenUnpaid: true, invoice: inv },
-        "Your listing is hidden from the hubs. Membership invoice INV-0042 for £1,000 is unpaid, and NexPoint has also paused your listing, so paying does not bring it back on its own. Email hello@nexpoint.co.uk and we will tell you what happens next. Pay the invoice " + PAID, true, true],
+        "Your listing is hidden from the hubs. Membership invoice INV-0042 for £1,000 is unpaid, and NexPoint has also paused your listing, so paying does not bring it back on its own. Email hello@nexpoint.co.uk and we will tell you what happens next. View invoice and pay " + PAID, true, true],
       ["both, invoice not known", { host: true, pausedByDesk: true, hiddenUnpaid: true, invoice: null },
         "Your listing is hidden from the hubs. Your membership invoice is unpaid, and NexPoint has also paused your listing, so paying does not bring it back on its own. Email hello@nexpoint.co.uk and we will tell you what happens next.", false, true],
-      ["an invoice that is simply due", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: inv },
-        "Membership invoice INV-0042 for £1,000 is due by 1 Dec 2099. Pay the invoice", true, false],
-      // Follow-up of 14 November: past its due day, on a host not yet hidden.
-      ["an invoice past its due day", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, due_on: "2020-01-15" } },
-        "Membership invoice INV-0042 for £1,000 was due on 15 Jan 2020. Pay the invoice", true, false],
-      ["an invoice that is due, with no date", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, due_on: null } },
-        "Membership invoice INV-0042 for £1,000 is waiting to be paid. Pay the invoice", true, false],
-      ["a pay link that is not one", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: "javascript:alert(1)" } },
-        "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", false, true],
+      // An invoice that is simply due: the button and not a word beside it,
+      // whatever its due day and however it is paid.
+      ["an invoice that is simply due", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: inv }, "View invoice and pay", true, false],
+      ["an invoice past its due day", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, due_on: "2020-01-15" } }, "View invoice and pay", true, false],
+      ["an invoice that is due, with no date", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, due_on: null } }, "View invoice and pay", true, false],
+      ["due, paid monthly by card", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byCard }, "View invoice and pay", true, false],
+      ["due, paid yearly by bank transfer", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byBank }, "View invoice and pay", true, false],
+      ["a way to pay the page does not know", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, pay: { method: "cheque" } } }, "View invoice and pay", true, false],
+      ["due, with a pay link that is not one", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...byCard, pay_url: "javascript:alert(1)" } }, "", false, false],
+      ["a pay link that is not one", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: "javascript:alert(1)" } }, HIDDEN, false, true],
       // Follow-up of 14 November: the right path and token on another address draws no button.
       ...["https://elsewhere.example", "https://api.nexpoint.co.uk.elsewhere.example", "http://api.nexpoint.co.uk"].map((origin) =>
-        [`a pay link on ${origin}`, { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: `${origin}/membership/pay/` + "ab".repeat(32) } },
-          "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", false, true]),
-      ["a pay link with more after the token", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: payUrl + "/x" } },
-        "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", false, true],
+        [`a pay link on ${origin}`, { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: `${origin}/membership/pay/` + "ab".repeat(32) } }, HIDDEN, false, true]),
+      ["a pay link with more after the token", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay_url: payUrl + "/x" } }, HIDDEN, false, true],
       ["nothing wrong and no invoice", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: null }, "", false, false],
-      ["due, paid monthly by card", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byCard },
-        "Membership invoice INV-0042 for £100 is due by 1 Dec 2099. Paid monthly by card. If you have already set it up, there is nothing more to do. View the invoice and pay Card payments are taken securely by Stripe.", true, false, true],
       ["unpaid, paid monthly by card", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: byCard },
-        "Your listing is hidden from the hubs because membership invoice INV-0042 for £100 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. Paid monthly by card. If you have already set it up, there is nothing more to do. View the invoice and pay Card payments are taken securely by Stripe. " + PAID, true, true, true],
-      ["due, paid monthly by card, with a pay link that is not one", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...byCard, pay_url: "javascript:alert(1)" } },
-        "Membership invoice INV-0042 for £100 is due by 1 Dec 2099. Paid monthly by card. If you have already set it up, there is nothing more to do. Card payments are taken securely by Stripe.", false, false, true],
-      ["due, paid yearly by bank transfer", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byBank },
-        "Membership invoice INV-0042 for £1,000 is due by 1 Dec 2099. Paid yearly by bank transfer, in pounds, to this account. Account name NexPoint Global Limited Sort code 00-00-00 Account number 00000000 Use INV-0042 as the payment reference. View the invoice and pay", true, false, true],
-      ["unpaid, by bank transfer with no account sent", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: { ...inv, pay: { method: "bank", bank: null, reference: "" } } },
-        "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. Paid by bank transfer. Use INV-0042 as the payment reference. View the invoice and pay " + PAID, true, true, true],
-      ["paused by NexPoint, with an invoice that says how it is paid", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: byBank },
-        "NexPoint has paused your listing, so nobody searching the hubs can see it. Email hello@nexpoint.co.uk and we will tell you why and what happens next.", false, true],
-      ["a way to pay the page does not know", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: { ...inv, pay: { method: "cheque" } } },
-        "Membership invoice INV-0042 for £1,000 is due by 1 Dec 2099. View the invoice and pay", true, false, true],
+        "Your listing is hidden from the hubs because membership invoice INV-0042 for £100 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us. View invoice and pay " + PAID, true, true],
+      ["unpaid, by bank transfer", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: byBank }, HIDDEN + " View invoice and pay " + PAID, true, true],
+      ["paused by NexPoint, with an invoice that says how it is paid", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: byBank }, PAUSED, false, true],
+      // Just back from the card page (7 December 2026): the payment is a
+      // moment ahead of the worker hearing of it, so the button is held back.
+      ["just back from the card page, invoice still shown as due", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: byCard, justPaid: true }, JUST_PAID, false, false],
+      ["just back from the card page, listing hidden unpaid", { host: true, pausedByDesk: false, hiddenUnpaid: true, invoice: inv, justPaid: true }, HIDDEN + " " + JUST_PAID, false, true],
+      ["just back from the card page, paused by NexPoint", { host: true, pausedByDesk: true, hiddenUnpaid: false, invoice: inv, justPaid: true }, PAUSED, false, true],
+      ["just back from the card page, nothing owed", { host: true, pausedByDesk: false, hiddenUnpaid: false, invoice: null, justPaid: true }, "", false, false],
       ["not a host", { host: false, pausedByDesk: true, hiddenUnpaid: true, invoice: inv }, "", false, false],
       ["a closed account", { host: true, closed: { at: "2026-11-01" }, pausedByDesk: true, hiddenUnpaid: true, invoice: inv }, "", false, false],
     ];
-    for (const [name, s, want, button, alarm, view] of rows) {
+    for (const [name, s, want, button, alarm] of rows) {
       let html;
       try { html = notice(s); } catch (e) { fail(`hub/assets/dashboard.js: listingNotice threw on "${name}": ${e.message}`); continue; }
       if (words(html) !== want) fail(`hub/assets/dashboard.js: listingNotice, ${name}: reads "${words(html)}"`);
-      if (html.includes(view ? VIEW : BUTTON) !== button) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the ${view ? "View the invoice and pay" : "Pay the invoice"} button is ${button ? "missing" : "shown"}`);
-      if (html.includes(view ? BUTTON : VIEW)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the button has the other label`);
+      if (html.includes(BUTTON) !== button) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the View invoice and pay button is ${button ? "missing" : "shown"}`);
+      if ((html.match(/<a /g) || []).length !== (button ? 1 : 0)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: draws a link that is not the one button`);
+      for (const old of ["Pay the invoice", "View the invoice and pay"]) {
+        if (html.includes(old)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the button has an old label, "${old}"`);
+      }
+      // Said on the invoice page, so not here: how it is paid, the account to pay, the reference, who takes the card.
+      for (const twice of ["Sort code", "Account number", "payment reference", "by card", "by bank transfer", "Stripe", "is due by", "was due on", "waiting to be paid"]) {
+        if (html.includes(twice)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: repeats what the invoice page says ("${twice}")`);
+      }
       if (/stripe\.com/.test(html)) fail(`hub/assets/dashboard.js: listingNotice, ${name}: the card payment address reached the account page`);
       if (want && html.includes('<div class="acct-notice">') !== alarm) fail(`hub/assets/dashboard.js: listingNotice, ${name}: ${alarm ? "is not shown as a notice" : "is shown as an alarm"}`);
       if (html.includes("—")) fail(`hub/assets/dashboard.js: listingNotice, ${name}: an em-dash`);
@@ -788,15 +792,26 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   const lf = read(LF);
   for (const want of ["Send your listing for review", "Send your listing and go live",
     "Choose one. Nothing is charged until we approve your listing.",
-    "Choose one. Your listing goes live and your first invoice is raised when you send this form.",
+    // Will's words for the form, 7 December 2026
+    "Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.",
+    "NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.",
     "'paid by card'", "'paid by bank transfer'",
-    "Your listing is going live", "Your listing is live", "This is taking longer than usual. We will email you as soon as it is live.",
-    "d.going_live !== true",
+    // the pay step the form turns into (7 December 2026)
+    "Pay your first invoice", "'Thank you. Your listing goes live on ' + HUB_NAME + ' straight away.'",
+    "'Thank you. Your listing is live on ' + HUB_NAME + '.'",
+    "This is taking longer than usual. We will email you as soon as it is live.",
+    "d.going_live !== true", "'&invoice=1'",
     "Your membership is £100 a month, paid by card.", "Set up your monthly card payment", 'id="goingLiveCard"',
     "Card payments are taken securely by Stripe.", "Open your account page",
-    "Use your invoice number as the reference. It is in the email and on your account page.",
+    "by bank transfer, in pounds, to this account.", '<dt>Reference</dt><dd id="goingLiveRef">',
+    "Your invoice number. It will show here in about a minute.", "Your invoice number. It is on your account page.",
     "d.auto_approve === true", "d.going_live === true", "d.invited === true"]) {
-    if (!lf.includes(want)) fail(`${LF}: missing "${want}" (invited labs, 3 December 2026)`);
+    if (!lf.includes(want)) fail(`${LF}: missing "${want}" (invited labs, 3 and 7 December 2026)`);
+  }
+  // No waiting words on the pay step, and nothing that says the lab was approved.
+  for (const gone of ["Your listing is going live", "This page will say when it is live.", "is on its way by email",
+    "your first invoice is raised", "Use your invoice number as the reference."]) {
+    if (lf.includes(gone)) fail(`${LF}: still says "${gone}" (the form turns into the pay step, 7 December 2026)`);
   }
   for (const gone of ["Submit your listing", ">Submit<", "'Submit'"]) {
     if (lf.includes(gone)) fail(`${LF}: still says "${gone}" (no button says Submit)`);
@@ -819,23 +834,29 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     }
   }
   // The only link made from the answer is that one, and it is escaped.
-  if (!/href="' \+ esc\(url\) \+\s*'" target="_blank" rel="noopener">Set up your monthly card payment/.test(lf)) fail(`${LF}: the card button is not the checked, escaped address in a new tab`);
+  // It opens in the same tab: the card page sends the lab on to its account
+  // page, so no pay step is left open behind it to pay from a second time.
+  if (!/href="' \+ esc\(url\) \+\s*'" rel="noopener">Set up your monthly card payment/.test(lf)) fail(`${LF}: the card button is not the checked, escaped address in this tab`);
   for (const line of lf.split("\n")) {
     if (line.includes("—") && /going live|is live|invoice|by card|card payment|bank transfer|go live/.test(line)) fail(`${LF}: an em-dash in the invited-lab words: ${line.trim().slice(0, 80)}`);
   }
   const dash = read("hub/assets/dashboard.js");
-  for (const want of ["Paid monthly by card. If you have already set it up, there is nothing more to do.", "Card payments are taken securely by Stripe.",
-    "View the invoice and pay", "as the payment reference."]) {
-    if (!dash.includes(want)) fail(`hub/assets/dashboard.js: missing "${want}" (how a host pays, 3 December 2026)`);
+  // Will, 7 December 2026: the account page says none of it any more. One
+  // button, "View invoice and pay"; how the invoice is paid is on its page.
+  for (const gone of ["Paid monthly by card", "Card payments are taken securely by Stripe.", "View the invoice and pay", "as the payment reference.",
+    "Pay the invoice"]) {
+    if (dash.includes(gone)) fail(`hub/assets/dashboard.js: still says "${gone}" (the account page is one button, 7 December 2026)`);
   }
+  if (!dash.includes(">View invoice and pay</a>")) fail("hub/assets/dashboard.js: the one button does not read View invoice and pay");
   if (dash.includes("card_url")) fail("hub/assets/dashboard.js: the account page makes no link of the card payment address; the invoice page has it");
   // Monthly is paid by card (Will, 4 December 2026). The pages say "card";
-  // who takes the card is named in one quiet line and nowhere else.
+  // who takes the card is named in one quiet line under the form's card
+  // button and nowhere else. The account page names nobody (7 December 2026).
   const STRIPE_LINE = "Card payments are taken securely by Stripe.";
-  for (const [file, text] of [[LF, lf], ["hub/assets/dashboard.js", dash]]) {
+  for (const [file, text, times] of [[LF, lf, 1], ["hub/assets/dashboard.js", dash, 0]]) {
     const said = text.replace(/\/\*[\s\S]*?\*\//g, "");
     const named = (said.match(/Stripe/g) || []).length, line = said.split(STRIPE_LINE).length - 1;
-    if (line !== 1) fail(`${file}: "${STRIPE_LINE}" is written ${line} times; once is the rule`);
+    if (line !== times) fail(`${file}: "${STRIPE_LINE}" is written ${line} times; ${times} is the rule`);
     if (named !== line) fail(`${file}: Stripe is named outside the one line that may name it`);
   }
   // The offer pages say what is true of both routes.

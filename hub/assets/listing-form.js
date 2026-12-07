@@ -237,16 +237,6 @@
   }
   function goingLive(d) { return !!(d && d.going_live === true && !d.live); }
 
-  /* The pounds account as the worker labels it: the same object the
-     consultancy sign-up page draws (sign/sign.js, bankRows), a label to a
-     value, shown in the worker's order and words. */
-  function bankRows(bank) {
-    const keys = bank && typeof bank === 'object' && !Array.isArray(bank)
-      ? Object.keys(bank).filter((k) => bank[k] != null && String(bank[k]) !== '') : [];
-    if (!keys.length) return '';
-    return '<dl class="lread" id="goingLiveBank">' +
-      keys.map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>').join('') + '</dl>';
-  }
   /* The card link is the only address this page takes from an answer and
      makes a link of, so it is held to the payment pages of the firm that
      takes the cards (Will, 4 December 2026: monthly is paid by card). It may
@@ -265,50 +255,77 @@
   const PAY_TITLE = 'font:600 17px/1.3 var(--font-display);color:#0E1626;margin:0 0 8px';
   const PAY_LINE = 'max-width:none;margin:0;font-size:15px;line-height:1.55';
   const WIDE_BTN = 'display:flex;justify-content:center;width:100%;box-sizing:border-box;white-space:normal;text-align:center';
-  function payHtml(pay) {
+  /* What the lab pays, when the page knows which membership it chose. */
+  function amountOf(period) {
+    return period === 'monthly' ? '£100' : period === 'annual' ? '£1,000' : '';
+  }
+  /* The bank transfer's reference is the invoice number, which exists about
+     a minute after the send (Will, 7 December 2026: the page waits for it
+     and fills it in by itself). */
+  const REF_COMING = 'Your invoice number. It will show here in about a minute.';
+  const REF_ELSEWHERE = 'Your invoice number. It is on your account page.';
+  function refHtml(reference) {
+    return reference ? '<strong>' + esc(reference) + '</strong>' : esc(REF_COMING);
+  }
+  function payHtml(pay, period) {
     if (!pay || typeof pay !== 'object') return '';
     const line = (s, top) => '<p style="' + PAY_LINE + (top ? ';margin-top:' + top : '') + '">' + s + '</p>';
+    const sum = amountOf(period);
     if (pay.method === 'card') {
       const url = cardUrl(pay);
       return line('Your membership is £100 a month, paid by card.') +
         (url
+          /* The same tab: the card page sends the lab on to its account
+             page, so no pay step is left open behind it to pay from twice. */
           ? '<a class="btn btn-primary" id="goingLiveCard" style="' + WIDE_BTN + ';margin-top:16px" href="' + esc(url) +
-            '" target="_blank" rel="noopener">Set up your monthly card payment</a>' +
+            '" rel="noopener">Set up your monthly card payment</a>' +
             /* the one place the page names who takes the card, said quietly */
             '<p id="goingLiveCardNote" style="' + PAY_LINE + ';margin-top:10px;font-size:12.5px;line-height:1.5">' +
             'Card payments are taken securely by Stripe.</p>'
-          : line('How to set it up is in the invoice email and on your account page.', '8px'));
+          : line('Open your account page and choose View invoice and pay.', '8px'));
     }
     if (pay.method === 'bank') {
-      const rows = bankRows(pay.bank);
-      const ref = pay.reference
-        ? 'Use <strong>' + esc(pay.reference) + '</strong> as the payment reference.'
-        : 'Use your invoice number as the reference. It is in the email and on your account page.';
-      return (rows
-        ? line('Pay by bank transfer, in pounds, to this account.') + '<div style="margin-top:14px">' + rows + '</div>'
-        : line('Pay by bank transfer. The account to pay is on your invoice.')) +
-        line(ref, '14px');
+      /* The pounds account as the worker labels it: the same object the
+         consultancy sign-up page draws (sign/sign.js, bankRows), a label to
+         a value, shown in the worker's order and words, then the reference. */
+      const bank = pay.bank && typeof pay.bank === 'object' && !Array.isArray(pay.bank) ? pay.bank : null;
+      const keys = bank ? Object.keys(bank).filter((k) => bank[k] != null && String(bank[k]) !== '') : [];
+      const ref = '<dt>Reference</dt><dd id="goingLiveRef">' + refHtml(pay.reference) + '</dd>';
+      return line(keys.length
+        ? 'Pay ' + (sum ? sum + ' ' : '') + 'by bank transfer, in pounds, to this account.'
+        : 'Pay ' + (sum ? sum + ' ' : '') + 'by bank transfer. The account to pay is on your invoice.') +
+        '<div style="margin-top:14px"><dl class="lread" id="goingLiveBank">' +
+        keys.map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>').join('') + ref + '</dl></div>';
     }
     return '';
   }
+  function payCard(pay, period) {
+    const how = payHtml(pay, period);
+    return how ? '<div id="goingLivePay" style="' + PAY_CARD + '"><div style="' + PAY_TITLE + '">How to pay</div>' + how + '</div>' : '';
+  }
 
-  /* The face an invited lab's first listing lands on, after the send and on
-     any visit while the listing is being made live. The heading and the line
-     under it are the only words that change, each in a box it already has.
-     Centred words, then the card, then one button the card's own width.
-     `fromSend` brings the top of the panel under the page's bar: the form was
-     long, and the send button sat at its foot. */
-  function renderGoingLive(pay, rev, fromSend) {
-    const how = payHtml(pay);
+  /* The pay step (Will, 7 December 2026): what an invited lab's form turns
+     into the moment it is sent, and what any visit shows while the listing
+     is being made live. No waiting words: the lab pays here, monthly by one
+     button to the card page, yearly from the bank details, whose reference
+     fills in by itself. The line under the heading is the only other thing
+     that changes, in a box it already has. Centred words, then the card,
+     then one button the card's own width. `fromSend` brings the top of the
+     panel under the page's bar: the form was long, and the send button sat
+     at its foot. */
+  const SENT_LINE = 'Thank you. Your listing goes live on ' + HUB_NAME + ' straight away.';
+  const LIVE_LINE = 'Thank you. Your listing is live on ' + HUB_NAME + '.';
+  function renderGoingLive(pay, rev, fromSend, period) {
+    const how = payCard(pay, period);
     const hasCard = !!(pay && pay.method === 'card' && cardUrl(pay));
     body().innerHTML =
       '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
-      '<div aria-live="polite"><h2 id="goingLiveHead">Your listing is going live</h2></div>' +
-      '<p id="goingLiveNote" role="status">This page will say when it is live.</p>' +
-      '<p style="margin-top:6px">Your first invoice is on its way by email, and it will show on your account page' +
-      (how ? '.' : ', with how to pay it.') + '</p>' +
-      (how ? '<div id="goingLivePay" style="' + PAY_CARD + '"><div style="' + PAY_TITLE + '">How to pay</div>' + how + '</div>' : '') +
+      '<div aria-live="polite"><h2 id="goingLiveHead">Pay your first invoice</h2></div>' +
+      '<p id="goingLiveNote" role="status">' + esc(SENT_LINE) + '</p>' +
+      '<div id="goingLivePaySlot">' + (how ||
+        '<p id="goingLiveSoon" style="margin-top:6px">Your first invoice will show here in about a minute, with how to pay it.</p>') +
+      '</div>' +
       '<div style="max-width:440px;margin:16px auto 0">' +
       '<a class="btn ' + (hasCard ? 'btn-outline' : 'btn-primary') +
       '" id="goingLiveAccount" style="' + WIDE_BTN + '" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
@@ -321,39 +338,72 @@
          long form would show the panel half under the bar on the way. */
       if (top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-    watchLive();
+    watchLive(period);
   }
 
-  /* Ask every 10 seconds, for 5 minutes, whether the listing is live. A
-     watch ends when the face it was started for has gone or been redrawn.
-     The worker sets `going_live` as soon as the send is answered, so an
-     answer without it, for a listing that is not live, is real: the
-     automatic approval was refused and the listing waits for a person like
-     any other. The page is then drawn again from that answer, by the
-     ordinary route, and never promises an email that says it is live. */
-  function watchLive() {
+  /* The invoice as the worker now has it, drawn into the pay step: the
+     reference of a bank transfer, or the whole card on a visit that had no
+     send behind it. True once there is nothing more to wait for. */
+  function showInvoice(inv, period) {
+    const pay = inv && inv.pay && typeof inv.pay === 'object' ? inv.pay : null;
+    if (!pay) return false;
+    lastPay = pay;
+    const ref = el('goingLiveRef');
+    if (ref) {
+      if (pay.method === 'bank' && pay.reference) { ref.innerHTML = refHtml(pay.reference); return true; }
+      return false;
+    }
+    if (el('goingLivePay')) return true;   /* a card: nothing in it changes */
+    const slot = el('goingLivePaySlot');
+    const how = payCard(pay, period);
+    if (!slot || !how) return false;
+    slot.innerHTML = how;
+    if (pay.method === 'card' && cardUrl(pay) && el('goingLiveAccount')) {
+      el('goingLiveAccount').className = 'btn btn-outline';
+    }
+    return pay.method !== 'bank' || !!pay.reference;
+  }
+
+  /* Ask every 10 seconds, for 5 minutes, whether the listing is live and
+     whether its invoice has a number yet. A watch ends when the face it was
+     started for has gone or been redrawn, or when the listing is live and
+     the invoice is shown. The worker sets `going_live` as soon as the send
+     is answered, so an answer without it, for a listing that is not live,
+     is real: the automatic approval was refused and the listing waits for a
+     person like any other. The page is then drawn again from that answer,
+     by the ordinary route, and never says the listing is live. */
+  function watchLive(period) {
     const run = ++liveWatch;
     let left = LIVE_POLLS;
+    let live = false;
+    let shown = !!el('goingLivePay') && !(el('goingLiveRef') && !(lastPay && lastPay.reference));
     const mineStill = () => run === liveWatch && !!el('goingLiveHead');
     const tick = async () => {
       if (!mineStill()) return;
       left -= 1;
-      const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB));
+      const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB) + '&invoice=1');
       if (!mineStill()) return;
       const answered = !!d && !d.error;
-      if (answered && (d.status === 'live' || d.live)) {
-        el('goingLiveHead').textContent = 'Your listing is live';
-        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'It is on ' + HUB_NAME + ' now.';
-        return;
+      if (answered && !shown) shown = showInvoice(d.invoice, period || (d.membership && d.membership.period) || '');
+      if (answered && !live && (d.status === 'live' || d.live)) {
+        live = true;
+        if (el('goingLiveNote')) el('goingLiveNote').textContent = LIVE_LINE;
       }
-      if (answered && d.going_live !== true) {
+      if (live && shown) return;
+      if (answered && !live && d.going_live !== true) {
         liveWatch += 1;
         lastPay = null;
         route(d);
         return;
       }
       if (left <= 0) {
-        if (el('goingLiveNote')) el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
+        if (!live && el('goingLiveNote')) {
+          el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
+        }
+        if (!shown) {
+          if (el('goingLiveRef')) el('goingLiveRef').textContent = REF_ELSEWHERE;
+          if (el('goingLiveSoon')) el('goingLiveSoon').textContent = 'Your first invoice is on your account page, with how to pay it.';
+        }
         return;
       }
       setTimeout(tick, LIVE_POLL_MS);
@@ -486,7 +536,7 @@
   function renderPending(d) {
     /* An invited lab's first listing, sent and being made live, is not
        "under review" (3 December 2026). */
-    if (goingLive(d)) { renderGoingLive(lastPay, d.pending || null); return; }
+    if (goingLive(d)) { renderGoingLive(lastPay, d.pending || null, false, (d.membership && d.membership.period) || ''); return; }
     const liveBlock = d.live
       ? '<div class="lsec"><div class="lsec__h">Live now</div>' + revisionSummary(d.live) + '</div>'
       : '';
@@ -652,7 +702,7 @@
       pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual', pm ? paidBy(pm.annual) : '') +
       pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly', pm ? paidBy(pm.monthly) : '') +
       '</div><span class="np-hint">' + (invitedFirst(d)
-        ? 'Choose one. Your listing goes live and your first invoice is raised when you send this form.'
+        ? 'Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.'
         : 'Choose one. Nothing is charged until we approve your listing.') + '</span>';
   }
   /* The base service is fixed (Will, 6 Oct): every host prints or mills, so
@@ -796,7 +846,7 @@
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
         : invited
-          ? 'NexPoint invited you to host, so your listing goes live when you send this form, and your first invoice is raised with it.'
+          ? 'NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.'
           : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
       '</p>' +
       '<form id="listingForm" novalidate>' +
@@ -1237,7 +1287,7 @@
          on the send, so the page says so and how the invoice is paid. */
       else if (d.auto_approve === true) {
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
-        renderGoingLive(lastPay, null, true);
+        renderGoingLive(lastPay, null, true, payload.billing_period || '');
       } else renderSuccess();
       return;
     }
