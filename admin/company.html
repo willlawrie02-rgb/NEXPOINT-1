@@ -89,7 +89,7 @@
 <script src="crm-shell.js?v=6"></script>
 <script src="crm.js?v=097"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=105"></script>
+<script src="jobs.js?v=105b"></script>
 <script src="pipelines.js?v=086"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -216,7 +216,7 @@ async function load(){
   if(st.error&&!missing){state='error';problem=st.error.message;render();return;}
   const imported=!st.error&&(st.data||[]).some(r=>r.key==='imported_at');
   const iq=await sb.from('engine_intents').select('id,type,payload_json,status,result_note,requested_at,requested_by')
-    .in('status',['pending','claimed','failed','done']).in('type',[...ORG_INTENTS,...CRM_INTENTS,...NXJOBS.TYPES,...NXJOBS.TASK_TYPES,...PIPE_INTENTS,...NOTE_INTENTS,...TICK_INTENTS])
+    .in('status',['pending','claimed','failed','done']).in('type',[...ORG_INTENTS,...CRM_INTENTS,...NXJOBS.TYPES,...NXJOBS.BY_ITSELF_TYPES,...NXJOBS.TASK_TYPES,...PIPE_INTENTS,...NOTE_INTENTS,...TICK_INTENTS])
     .order('id',{ascending:false}).limit(1000);
   if(iq.error)banners.push(`Could not read the queued changes: ${iq.error.message}.`);
   if((iq.data||[]).length===1000)banners.push('Showing the newest 1,000 intent rows; older ones are not on this page.');
@@ -441,7 +441,7 @@ function watch(rows){
     }
     if(i.type==='tick-task')tickByKey[NXJOBS.intentKey(i)]=i;
     /* A job's and a task's newest open intent, keyed as jobs.js looks them up. */
-    const jk=NXJOBS.TYPES.includes(i.type)||NXJOBS.TASK_TYPES.includes(i.type)?NXJOBS.intentKey(i):null;
+    const jk=NXJOBS.TYPES.includes(i.type)||NXJOBS.BY_ITSELF_TYPES.includes(i.type)||NXJOBS.TASK_TYPES.includes(i.type)?NXJOBS.intentKey(i):null;
     if(jk!=null){if(i.status==='done')delete jobPending[jk];else jobPending[jk]=i;}
     if(i.status==='done'&&ORG_INTENTS.includes(i.type))doneOrg.push(i);
     let map=null,key=null;
@@ -1301,7 +1301,7 @@ async function raise(type,payload,verb,toastText){
     if(saved!==null)return saved;
   }
   const temp={id:1e15+(++sendSeq),type,payload_json:payload,status:'pending',requested_at:new Date().toISOString(),requested_by:me.email};
-  const k=NXJOBS.TYPES.includes(type)||NXJOBS.TASK_TYPES.includes(type)?NXJOBS.intentKey(temp):null;
+  const k=NXJOBS.TYPES.includes(type)||NXJOBS.BY_ITSELF_TYPES.includes(type)||NXJOBS.TASK_TYPES.includes(type)?NXJOBS.intentKey(temp):null;
   if(k!=null&&jobPending[k]&&jobPending[k].status!=='failed')return false;
   sending.push(temp);watch(readIntents.concat(sending));
   UI.open=null;UI.edit=null;render();

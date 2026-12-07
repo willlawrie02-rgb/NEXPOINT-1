@@ -436,7 +436,7 @@ function invoiceLines(o){
   if(r){
     const head=`${r.xero_invoice_number||'Invoice'} \u00b7 ${money(r.amount,r.currency)}`;
     if(r.voided_at)lines.push(`${head} \u00b7 voided ${fmtDate(r.voided_at)}`);
-    else if(r.paid_at)lines.push(`${head} \u00b7 paid ${fmtDate(r.paid_at)} (${r.paid_source==='hand'?'by hand':'Xero'})`);
+    else if(r.paid_at)lines.push(`${head} \u00b7 paid ${fmtDate(r.paid_at)} (${r.paid_source==='hand'?'by hand':r.paid_source==='card'?'by card':'Xero'})`);
     else if(!r.invoiced_at)lines.push(`not raised yet: ${r.last_error||'the worker raises it within five minutes'}`);
     else lines.push(`${head} \u00b7 due ${fmtDate(r.due_date)} \u00b7 unpaid, hidden after ${fmtDate(r.hide_on)}${r.extended_to?' (extended)':''}`);
   }
