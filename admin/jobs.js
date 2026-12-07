@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=105">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=105b">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -20,7 +20,9 @@
      is a literal raise('<type>',{...},spot,verb) to the raise the page
      passes in ctx, so the payload-key tests read them as written.
    - TYPES (the decisions raised here) and TASK_TYPES (our tasks): each page
-     that loads this adds both to its one intent read.
+     that loads this adds both to its one intent read, with BY_ITSELF_TYPES
+     (what is asked of the engine with no press here: an invited lab's first
+     listing), so one the engine refused says why on its job's card.
    - read(sb, rows): the rows the panels need for the jobs given, read once.
      It writes nothing; intent reads stay on the pages, by the board rules.
    - poll(sb, load, hold): the page checks back by itself (plan 079). It reads
@@ -1255,7 +1257,13 @@ const TYPES=['approve-listing','decline-listing','approve-listing-revision','dec
   'record-sub-paid','extend-membership-clock',
   /* Will, 12 November 2026: a new host asked for a call, from the listing's card */
   'ask-listing-call'];
-const LISTING_TYPES=TYPES.slice(0,4).concat('ask-listing-call');
+/* Will, 3 December 2026: a lab we invited sends its first listing and it goes
+   live and is invoiced by itself. The website raises that request, never a
+   press here, so it is not in TYPES; the pages read it beside them. Queued, it
+   shows on the listing's card; refused, the card says why above Approve and
+   Decline, which still decide it; done, it is a line in Done today. */
+const BY_ITSELF_TYPES=['approve-invited-listing'];
+const LISTING_TYPES=TYPES.slice(0,4).concat('ask-listing-call',BY_ITSELF_TYPES);
 /* The key a job looks its newest open intent up by (the page reduces the
    intents newest-wins, then calls this for each). */
 function intentKey(i){
@@ -1280,6 +1288,7 @@ const DONE_WORDS={
   'approve-listing-revision':['approve','Listing change approved'],
   'decline-listing-revision':['approve','Listing change declined'],
   'ask-listing-call':['approve','Call asked for'],
+  'approve-invited-listing':['approve','Listing live and invoiced by itself (invited lab)'],
   'add-provider':['waiting','Introduced by hand'],
   'decline-intro-request':['waiting','Request declined'],
   'reroute-introduction':['waiting','Offer re-routed'],
@@ -1480,7 +1489,7 @@ function poll(sb,load,hold){
   };
 }
 
-window.NXJOBS={GROUPS,KINDS,TYPES,TASK_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
+window.NXJOBS={GROUPS,KINDS,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
   read,poll,use,body,item,ACT,intentKey,doneWords,london,todayIn,freeUntil,dueBucket,dueText,sundayOf,taskRow,taskForm,
   humanise,lab,fmtVal,monthName,revisionDiff,machineDiff,mixesNoReview,diffTable,submittedTable,machineLines,needLines,
   shipsTo,shipsToUnset,capacityOf,successorOf,rerouteControl,partyGuess,
