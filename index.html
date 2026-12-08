@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
 <link rel="stylesheet" href="assets/film-tags.css?v=1" />
 <script src="assets/film-tags.js?v=2" defer></script>
 
@@ -180,8 +180,8 @@
     text-decoration: none; transition: color var(--duration) var(--ease);
   }
   .navbar__menu a:hover { color: #fff; }
-  @media (max-width: 900px) { .nav-burger { display: inline-flex; } }
-  @media (min-width: 901px) { .navbar__menu { display: none !important; } }
+  @media (max-width: 1240px) { .nav-burger { display: inline-flex; } }
+  @media (min-width: 1241px) { .navbar__menu { display: none !important; } }
 
   /* ─── Hero ─── */
   .hero { position: relative; min-height: min(94vh, 940px); padding-top: 84px; display: flex; align-items: center; overflow: hidden; }
@@ -545,6 +545,107 @@
   html[data-theme="light"] .navbar__menu a { color: rgba(14, 22, 38, 0.72); }
   html[data-theme="light"] .navbar__menu a:hover { color: #0E1626; }
 
+  /* ─── The floating header (7 December 2026) ───
+     The header as Will liked it in the home page draft: a white bar that floats 12px clear of
+     the top, rounded, with a soft shadow; the links in sentence case, each lighting in a blue
+     pill; the buttons as pills. Only the look changes here. The markup, the account slot, the
+     chip drawn before the first paint and the menu script are the live ones, and the header
+     ends 76px down the page as before, so nothing under it moves.
+     One set of measures for everything in the bar (Will, 7 December 2026: "clean,
+     professional and uniform"): every item is --nav-h tall and set in the same 14px type, the
+     logo, the last button and the top and bottom of the bar all stand the same 12px from its
+     edge, and the items of each group sit the same distance apart. */
+  html[data-theme="light"] .navbar {
+    --nav-h: 40px; --nav-ink: #2C3444; --nav-wash: rgba(0, 92, 200, 0.08);
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding: 0 var(--side-pad);
+    background: none; border-bottom: 0;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    pointer-events: none;
+  }
+  .navbar__inner {
+    pointer-events: auto;
+    max-width: calc(var(--container-max) - 2 * var(--side-pad));
+    height: 64px; padding: 0 12px; gap: 16px;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: saturate(140%) blur(16px); -webkit-backdrop-filter: saturate(140%) blur(16px);
+    border: 1px solid #E3E7ED; border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(14, 22, 38, 0.07);
+  }
+  .navbar__brand { flex: none; }
+  .navbar__brand img { width: var(--nav-h); height: var(--nav-h); }
+  .navbar__links { gap: 2px; margin-right: auto; }
+  /* the links, Sign in and Sign out are one kind of thing: plain words that light in a pill */
+  html[data-theme="light"] .navbar__link,
+  html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin],
+  .navbar .np-chip__out {
+    display: inline-flex; align-items: center; height: var(--nav-h); padding: 0 12px; border-radius: 9999px;
+    font: 500 14px/1 var(--font-body); letter-spacing: 0; text-transform: none; white-space: nowrap;
+    color: var(--nav-ink); text-decoration: none;
+    transition: color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+  }
+  html[data-theme="light"] .navbar__link:hover,
+  html[data-theme="light"] .navbar__link.is-active,
+  html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin]:hover,
+  .navbar .np-chip__out:hover { color: var(--np-blue); background: var(--nav-wash); }
+  .navbar__link.is-active::after { content: none; }
+  .navbar__actions { flex: none; gap: 8px; }
+  .navbar [data-np-account-slot] { gap: 8px; }
+  /* the two buttons and the signed-in name are the other kind: pills of the same height */
+  html[data-theme="light"] .navbar .btn--outline,
+  .navbar [data-np-account-slot] .btn-primary,
+  .navbar .np-chip .np-chip__account {
+    height: var(--nav-h); padding: 0 18px; border: 1px solid transparent; border-radius: 9999px;
+    font: 600 14px/1 var(--font-body); letter-spacing: 0;
+  }
+  html[data-theme="light"] .navbar .btn--outline { border-color: rgba(14, 22, 38, 0.18); color: #0E1626; }
+  html[data-theme="light"] .navbar .btn--outline:hover { border-color: var(--np-blue); color: var(--np-blue); background: transparent; }
+  .navbar [data-np-account-slot] .btn-primary:hover { box-shadow: 0 8px 22px rgba(0, 92, 200, 0.28); }
+  .navbar .btn:active { transform: scale(0.97); }
+  .navbar .np-chip { gap: 4px; letter-spacing: 0; }
+  .navbar .np-chip .np-chip__account { border-color: var(--np-blue); }
+  html[data-theme="light"] .nav-burger { width: var(--nav-h); height: var(--nav-h); border: 0; border-radius: 50%; color: #0E1626; }
+  html[data-theme="light"] .nav-burger:hover { background: var(--nav-wash); color: var(--np-blue); }
+  .nav-burger .material-symbols-outlined { font-size: 24px; }
+  html[data-theme="light"] .navbar__menu {
+    pointer-events: auto; flex-direction: column;
+    max-width: calc(var(--container-max) - 2 * var(--side-pad)); margin: 8px auto 0; padding: 8px;
+    background: #FFFFFF; border: 1px solid #E3E7ED; border-radius: 14px;
+    box-shadow: 0 18px 44px rgba(14, 22, 38, 0.12);
+  }
+  .navbar__menu.is-open { display: flex; }
+  html[data-theme="light"] .navbar__menu a {
+    padding: 13px 12px; border-radius: 8px;
+    font: 500 15px/1.2 var(--font-body); letter-spacing: 0; text-transform: none; color: #0E1626;
+  }
+  html[data-theme="light"] .navbar__menu a:hover { background: var(--nav-wash); color: var(--np-blue); }
+  /* The links in pills need more room than the old capitals did, so the menu button takes
+     over from 1240px down (it was 900px), the width below which the whole row no longer
+     fits on one line; Talk to the desk moves into the menu with the links. */
+  @media (max-width: 1240px) {
+    .navbar__links, .navbar .btn--outline { display: none; }
+    .navbar__actions { margin-left: auto; }
+  }
+  @media (max-width: 560px) {
+    html[data-theme="light"] .navbar { padding: 0 12px; }
+    .navbar__inner { gap: 8px; padding: 0 8px; }
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 4px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 8px; font-size: 13px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 12px; font-size: 13px; }
+    .navbar .np-chip .np-chip__account { max-width: 120px; padding: 0 12px; font-size: 13px; }
+  }
+  @media (max-width: 380px) {
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 3px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 6px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 9px; font-size: 12.5px; }
+  }
+  @media (max-width: 350px) {
+    html[data-theme="light"] .navbar { --nav-h: 36px; }
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 2px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 7px; font-size: 11px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 4px; font-size: 12px; }
+  }
+
   /* Hero — light-native: same hairline ground, dark text */
   html[data-theme="light"] .hero { background: linear-gradient(180deg, #FFFFFF 0%, var(--bg) 100%); }
   html[data-theme="light"] .hero__title { color: #0E1626; }
@@ -759,6 +860,72 @@
   .door .door__btn { margin-top: 20px; align-self: flex-start; }
   @media (max-width: 640px) { .doors { grid-template-columns: minmax(0, 1fr); } }
 
+  /* ─── The doors open one at a time (7 December 2026) ───
+     The set-up Will liked in the home page draft: on a wide screen the four doors stand in
+     one row, all the same size, each showing its picture and its name. Pointing at a door, or
+     reaching it with the keyboard, opens it: it grows, with its picture and its words side by
+     side, and the other three stand ajar; when the pointer leaves the row they are equal again
+     (Will, 7 December 2026). On a touch screen the first tap opens a door and the second
+     follows it. The doors themselves are
+     the live ones: the same words, buttons and places as the Global Portal's (Will,
+     1 December 2026), and below 1180px they are the cards they were. The row only forms once
+     the script just after the doors has said it can open them (.is-fan). */
+  .door__tab { display: none; }
+  @media (min-width: 1180px) {
+    .doors.is-fan { display: flex; gap: 12px; height: 500px; --bodyw: clamp(350px, 29vw, 400px); --fit: 1.34; }
+    .doors.is-fan.has-open { --fit: 1; }
+    .is-fan .door {
+      flex: 1 1 0; min-width: 0; display: block; cursor: pointer;
+      transition: flex-grow 600ms var(--ease), border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+    }
+    html.js-motion .is-fan .door.enter {
+      transition: opacity 640ms var(--ease) var(--d, 0ms), transform 640ms var(--ease) var(--d, 0ms),
+                  flex-grow 600ms var(--ease), border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+    }
+    .is-fan .door.is-open { flex-grow: 4.3; }
+    .is-fan div.door.is-open { cursor: auto; }
+    .is-fan a.door:hover { transform: none; }
+    .is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: right 600ms var(--ease); }
+    .is-fan .door.is-open .door__media { right: var(--bodyw); }
+    /* The picture is never enlarged past its own size and never cut into: it keeps one
+       height, well inside its pixels, and only its empty backdrop is trimmed at the sides.
+       Ajar, it sits smaller and higher so the whole machine shows above the name. */
+    .is-fan .door .door__media img,
+    .is-fan a.door:hover .door__media img {
+      position: absolute; left: 50%; top: 50%;
+      width: auto; height: 400px; max-width: none; aspect-ratio: auto; object-fit: fill;
+      transform: translate(-50%, -66%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
+      transition: transform 600ms var(--ease), filter 400ms var(--ease);
+    }
+    .is-fan .door.is-open .door__media img,
+    .is-fan a.door.is-open:hover .door__media img { transform: translate(-50%, -50%) scale(var(--open, 1)); }
+    .is-fan .door__tab {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 10px;
+      padding: 120px 16px 20px;
+      background: linear-gradient(to top, #FFFFFF 24%, rgba(255, 255, 255, 0) 44%);
+      font: 700 clamp(15px, 1.25vw, 18px)/1.2 var(--font-display); letter-spacing: -0.02em; color: #0E1626;
+      transition: opacity 300ms var(--ease), visibility 0s;
+    }
+    /* what pointing at the door will do, in the words and the blue of the page's own links */
+    .is-fan .door__hint { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 var(--font-body); letter-spacing: 0; color: var(--np-blue); }
+    .is-fan .door__hint .material-symbols-outlined { font-size: 16px; transition: transform var(--duration) var(--ease); }
+    .is-fan .door.is-open .door__tab { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s linear 300ms; }
+    .is-fan .door__body {
+      position: absolute; top: 0; right: 0; bottom: 0; width: var(--bodyw);
+      padding: 34px 34px 34px 30px; justify-content: center;
+      opacity: 0; pointer-events: none;
+      transition: opacity 250ms var(--ease);
+    }
+    .is-fan .door.is-open .door__body { opacity: 1; pointer-events: auto; transition: opacity 450ms var(--ease) 220ms; }
+    .is-fan .door__body > p:last-of-type { flex: 0 0 auto; }
+  }
+  /* a narrower row has narrower doors: the pictures ajar come down with them */
+  @media (min-width: 1180px) and (max-width: 1320px) { .doors.is-fan { --fit: 1.2; } .doors.is-fan.has-open { --fit: 0.84; } }
+  @media (min-width: 1180px) and (prefers-reduced-motion: reduce) {
+    .is-fan .door, .is-fan .door__media, .is-fan .door__media img, .is-fan .door__tab, .is-fan .door__body { transition: none !important; }
+  }
+
   /* The Coming soon doors' forms, in a native dialog (1 December 2026) */
   .list-dialog { width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border-card); border-radius: 12px; background: var(--surface); color: var(--fg); box-shadow: 0 24px 64px rgba(14, 22, 38, 0.22); }
   .list-dialog::backdrop { background: rgba(14, 22, 38, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
@@ -910,8 +1077,12 @@
   }
 
   /* 4. Pictures settle as their block arrives: a touch large, easing down to size. */
-  html.js-motion .enter .shot img, html.js-motion .enter .door__media img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
-  html.js-motion .enter:not(.is-in) .shot img, html.js-motion .enter:not(.is-in) .door__media img { transform: scale(1.08); }
+  html.js-motion .enter .shot img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
+  html.js-motion .enter:not(.is-in) .shot img { transform: scale(1.08); }
+  @media (max-width: 1179px) {
+    html.js-motion .enter .door__media img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
+    html.js-motion .enter:not(.is-in) .door__media img { transform: scale(1.08); }
+  }
 
   /* 5. The four steps: the rule across the top of each is drawn over in blue as it arrives, one after the next. */
   html.js-motion .how-step { position: relative; }
@@ -1076,12 +1247,13 @@
     <!-- The four doors carry the Global Portal's own words, buttons and destinations
          (Will, 1 December 2026: "identical, and they should go to the exact same places").
          A door that is Coming soon is not a link: its button is the way in. -->
-    <div class="doors">
+    <div class="doors" id="doors">
       <a class="door enter enter--up" style="--d:0ms;" href="https://printhub.nexpoint.co.uk/">
         <div class="door__media">
           <img src="hub/assets/img/print-hub.jpg" alt="Illustration of an enclosed white 3D printer with a reel of blue filament on top, printing a blue insole" width="1600" height="893" loading="lazy" />
           <span class="door__status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>3D Print Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>3D Print Hub</h3>
           <p>A global space where qualified labs with 3D print capacity, for insoles, AFOs, braces or other O&amp;P products, can be found by those seeking or exploring 3D printing options.</p>
@@ -1092,9 +1264,10 @@
 
       <a class="door enter enter--up" style="--d:70ms;" href="https://millhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="hub/assets/img/mill-hub.jpg" alt="Illustration of an enclosed white milling machine carving a pair of insoles from a blue foam block" width="1600" height="893" loading="lazy" />
+          <img style="--ajar:0.48;--open:0.8" src="hub/assets/img/mill-hub.jpg" alt="Illustration of an enclosed white milling machine carving a pair of insoles from a blue foam block" width="1600" height="893" loading="lazy" />
           <span class="door__status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Mill Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Mill Hub</h3>
           <p>A space to find providers with production-level capacity for milled or formed custom insoles, run as your own facility inside a partner's plant in economically viable zones. Your facility, without the staffing or sourcing challenges.</p>
@@ -1105,9 +1278,10 @@
 
       <div class="door door--soon enter enter--up" style="--d:140ms;">
         <div class="door__media">
-          <img src="hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893" loading="lazy" />
+          <img style="--ajar:0.62" src="hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893" loading="lazy" />
           <span class="door__status door__status--soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Opportunities Board</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Opportunities Board</h3>
           <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
@@ -1118,9 +1292,10 @@
 
       <div class="door door--soon enter enter--up" style="--d:210ms;">
         <div class="door__media">
-          <img src="hub/assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" width="1600" height="893" loading="lazy" />
+          <img style="--ajar:0.55" src="hub/assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" width="1600" height="893" loading="lazy" />
           <span class="door__status door__status--soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Education</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Education</h3>
           <p>A space where the best minds and ideas in O&amp;P and related technology reach a global audience. It will showcase new and up-and-coming technology, share case studies and offer articles, all aimed at giving our community more knowledge, awareness and confidence.</p>
@@ -1128,6 +1303,9 @@
         </div>
       </div>
     </div>
+    <!-- The doors stand in a row from the moment this part of the page is read, so the row
+         never forms late; without the script they stay the four cards. -->
+    <script>(function () { var d = document.getElementById('doors'); if (d) d.classList.add('is-fan'); })();</script>
 
     <!-- The two Coming soon doors' forms (Will, 1 December 2026), the home page's copies of
          the Global Portal's (hub/assets/portal.js: openEducationList, openBoardInterest),
@@ -1554,7 +1732,7 @@
      the hero, and a module the browser has to fetch or recheck would hold it back
      while the page painted unpinned (30 October 2026). -->
 <script>window.NP_ACCOUNT_LINKS = { signin: '/hub/?signin=1&return=' + encodeURIComponent(location.href), join: '/hub/?join=1' };</script>
-<script src="assets/hub-account.js?v=20261203-signedin" defer></script>
+<script src="assets/hub-account.js?v=20261204-ready" defer></script>
 <script src="hub/assets/world-map.js" defer></script>
 <script>
 (function () {
@@ -1612,6 +1790,39 @@
       burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     });
   }
+
+  // ─── The doors: equal until one is pointed at, then that one opens ───
+  // A mouse opens a door by pointing at it and the keyboard by reaching it, so a click or
+  // Enter then follows it as before; when the pointer or the keyboard leaves the row, the
+  // doors are equal again. A finger has no pointing: its first tap on a door only opens it.
+  (function () {
+    const row = document.querySelector('#doors.is-fan');
+    if (!row) return;
+    const doors = Array.from(row.querySelectorAll('.door'));
+    const wide = window.matchMedia('(min-width: 1180px)');
+    const openDoor = function (door) {
+      doors.forEach(function (d) { d.classList.toggle('is-open', d === door); });
+      row.classList.toggle('has-open', !!door);
+    };
+    let tapped = null;
+    doors.forEach(function (d) {
+      // pointermove as well as pointerenter: a pointer already resting on a door when the page
+      // arrives never enters it, and would otherwise move about on a door that stays shut
+      const point = function (e) { if (wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
+      d.addEventListener('pointerenter', point);
+      d.addEventListener('pointermove', point);
+      d.addEventListener('pointerdown', function (e) { tapped = (e.pointerType !== 'mouse' && !d.classList.contains('is-open')) ? d : null; }, true);
+      d.addEventListener('focusin', function () { if (wide.matches) openDoor(d); });
+      d.addEventListener('click', function (e) {
+        if (!wide.matches) return;
+        if (tapped === d) { e.preventDefault(); e.stopPropagation(); }
+        tapped = null;
+        openDoor(d);
+      }, true);
+    });
+    row.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !row.contains(document.activeElement)) openDoor(null); });
+    row.addEventListener('focusout', function (e) { if (!row.contains(e.relatedTarget) && !row.matches(':hover')) openDoor(null); });
+  })();
 
   const navLinks = Array.from(document.querySelectorAll('.navbar__link'));
   const SECTIONS = ['top','hub','how','who','expertise','services','network','hub-teaser','book'];

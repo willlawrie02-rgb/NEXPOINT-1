@@ -359,7 +359,7 @@
   function stopResendTimer() { if (resendTimer) { clearInterval(resendTimer); resendTimer = null; } }
   function hide() {
     const ov = document.getElementById('npAccountOverlay');
-    if (ov) ov.classList.remove('open');
+    if (ov) ov.classList.remove('open', 'np-claim-open');
     document.body.style.overflow = '';
     stopResendTimer();
   }
@@ -1027,20 +1027,49 @@
     let termsId = null;
     let onSession = false; // the claim has confirmed the account; set the password on the session
     let next = null;
+    /* Tidied (Will, 4 December 2026): a narrow box in the middle of the
+       page, over the site's usual blurred backdrop (a pale wash in its place
+       was tried and Will asked for the blur back), the lab's own mark and name at its head, the two things asked
+       under it and one button its full width. The styles ride with this
+       script, which every page asks for by version; portal.css is cached for
+       hours. The class on the overlay goes when the box closes (hide). */
+    const initials = String(inv.company_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    overlay().classList.add('np-claim-open');
     content().innerHTML = `
-      ${inv.logo_url ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;margin:0 0 16px">` : ''}
-      <h2>Your account is ready.</h2>
-      <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on the NexPoint Global Portal. Choose a password and you go straight to your listing, to add your machines and materials.</p>
+      <style>
+        #npAccountOverlay.np-claim-open .modal{max-width:480px;margin:auto;padding:36px 36px 32px;box-shadow:0 18px 48px rgba(14,22,38,.14)}
+        .np-claim__head{text-align:center;margin-bottom:24px}
+        .np-claim__tile{width:56px;height:56px;border-radius:12px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;background:rgba(0,92,200,.10);border:1px solid rgba(0,92,200,.20);color:var(--blue);font:700 18px/1 var(--font-display);letter-spacing:.02em}
+        .np-claim-logo{display:block;width:64px;height:64px;object-fit:contain;margin:0 auto 16px}
+        .np-claim__head h2{margin:0 0 8px}
+        .np-claim__head .body{margin:0}
+        .np-claim .form-grid{grid-template-columns:1fr;gap:16px;margin-top:0}
+        .np-claim input[readonly]{background:var(--bg);border-color:var(--border);color:#0E1626;font-weight:500}
+        .np-claim__terms{margin-top:18px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+        .np-claim__terms .np-terms-links{margin:0}
+        .np-claim .modal-actions{margin-top:22px}
+        .np-claim .modal-actions .btn{width:100%;justify-content:center;padding:14px 22px}
+        @media(max-width:480px){#npAccountOverlay.np-claim-open{padding:20px 14px}#npAccountOverlay.np-claim-open .modal{padding:28px 22px 24px}}
+      </style>
+      <div class="np-claim">
+      <div class="np-claim__head">
+        ${inv.logo_url
+          ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64">`
+          : (initials ? `<div class="np-claim__tile" aria-hidden="true">${esc(initials)}</div>` : '')}
+        <h2>Your account is ready.</h2>
+        <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on the NexPoint Global Portal. Choose a password and you go straight to your listing, to add your machines and materials.</p>
+      </div>
       <form data-np-claim novalidate>
-        <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="form-grid">
           <div class="field"><label for="qClaimEmail">Email</label><input id="qClaimEmail" type="email" autocomplete="username" value="${esc(inv.email)}" readonly></div>
           <div class="field"><label for="qClaimPass">Choose a password</label><input id="qClaimPass" type="password" autocomplete="new-password" required>
             <span class="np-hint">${esc(CLAIM_RULE)}</span></div>
         </div>
-        <div id="npClaimTerms" style="margin-top:16px"><p class="body" style="margin:0">Loading the Platform Terms…</p></div>
+        <div id="npClaimTerms" class="np-claim__terms"><p class="body" style="margin:0">Loading the Platform Terms…</p></div>
         <p class="np-sign-error" style="display:none"></p>
         <div class="modal-actions"><button class="btn btn-primary" type="submit" disabled>Save my password and continue</button></div>
-      </form>`;
+      </form>
+      </div>`;
     const form = content().querySelector('form[data-np-claim]');
     const btn = form.querySelector('button[type="submit"]');
     const err = form.querySelector('.np-sign-error');
