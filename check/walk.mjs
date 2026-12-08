@@ -101,6 +101,17 @@ const has = (text, part, what) => {
    autocomplete token, one-time-code, which browsers honour and never fill
    from an address. */
 const AUTOFILL_WORDS = /url|web|site|compan|organi[sz]|business|firm|name|mail|tel|fax|phone|address|street|city|town|post|zip|country|region|state|province|county|locality|org|first|last|surname|user|login|card|cvc|cvv|csc|otp/i;
+/* The Global Portal's stage (Will, 14 October 2026): on a screen where the hero and the four
+   doors both fit, the doors sit under the hero, faint and out of reach, until the visitor
+   scrolls through the stage or presses Next. Since the doors open one at a time there
+   (8 December 2026) they are short enough that the walk's 1280 by 900 window has the stage
+   too, so a step that uses a door first scrolls to the end of the stage, as a visitor does.
+   On a page or a window without the stage it does nothing. */
+async function portalDoorsUp(page) {
+  if (!(await page.evaluate(() => document.documentElement.classList.contains("np-swap-on")))) return;
+  await page.evaluate(() => { const t = document.querySelector(".np-swap"); window.scrollTo(0, t.offsetTop + t.offsetHeight - window.innerHeight - 4); });
+  await page.waitForFunction(() => { const d = document.querySelector(".np-swap__doors"); return d && !d.inert; });
+}
 async function trapUnreachable(trap) {
   const a = await trap.evaluate((n) => ({
     right: n.getBoundingClientRect().right, tab: n.tabIndex, hidden: n.getAttribute("aria-hidden"),
@@ -1102,7 +1113,10 @@ async function walkDoor() {
 
   // --- the Education list
   await step("the Education sign-up sends name and email, nothing else", async () => {
-    await page.click("text=Put me on the list");
+    await portalDoorsUp(page);
+    /* the door opens when its button is reached with the keyboard, as on the home page */
+    await page.focus('.doors button:has-text("Put me on the list")');
+    await page.click('.doors button:has-text("Put me on the list")');
     await page.waitForSelector("#introOverlay.open form");
     await trapUnreachable(page.locator('#introContent [name="np_check"]'));
     await page.fill("#eName", "Walk Tester");
@@ -4374,6 +4388,7 @@ async function walkBoardSoon() {
     for (const [where, url, button, f, box, done] of sends) {
       await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
         await page.goto(url);
+        await portalDoorsUp(page);
         /* on a wide screen a door opens when it is pointed at or reached with the keyboard (home
            page draft of 7 December 2026). The keyboard's way is the steady one here: a click
            scrolls the page, and a door that slides out from under the pointer shuts again. */

@@ -91,6 +91,11 @@
   html.np-swap-on .np-swap__stage.is-swapping [data-np-arrive] { will-change: opacity; }
   /* the doors, compact enough for one screen: the heading beside its lede, tighter cards */
   html.np-swap-on .np-swap__doors .section { padding: 0; }
+  /* the doors' heading starts where the hero's eyebrow starts, 54px under the top bar (Will,
+     8 December 2026, on the hero: "closer to the bar"), so the doors come up in the hero's
+     place; the room over them gives way first on a short screen, and the rest goes under */
+  html.np-swap-on .np-swap__doors { justify-content: flex-start; }
+  html.np-swap-on .np-swap__doors::before { content: ""; flex: 0 1 calc(54px + max(0px, (100vh - 1053px) / 2)); }
   html.np-swap-on .np-swap__doors .doors-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto; column-gap: clamp(32px, 4vw, 64px); margin-bottom: clamp(20px, 3.2vh, 36px); }
   html.np-swap-on .np-swap__doors .doors-head .eyebrow { grid-column: 1; grid-row: 1; align-self: start; margin-bottom: 14px; }
   html.np-swap-on .np-swap__doors .doors-head h2 { grid-column: 1; grid-row: 2; font-size: clamp(30px, 3.4vw, 50px); margin-bottom: 0; }
@@ -202,6 +207,69 @@
   .doors--four .door .btn { margin-top: 20px; align-self: flex-start; }
   @media (max-width: 1100px) { .doors--four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .doors--four { grid-template-columns: minmax(0, 1fr); } }
+  /* ─── The doors open one at a time, as on the home page (Will, 8 December 2026) ───
+     The home page's rules (7 December 2026), with this page's names: on a wide screen the
+     four doors stand in one row, all the same size, each showing its picture and its name
+     with "See details". Pointing at a door, or reaching it with the keyboard, opens it: it
+     grows, with its picture and its words side by side, and the other three stand ajar.
+     Below 1180px they are the cards they were. The row is 500px tall, as on the home page;
+     on the stage it gives way on a short screen (never under 400px) so the heading and the
+     row still fit one screen, and the pictures scale with it (--rowh). */
+  .door__tab { display: none; }
+  @media (min-width: 1180px) {
+    .doors--four.is-fan { --rowh: 500px; display: flex; gap: 12px; height: var(--rowh); --bodyw: clamp(350px, 29vw, 400px); --fit: 1.34; }
+    html.np-swap-on .doors--four.is-fan { --rowh: max(400px, min(500px, calc(100vh - var(--np-head, 76px) - 300px))); --rowh: max(400px, min(500px, calc(100svh - var(--np-head, 76px) - 300px))); }
+    .doors--four.is-fan.has-open { --fit: 1; }
+    .doors--four.is-fan .door {
+      flex: 1 1 0; min-width: 0; display: block; cursor: pointer;
+      transition: flex-grow 600ms var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .doors--four.is-fan .door.is-open { flex-grow: 4.3; }
+    .doors--four.is-fan div.door.is-open { cursor: auto; }
+    .doors--four.is-fan a.door:hover { transform: none; }
+    .doors--four.is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: right 600ms var(--ease); }
+    .doors--four.is-fan .door.is-open .door__media { right: var(--bodyw); }
+    /* the picture is never enlarged past its own size and never cut into: it keeps one height,
+       well inside its pixels, and only its empty backdrop is trimmed at the sides. Ajar, it
+       sits smaller and higher so the whole machine shows above the name. */
+    .doors--four.is-fan .door .door__media img,
+    .doors--four.is-fan a.door:hover .door__media img {
+      position: absolute; left: 50%; top: 50%;
+      width: auto; height: calc(var(--rowh) * 0.8); max-width: none; aspect-ratio: auto; object-fit: fill;
+      transform: translate(-50%, -66%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
+      transition: transform 600ms var(--ease), filter 400ms var(--ease);
+    }
+    .doors--four.is-fan .door.is-open .door__media img,
+    .doors--four.is-fan a.door.is-open:hover .door__media img { transform: translate(-50%, -50%) scale(var(--open, 1)); }
+    .doors--four.is-fan .door__tab {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 10px;
+      padding: 120px 16px 20px;
+      background: linear-gradient(to top, #FFFFFF 24%, rgba(255, 255, 255, 0) 44%);
+      font: 700 clamp(15px, 1.25vw, 18px)/1.2 var(--font-display); letter-spacing: -0.02em; color: #0E1626;
+      transition: opacity 300ms var(--ease), visibility 0s;
+    }
+    .doors--four.is-fan .door__hint { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 var(--font-body); letter-spacing: 0; color: var(--blue); }
+    .doors--four.is-fan .door__hint .material-symbols-outlined { font-size: 16px; }
+    .doors--four.is-fan .door.is-open .door__tab { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s linear 300ms; }
+    .doors--four.is-fan .door__body {
+      position: absolute; top: 0; right: 0; bottom: 0; width: var(--bodyw);
+      padding: 30px 32px 30px 28px; justify-content: center;
+      opacity: 0; pointer-events: none;
+      transition: opacity 250ms var(--ease);
+    }
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door__body { padding: 30px 32px 30px 28px; }
+    .doors--four.is-fan .door.is-open .door__body { opacity: 1; pointer-events: auto; transition: opacity 450ms var(--ease) 220ms; }
+    .doors--four.is-fan .door__body > p { flex: 0 0 auto; }
+    .doors--four.is-fan .door p + p { margin-top: 10px; }
+    .doors--four.is-fan .door p,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door p { font-size: 15px; line-height: 1.55; }
+  }
+  /* a narrower row has narrower doors: the pictures ajar come down with them */
+  @media (min-width: 1180px) and (max-width: 1320px) { .doors--four.is-fan { --fit: 1.2; } .doors--four.is-fan.has-open { --fit: 0.84; } }
+  @media (min-width: 1180px) and (prefers-reduced-motion: reduce) {
+    .doors--four.is-fan .door, .doors--four.is-fan .door__media, .doors--four.is-fan .door__media img, .doors--four.is-fan .door__tab, .doors--four.is-fan .door__body { transition: none !important; }
+  }
   /* no flash of the wrong account state: both hero states and the header slot wait for the
      account check (data-np-checking, set first thing in <body> and cleared by
      assets/hub-account.js once /auth/me has answered); the slot is drawn signed out from the
@@ -369,9 +437,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
     <div class="doors doors--four">
       <a class="door" href="https://printhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="assets/img/print-hub-printers.jpg" alt="Illustration of three kinds of 3D printer: a white desktop FDM printer printing a blue insole in front, with a powder-bed SLS printer and a large industrial multi-jet fusion printer behind it" width="1600" height="893" fetchpriority="high" style="height:auto">
+          <img src="assets/img/print-hub-printers.jpg" alt="Illustration of three kinds of 3D printer: a white desktop FDM printer printing a blue insole in front, with a powder-bed SLS printer and a large industrial multi-jet fusion printer behind it" width="1600" height="893" fetchpriority="high">
           <span class="status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>3D Print Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>3D Print Hub</h3>
           <p>A global space where qualified labs with 3D print capacity, for insoles, AFOs, braces or other O&amp;P products, can be found by those seeking or exploring 3D printing options.</p>
@@ -381,9 +450,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
       </a>
       <a class="door" href="https://millhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="assets/img/mill-hub-mills.jpg" alt="Illustration of a white gantry router carving a pair of insoles from a blue foam block, with an enclosed CNC turning centre and a large gantry router behind it" width="1600" height="893" style="height:auto">
+          <img src="assets/img/mill-hub-mills.jpg" alt="Illustration of a white gantry router carving a pair of insoles from a blue foam block, with an enclosed CNC turning centre and a large gantry router behind it" width="1600" height="893">
           <span class="status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Mill Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Mill Hub</h3>
           <p>A space to find providers with production-level capacity for milled or formed custom insoles, run as your own facility inside a partner's plant in economically viable zones. Your facility, without the staffing or sourcing challenges.</p>
@@ -394,9 +464,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <!-- Coming soon (Will, 1 December 2026): not a link until the board opens -->
       <div class="door door--soon">
         <div class="door__media">
-          <img src="assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" loading="lazy" width="1600" height="893" style="height:auto">
+          <img style="--ajar:0.62" src="assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" loading="lazy" width="1600" height="893">
           <span class="status soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Opportunities Board</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Opportunities Board</h3>
           <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
@@ -406,9 +477,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
       </div>
       <div class="door door--soon">
         <div class="door__media">
-          <img src="assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" loading="lazy" width="1600" height="893" style="height:auto">
+          <img style="--ajar:0.55" src="assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" loading="lazy" width="1600" height="893">
           <span class="status soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Education</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Education</h3>
           <p>A space where the best minds and ideas in O&amp;P and related technology reach a global audience. It will showcase new and up-and-coming technology, share case studies and offer articles, all aimed at giving our community more knowledge, awareness and confidence.</p>
@@ -416,6 +488,50 @@ up in order, a beat apart; the dead hold at the end is shorter.
         </div>
       </div>
     </div>
+    <!-- The doors open one at a time, as on the home page (Will, 8 December 2026: "make the
+         hubs have the same design on the global portal as they do on the home page"). The row
+         forms as soon as this part of the page is read, so it never forms late; without the
+         script the doors stay the four cards. A mouse opens a door by pointing at it and the
+         keyboard by reaching it, so a click or Enter then follows it as before; when the
+         pointer or the keyboard leaves the row the doors are equal again. A finger has no
+         pointing: its first tap on a door only opens it, the second follows it. -->
+    <script>(function () {
+      var row = document.querySelector('.doors--four');
+      if (!row) return;
+      row.classList.add('is-fan');
+      var doors = Array.prototype.slice.call(row.querySelectorAll('.door'));
+      var wide = window.matchMedia('(min-width: 1180px)');
+      var openDoor = function (door) {
+        doors.forEach(function (d) { d.classList.toggle('is-open', d === door); });
+        row.classList.toggle('has-open', !!door);
+      };
+      var tapped = null;
+      // A door opens for the mouse only when the mouse has really moved. When the keyboard
+      // opens a door the row shifts under a mouse that is standing still, and the browser
+      // reports that as the mouse entering another door, which would take the door back from
+      // the keyboard. The whole page's pointer events say where the mouse last was.
+      var lastX = null, lastY = null, still = false;
+      var track = function (e) { still = e.clientX === lastX && e.clientY === lastY; lastX = e.clientX; lastY = e.clientY; };
+      document.addEventListener('pointerover', track, true);
+      document.addEventListener('pointermove', track, true);
+      doors.forEach(function (d) {
+        // pointermove as well as pointerenter: a pointer already resting on a door when the
+        // doors arrive never enters it, and would otherwise move about on a door that stays shut
+        var point = function (e) { if (!still && wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
+        d.addEventListener('pointerenter', point);
+        d.addEventListener('pointermove', point);
+        d.addEventListener('pointerdown', function (e) { tapped = (e.pointerType !== 'mouse' && !d.classList.contains('is-open')) ? d : null; }, true);
+        d.addEventListener('focusin', function () { if (wide.matches) openDoor(d); });
+        d.addEventListener('click', function (e) {
+          if (!wide.matches) return;
+          if (tapped === d) { e.preventDefault(); e.stopPropagation(); }
+          tapped = null;
+          openDoor(d);
+        }, true);
+      });
+      row.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !row.contains(document.activeElement)) openDoor(null); });
+      row.addEventListener('focusout', function (e) { if (!row.contains(e.relatedTarget) && !row.matches(':hover')) openDoor(null); });
+    })();</script>
   </div>
 </section>
 </div>
