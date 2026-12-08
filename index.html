@@ -1009,6 +1009,24 @@
     .hero__title { font-size: clamp(40px, 4vw, 58px); }
     .hero-reveal { width: calc(100% + var(--side-pad)); max-width: 920px; aspect-ratio: 16 / 9; margin-right: calc(-1 * var(--side-pad)); }
   }
+  /* The hero starts close under the bar (Will, 8 December 2026: "The text and the globe could
+     be higher, closer to the bar"). Side by side, the copy and the globe were centred in the
+     height of the screen, which on a tall window left a wide band of white under the bar. They
+     now start at the top of the hero, with the room over the copy held to 46px, and the spare
+     height goes under them. Only on a very tall screen, where more than 240px would be left
+     under the hero, is the rest shared above and below, so it never sits stranded at the top.
+     The block after the copy is that held-back room: it gives way first, so on a screen the
+     hero only just fits, the copy stays centred exactly as it was. Rules only: the script's
+     test of whether the hero fits the screen measures the copy's block, which is as tall as
+     it was or shorter. */
+  @media (min-width: 1101px) {
+    .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+    .hero__inner { flex: none; padding-top: clamp(28px, 5vh, 46px); }
+  }
+  @media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
+    html.js-hero-pin .hero { justify-content: center; }
+    html.js-hero-pin .hero::after { content: ""; flex: 0 1 240px; }
+  }
   .hero__sub { font: 400 clamp(16px, 1.35vw, 19px)/1.5 var(--font-body); max-width: 520px; }
   .hero__hint { font-size: 14px; }
 
