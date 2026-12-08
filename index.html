@@ -793,10 +793,9 @@
        640px, and never taller than the screen below the header. It is centred on the film box by
        its own half-size (the translate below), so standing taller than the box moves nothing. */
     height: min(146%, 640px, calc(100vh - 132px)); height: min(146%, 640px, calc(100svh - 132px)); width: auto;
-    border-radius: 9999px; background: #0d1424; overflow: hidden;
-    /* a soft shadow below, so the dark planet sits on the light page rather than being stamped on it; no blue
-       ring or blue and green halo round it (Will, 8 December 2026) */
-    box-shadow: 0 28px 64px -12px rgba(14, 22, 38, 0.28);
+    border-radius: 9999px; overflow: hidden;
+    /* No disc behind the globe and no ring or halo round it (Will, 8 December 2026): the dark sphere drawn on
+       the canvas is the globe, and its soft shadow is drawn there too. */
     z-index: 2; pointer-events: none;
     opacity: calc(1 - var(--np-g, 0));
     transform: translate3d(-50%, calc(-50% - 42% * var(--np-g, 0)), 0) scale(calc(1 - 0.08 * var(--np-g, 0)));
@@ -811,8 +810,7 @@
        same width its percentage margins are measured against, capped where the box stops at 520px
        (less below, where the hero's own foot already gives room). */
     html.np-reveal .hero-reveal { margin-top: calc(min(18.9%, 98px) + 6px); margin-bottom: calc(min(18.9%, 98px) - 16px); }
-    html.np-reveal .hero-reveal .globe-stage { height: auto; width: 94%;
-      box-shadow: 0 18px 44px -10px rgba(14, 22, 38, 0.26); }
+    html.np-reveal .hero-reveal .globe-stage { height: auto; width: 94%; }
   }
   @media (prefers-reduced-motion: reduce) {
     html.np-reveal .hero-reveal { margin-top: 0; margin-bottom: 0; }
@@ -2240,6 +2238,25 @@
     }
 
     let W = 0, H = 0, cx = 0, cy = 0, R = 0, dpr = 1;
+    /* The dark sphere is the globe itself (Will, 8 December 2026: "there is still a ring around the actual
+       globe"): there is no larger disc behind it, so no band of empty navy rings the land. Its soft shadow
+       is drawn here, round the sphere, once for each size. */
+    let base = null;
+    function drawBase() {
+      base = base || document.createElement('canvas');
+      base.width = Math.round(W * dpr); base.height = Math.round(H * dpr);
+      const b = base.getContext('2d');
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.clearRect(0, 0, W, H);
+      b.save();
+      b.shadowColor = 'rgba(14,22,38,0.30)'; b.shadowBlur = R * 0.11; b.shadowOffsetY = R * 0.05;
+      b.fillStyle = '#0d1424'; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+      b.restore();
+      const g = b.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+      g.addColorStop(0, look.sphere[0]); g.addColorStop(1, look.sphere[1]);
+      b.fillStyle = g; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+    }
+
     function resize() {
       /* layout size, not the bounding rect: the stage is scaled by a transform while it leaves */
       const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -2249,7 +2266,8 @@
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.43;
+      cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+      drawBase();
     }
 
     const ROT_SPEED = (2 * Math.PI) / 60000;
@@ -2262,7 +2280,7 @@
     /* A journey is only drawn whole: both ends and every point between must face the visitor and
        stay inside the frame, at the start, half way and the end of its flight. */
     function arcFits(A, B, k, rot0) {
-      const reach = (Math.min(W, H) / 2 - 16) / R;
+      const reach = (Math.min(W, H) / 2 - 8) / R;
       for (let r = 0; r <= 2; r++) {
         const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
         for (let i = 0; i <= 20; i++) {
@@ -2303,10 +2321,8 @@
       const cosA = Math.cos(rot), sinA = Math.sin(rot);
       ctx.clearRect(0, 0, W, H);
 
-      /* the sphere */
-      const body = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
-      body.addColorStop(0, look.sphere[0]); body.addColorStop(1, look.sphere[1]);
-      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      /* the sphere, drawn once per size (drawBase) */
+      if (base) ctx.drawImage(base, 0, 0, W, H);
 
       /* the land: one path per brightness step, so thousands of dots cost ten fills */
       const r0 = Math.max(0.9, look.dotR * R);

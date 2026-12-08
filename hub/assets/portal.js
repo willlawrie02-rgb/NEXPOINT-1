@@ -875,6 +875,25 @@ function signBoxForNewcomer(){
   }
 
   let W = 0, H = 0, cx = 0, cy = 0, R = 0, dpr = 1;
+  /* The dark sphere is the globe itself (Will, 8 December 2026: "there is still a ring around the actual
+     globe"): there is no larger disc behind it, so no band of empty navy rings the land. Its soft shadow
+     is drawn here, round the sphere, once for each size. */
+  let base = null;
+  function drawBase() {
+    base = base || document.createElement('canvas');
+    base.width = Math.round(W * dpr); base.height = Math.round(H * dpr);
+    const b = base.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    b.clearRect(0, 0, W, H);
+    b.save();
+    b.shadowColor = 'rgba(14,22,38,0.30)'; b.shadowBlur = R * 0.11; b.shadowOffsetY = R * 0.05;
+    b.fillStyle = '#0d1424'; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+    b.restore();
+    const g = b.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+    g.addColorStop(0, look.sphere[0]); g.addColorStop(1, look.sphere[1]);
+    b.fillStyle = g; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+  }
+
   function resize() {
     /* layout size, not the bounding rect: the stage is scaled by a transform while it leaves */
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -884,7 +903,8 @@ function signBoxForNewcomer(){
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.43;
+    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+    drawBase();
   }
 
   const ROT_SPEED = (2 * Math.PI) / 60000;
@@ -897,7 +917,7 @@ function signBoxForNewcomer(){
   /* A journey is only drawn whole: both ends and every point between must face the visitor and
      stay inside the frame, at the start, half way and the end of its flight. */
   function arcFits(A, B, k, rot0) {
-    const reach = (Math.min(W, H) / 2 - 16) / R;
+    const reach = (Math.min(W, H) / 2 - 8) / R;
     for (let r = 0; r <= 2; r++) {
       const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
       for (let i = 0; i <= 20; i++) {
@@ -938,10 +958,8 @@ function signBoxForNewcomer(){
     const cosA = Math.cos(rot), sinA = Math.sin(rot);
     ctx.clearRect(0, 0, W, H);
 
-    /* the sphere */
-    const body = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
-    body.addColorStop(0, look.sphere[0]); body.addColorStop(1, look.sphere[1]);
-    ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    /* the sphere, drawn once per size (drawBase) */
+    if (base) ctx.drawImage(base, 0, 0, W, H);
 
     /* the land: one path per brightness step, so thousands of dots cost ten fills */
     const r0 = Math.max(0.9, look.dotR * R);
