@@ -4384,6 +4384,10 @@ async function walkBoardSoon() {
     for (const [where, url, button, f, box, done] of sends) {
       await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
         await page.goto(url);
+        /* on a wide screen a door opens when it is pointed at or reached with the keyboard (home
+           page draft of 7 December 2026). The keyboard's way is the steady one here: a click
+           scrolls the page, and a door that slides out from under the pointer shuts again. */
+        await page.focus(`.doors button:has-text("${button}")`);
         await page.click(`.doors button:has-text("${button}")`);
         await page.waitForSelector(`${box} form`);
         await trapUnreachable(page.locator(`${box} [name="np_check"]`));
@@ -4404,6 +4408,7 @@ async function walkBoardSoon() {
     await step("the home page: a refused request says so and gives the button back", async () => {
       world.api["POST /requests"] = () => [500, { error: "server_error" }];
       await page.goto(`${APEX}/`);
+      await page.focus('.doors button:has-text("Put me on the list")');
       await page.click('.doors button:has-text("Put me on the list")');
       await page.fill("#lName", "Walk Tester");
       await page.fill("#lEmail", "walk@example.com");
