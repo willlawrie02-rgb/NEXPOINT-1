@@ -2872,10 +2872,10 @@ async function walkOfferCommit() {
      that is (`invited`), how each choice is paid (`pay_methods`), and on the
      send that it has gone live (`auto_approve`) and how to pay (`pay`). The
      form then turns into the pay step (Will, 7 December 2026): no waiting
-     words, one button to the card page for a monthly lab, the pounds account
-     for a yearly one. The page asks every 10 seconds, for 5 minutes, whether
-     the listing is live and whether the invoice has its number, which is the
-     bank transfer's reference and fills in by itself. */
+     words, one button to the card page for a monthly lab; for a yearly one
+     (8 December 2026) no bank details, only that its invoice is being
+     emailed. The page asks every 10 seconds, for 5 minutes, whether the
+     listing is live and, on a visit with no send behind it, how to pay. */
   area = "Offering capacity: a lab NexPoint invited goes live and pays";
   const PAY_METHODS = { annual: "bank", monthly: "card" };
   const MINE_INVITED = { ...MINE_NONE, invited: true, going_live: false, membership: { ...MINE_NONE.membership, pay_methods: PAY_METHODS } };
@@ -2886,7 +2886,7 @@ async function walkOfferCommit() {
   const CARD_URL = "https://buy.stripe.com/test_walk?client_reference_id=org-41";
   const SENT_LINE = "Thank you. Your listing goes live on the 3D Print Hub straight away.";
   const LIVE_LINE = "Thank you. Your listing is live on the 3D Print Hub.";
-  const REF_COMING = "Your invoice number. It will show here in about a minute.";
+  const EMAILED = "Your invoice for £1,000 is being emailed to you. You can also pay it from your account page: choose View invoice and pay.";
   const invoiceOf = (pay) => ({ number: "INV-0042", pay });
   const asked = (world) => apiCalls(world, "GET /listings/mine").length;
   /* The page's own clock, so the walk moves the 10 seconds and the 5 minutes. */
@@ -3003,11 +3003,12 @@ async function walkOfferCommit() {
     await context.close();
   }
 
-  // 8b. yearly, by bank transfer: the account, and the five minutes running out
+  // 8b. yearly, by bank transfer (Will, 8 December 2026): no bank details and
+  // no reference, only that the invoice is being emailed; then the five minutes
   {
     const { world, context, page, errors } = await openInvited(MINE_INVITED);
     await page.waitForSelector("#listingForm");
-    await step("a yearly send shows the pounds account at once, as the worker labels it, with a Reference row that waits for the invoice number", async () => {
+    await step("a yearly send says the invoice is being emailed, with no bank details and no reference", async () => {
       world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
         auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
       world.api["GET /listings/mine"] = () => [200, MINE_GOING];
@@ -3020,25 +3021,26 @@ async function walkOfferCommit() {
       await page.waitForSelector("#goingLive");
       eq(await heading(page), "Pay your first invoice", "the heading");
       eq(await note(page), SENT_LINE, "the line under it");
-      has(await page.textContent("#goingLivePay"), "Pay £1,000 by bank transfer, in pounds, to this account.", "what to pay and how");
-      eq(await page.$$eval("#goingLiveBank dt, #goingLiveBank dd", (els) => els.map((e) => e.textContent.trim())),
-        [...Object.entries(SIGN_BANK_GBP).flat(), "Reference", REF_COMING], "the account, label by label, then the reference");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
+      const how = await page.textContent("#goingLivePay");
+      for (const gone of ["bank transfer", "Reference", "Sort code", "Account number", ...Object.values(SIGN_BANK_GBP)]) {
+        eq(how.includes(gone), false, `How to pay names "${gone}"`);
+      }
+      eq(await page.locator("#goingLiveBank, #goingLiveRef").count(), 0, "the account and the reference");
       eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
       await snap(page, "bank-going");
       return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
     });
-    await step("after five minutes of asking every ten seconds with no invoice number and no live listing it stops, keeps the account and says where the number is", async () => {
+    await step("after five minutes of asking every ten seconds with no live listing it stops and keeps the same words", async () => {
       const before = asked(world);
       for (let i = 0; i < 30; i += 1) {
         eq(await note(page), SENT_LINE, `the line under the heading before ask ${i + 1}`);
-        eq((await page.textContent("#goingLiveRef")).trim(), REF_COMING, `the reference before ask ${i + 1}`);
         await oneAsk(world, page);
       }
       await page.waitForSelector('#goingLiveNote:text-is("This is taking longer than usual. We will email you as soon as it is live.")');
       eq(asked(world), before + 30, "asks in five minutes");
       eq(await heading(page), "Pay your first invoice", "the heading");
-      eq((await page.textContent("#goingLiveRef")).trim(), "Your invoice number. It is on your account page.", "the reference once the page stops asking");
-      eq(await page.locator("#goingLiveBank").count(), 1, "the account is still shown");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
       await page.clock.runFor(60000);
       await settled(page);
       return eq(asked(world), before + 30, "asks after the five minutes");
@@ -3047,7 +3049,7 @@ async function walkOfferCommit() {
     await context.close();
   }
 
-  // 8b2. yearly: the invoice number arrives and fills the reference in
+  // 8b2. yearly: the listing goes live, whether or not the invoice has its number
   {
     const { world, context, page, errors } = await openInvited(MINE_INVITED);
     await page.waitForSelector("#listingForm");
@@ -3059,31 +3061,19 @@ async function walkOfferCommit() {
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await page.click("#listingSubmit");
     await page.waitForSelector("#goingLive");
-    await step("a listing that is live before its invoice has a number says so and keeps asking for the number", async () => {
+    await step("a listing that goes live says so, keeps the same words and stops asking: there is no number to wait for", async () => {
       world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: null }];
-      const before = asked(world);
       await oneAsk(world, page);
       await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
-      eq((await page.textContent("#goingLiveRef")).trim(), REF_COMING, "the reference");
-      await oneAsk(world, page);
-      return eq(asked(world), before + 2, "asks while the number is still to come");
-    });
-    await step("when the invoice has its number the reference fills in by itself, the account stays, and the page stops asking", async () => {
-      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE,
-        invoice: invoiceOf({ method: "bank", bank: SIGN_BANK_GBP, reference: "INV-0042" }) }];
-      await oneAsk(world, page);
-      await page.waitForSelector('#goingLiveRef strong:text-is("INV-0042")');
-      eq(await page.$$eval("#goingLiveBank dt, #goingLiveBank dd", (els) => els.map((e) => e.textContent.trim())),
-        [...Object.entries(SIGN_BANK_GBP).flat(), "Reference", "INV-0042"], "the account, then the reference");
-      eq(await heading(page), "Pay your first invoice", "the heading");
-      eq(await note(page), LIVE_LINE, "the line under it");
-      await snap(page, "bank-reference");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
+      eq(await page.locator("#goingLiveRef").count(), 0, "the reference");
+      await snap(page, "bank-live");
       const before = asked(world);
       await page.clock.runFor(60000);
       await settled(page);
-      return eq(asked(world), before, "asks after the reference is in");
+      return eq(asked(world), before, "asks after it is live");
     });
-    clean(world, errors, "the invited lab's yearly send with its invoice number");
+    clean(world, errors, "the invited lab's yearly send, then live");
     await context.close();
   }
 
