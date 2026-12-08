@@ -781,3 +781,75 @@ html.np-reveal .hero-film{animation:np-film-arrive .9s cubic-bezier(.2,.8,.2,1) 
   html.np-reveal .hero-globe{display:none;animation:none}
   html.np-reveal .hero-film{animation:none}
 }
+
+/* ─── The floating bar, as on the home page (7 December 2026) ───
+   Will, 7 December 2026: the home page's new top bar, "clean, professional and uniform", on the
+   other pages too. A white bar that floats 12px clear of the top, rounded, with a soft shadow.
+   One set of measures for everything in it: every item is --nav-h tall in the same 14px type;
+   the logo, the last item and the top and bottom of the bar all stand 12px from its edge. The
+   links, Sign in and Sign out are plain words that light in a pill; the buttons and the
+   signed-in name are pills. The page links sit beside the logo and the account at the far
+   end. Only the look changes: the markup, the account slot and its scripts are as they were.
+   The header is 76px tall, as the home page's is (it was 72px, and 62px on a phone). */
+header{--nav-h:40px;--nav-ink:#2C3444;--nav-wash:rgba(0,92,200,.08);padding:12px var(--side-pad) 0;background:none;border-bottom:0;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
+header>.nav{pointer-events:auto;max-width:calc(var(--container-max) - 2*var(--side-pad));height:64px;padding:0 12px;gap:16px;background:rgba(255,255,255,.9);backdrop-filter:saturate(140%) blur(16px);-webkit-backdrop-filter:saturate(140%) blur(16px);border:1px solid #E3E7ED;border-radius:14px;box-shadow:0 10px 34px rgba(14,22,38,.07)}
+header .wordmark{flex:none}
+header .wordmark img{width:var(--nav-h);height:var(--nav-h)}
+header .nav-links{flex:1;min-width:0;gap:2px}
+header .nav-links a,header .np-chip__out{display:inline-flex;align-items:center;height:var(--nav-h);padding:0 12px;border:0;border-radius:9999px;font:500 14px/1 var(--font-body);letter-spacing:0;text-transform:none;white-space:nowrap;color:var(--nav-ink);text-decoration:none;transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease)}
+header .nav-links a:hover,header .nav-links a[aria-current="page"],header .np-chip__out:hover{color:var(--blue);background:var(--nav-wash)}
+header .nav-links .btn,header .nav-links .np-chip .np-chip__account{height:var(--nav-h);padding:0 18px;border:1px solid transparent;border-radius:9999px;font:600 14px/1 var(--font-body);letter-spacing:0}
+header .nav-links .btn-outline{background:transparent;border-color:rgba(14,22,38,.18);color:#0E1626}
+header .nav-links .btn-outline:hover{border-color:var(--blue);color:var(--blue);background:transparent}
+header .nav-links .btn-primary:hover{box-shadow:0 8px 22px rgba(0,92,200,.28)}
+header .nav-links>.btn-outline{margin-left:auto;margin-right:6px}
+header [data-np-account-slot]{gap:8px}
+header .np-chip{flex-wrap:nowrap;gap:4px;letter-spacing:0}
+/* the signed-in name keeps its three dots when it is long, so it is a block with one line */
+header .nav-links .np-chip .np-chip__account{display:inline-block;line-height:calc(var(--nav-h) - 2px);border-color:var(--blue);color:var(--blue);background:transparent}
+header .nav-links .np-chip .np-chip__account:hover,header .nav-links .np-chip .np-chip__account[aria-current="page"]{background:var(--nav-wash);color:var(--blue)}
+@media(max-width:1180px) and (min-width:901px){
+  /* a narrower row: the same bar with a little less air in it, so the links stay on one line */
+  header>.nav{gap:10px}
+  header .nav-links a,header .np-chip__out{padding:0 9px;font-size:13.5px}
+  header .nav-links .btn,header .nav-links .np-chip .np-chip__account{padding:0 14px;font-size:13.5px}
+  header .nav-links>.btn-outline{margin-right:2px}
+  header [data-np-account-slot]{gap:4px}
+}
+@media(max-width:600px){
+  header{padding:12px 12px 0}
+  header>.nav{height:64px;gap:8px;padding:0 8px}
+  header .nav-links{gap:4px}
+  /* Talk to the desk steps out of the bar on a phone, so the account takes the far end */
+  header .nav-links>[data-np-account-slot]{margin-left:auto}
+  header [data-np-account-slot]{gap:4px}
+  header .nav-links a,header .np-chip__out{padding:0 8px;font-size:13px}
+  header .nav-links .btn{padding:0 12px;font-size:13px}
+  header .nav-links .np-chip .np-chip__account{max-width:130px;padding:0 12px;font-size:13px}
+}
+@media(max-width:380px){
+  header .nav-links a,header .np-chip__out{padding:0 6px}
+  header .nav-links .btn{padding:0 9px;font-size:12.5px}
+}
+@media(max-width:350px){
+  header{--nav-h:36px}
+  header .nav-links .btn{padding:0 7px;font-size:11px}
+  header .nav-links a,header .np-chip__out{padding:0 4px;font-size:12px}
+}
+@media(max-width:900px){
+  /* the page links step down to the hubs strip, as before (said again here because the rule
+     above that draws a link would otherwise outrank the one that hides it) */
+  header .nav-links a.hide-m{display:none}
+  /* the hubs strip under the floating bar: its pills sit on the page, with no band of their own */
+  .hub-switch{background:none;border-bottom:0;padding:10px var(--side-pad) 2px}
+  /* and they are written as the bar's own links are: the same type, in sentence case */
+  .hub-switch a{display:inline-flex;align-items:center;height:36px;padding:0 14px;background:rgba(255,255,255,.9);border-color:#E3E7ED;font:500 13.5px/1 var(--font-body);letter-spacing:0;text-transform:none;color:#2C3444}
+  .hub-switch a[aria-current="page"]{background:rgba(0,92,200,.08);border-color:var(--blue);color:var(--blue)}
+  /* Your account stays out of the strip until someone is signed in */
+  .hub-switch a[hidden]{display:none}
+}
+@media(max-width:600px){
+  /* on a phone the strip starts where the bar does */
+  .hub-switch{padding-left:12px;padding-right:12px}
+}
+/* ─── end of the floating bar ─── */
