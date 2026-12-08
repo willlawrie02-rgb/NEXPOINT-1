@@ -2192,9 +2192,12 @@
        look, with no blue ring round the globe). Land is neat rows of round blue dots, evenly spaced, with
        no sea dots; the sixteen points are small and still; a journey draws out from one point and then
        draws itself away into the other, and only the point it lands on gives one ring. No glows and no
-       constant pulsing. The streak rule of 30 November 2026 is kept (arcFits, below). The home page and
+       constant pulsing. Later the same day he chose two refinements: light falls from the top left (that
+       side of the sphere and its land brighter, the far side darker), and each journey leaves a faint line
+       behind for a few seconds, so a network builds up as the globe turns.
+       The streak rule of 30 November 2026 is kept (arcFits, below). The home page and
        hub/assets/portal.js draw the same globe: keep the two copies in step. */
-    const look = { row: 1.9, dotR: 0.0068, sphere: ['rgba(18,40,72,0.55)', 'rgba(13,20,36,0)'],
+    const look = { row: 1.9, dotR: 0.0068, sphere: ['rgba(40,78,130,0.75)', 'rgba(5,10,20,0.35)'],
       land: [61, 142, 235], landA: [0.10, 0.95], arc: [139, 197, 63], arcA: 0.95, point: [139, 197, 63], ring: [139, 197, 63] };
     const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
     const ARC_DUR = 3400, BURST = 1;
@@ -2271,7 +2274,7 @@
     }
 
     const ROT_SPEED = (2 * Math.PI) / 60000;
-    const ARC_MAX = 3, SPAWN_GAP = 1300, RING_DUR = 900;
+    const ARC_MAX = 3, SPAWN_GAP = 1000, RING_DUR = 900, TRAIL_DUR = 9000, TRAIL_MAX = 7;
     const arcs = [], rings = [];
     let lastSpawn = -1e9;
     const ease = t => 1 - Math.pow(1 - t, 3);
@@ -2316,6 +2319,10 @@
     }
 
     const BUCKETS = 10;
+    /* where the light comes from: the top left, a little in front */
+    let LX = -0.5, LY = 0.55, LZ = 0.67;
+    { const n = Math.hypot(LX, LY, LZ); LX /= n; LY /= n; LZ /= n; }
+    const trails = [];
     function frame(now, rot) {
       if (!W) return;
       const cosA = Math.cos(rot), sinA = Math.sin(rot);
@@ -2333,7 +2340,10 @@
         const z = -p.x * sinA + p.z * cosA;
         if (z <= 0.02) continue;
         const sx = cx + (p.x * cosA + p.z * sinA) * R, sy = cy - p.y * R;
-        const b = Math.min(BUCKETS - 1, (Math.sqrt(z) * BUCKETS) | 0);
+        /* brighter where the light falls, darker into the shade and towards the edge */
+        const lit = Math.max(0, (p.x * cosA + p.z * sinA) * LX + p.y * LY + z * LZ);
+        const lz = Math.max(0.05, Math.min(1, z * (0.35 + 0.81 * lit)));
+        const b = Math.min(BUCKETS - 1, (Math.sqrt(lz) * BUCKETS) | 0);
         const r = r0 * (0.45 + 0.55 * z);
         paths[b].moveTo(sx + r, sy); paths[b].arc(sx, sy, r, 0, Math.PI * 2);
       }
@@ -2343,6 +2353,27 @@
         ctx.fill(paths[b]);
       }
 
+      /* the network: each finished journey leaves a faint line that fades over nine seconds; a line is
+         drawn only where it faces the visitor, fades as its ends turn towards the edge, and is kept inside
+         the sphere, so an old line never shows over the page */
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+      for (let ti = trails.length - 1; ti >= 0; ti--) {
+        const tr = trails[ti], age = (now - tr.t0) / TRAIL_DUR;
+        if (age >= 1) { trails.splice(ti, 1); continue; }
+        const za = project(HUBS[tr.a], 1, cosA, sinA).z, zb = project(HUBS[tr.b], 1, cosA, sinA).z;
+        const facing = Math.max(0, Math.min(1, (Math.min(za, zb) - 0.05) / 0.2));
+        if (!facing) continue;
+        ctx.beginPath();
+        let on = false;
+        for (let s = 0; s <= 40; s++) {
+          const t = s / 40, q = project(slerp(HUBS[tr.a], HUBS[tr.b], t), 1 + tr.k * Math.sin(Math.PI * t), cosA, sinA);
+          if (q.z < 0.02) { on = false; continue; }
+          if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
+        }
+        ctx.strokeStyle = rgba(look.arc, 0.32 * (1 - age) * facing); ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.restore();
+
       /* the journeys: the line draws out from one point, then draws itself away into the other */
       const lw = Math.max(1.25, R * 0.0055);
       for (let ai = arcs.length - 1; ai >= 0; ai--) {
@@ -2351,7 +2382,11 @@
         if (life >= 1) { arcs.splice(ai, 1); continue; }
         const head = easeInOut(Math.min(1, life / 0.6));
         const tail = easeInOut(Math.max(0, (life - 0.4) / 0.6));
-        if (!arc.landed && head >= 0.999) { arc.landed = true; rings.push({ h: arc.b, t0: now }); }
+        if (!arc.landed && head >= 0.999) {
+          arc.landed = true; rings.push({ h: arc.b, t0: now });
+          trails.push({ a: arc.a, b: arc.b, k: arc.k, t0: now });
+          if (trails.length > TRAIL_MAX) trails.shift();
+        }
         const A = HUBS[arc.a], B = HUBS[arc.b];
         const steps = 48;
         ctx.beginPath();
