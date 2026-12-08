@@ -822,10 +822,22 @@ function signBoxForNewcomer(){
   const ctx = canvas.getContext('2d');
   const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
 
-  const TILT = -0.41;
+  const TILT = 0.36; /* tipped to face the north, where thirteen of the sixteen points are */
   const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
-  let Lx = -0.55, Ly = 0.42, Lz = 0.72;
-  const Ln = Math.hypot(Lx, Ly, Lz); Lx /= Ln; Ly /= Ln; Lz /= Ln;
+
+  /* The globe redrawn (Will, 8 December 2026: "cleaner, professional and tidy"; he chose the navy
+     look, with no blue ring round the globe). Land is neat rows of round blue dots, evenly spaced, with
+     no sea dots; the sixteen points are small and still; a journey draws out from one point and then
+     draws itself away into the other, and only the point it lands on gives one ring. No glows and no
+     constant pulsing. Later the same day he chose two refinements: light falls from the top left (that
+     side of the sphere and its land brighter, the far side darker), and each journey leaves a faint line
+     behind for a few seconds, so a network builds up as the globe turns.
+     The streak rule of 30 November 2026 is kept (arcFits, below). The home page and
+     hub/assets/portal.js draw the same globe: keep the two copies in step. */
+  const look = { row: 1.9, dotR: 0.0068, sphere: ['rgba(40,78,130,0.75)', 'rgba(5,10,20,0.35)'],
+    land: [61, 142, 235], landA: [0.10, 0.95], arc: [139, 197, 63], arcA: 0.95, point: [139, 197, 63], ring: [139, 197, 63] };
+  const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  const ARC_DUR = 2200, BURST = 2;
 
   function toVec(lat, lon) {
     const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
@@ -835,20 +847,19 @@ function signBoxForNewcomer(){
     return { x: x0, y: y0 * cosT - z0 * sinT, z: y0 * sinT + z0 * cosT };
   }
 
+  /* Land: rows of latitude a fixed step apart, each row's dots spaced evenly round it, so the
+     dots sit in tidy lines with the same gap everywhere on the sphere. */
   const pts = [];
-  for (let lat = -87; lat <= 87; lat += 3) {
-    const cosLat = Math.cos(lat * Math.PI / 180);
-    const step = 3 / Math.max(0.22, cosLat);
-    for (let lon = -180; lon < 180; lon += step) {
-      const v = toVec(lat, lon);
-      v.land = isLand(lat, lon);
-      pts.push(v);
+  for (let lat = -84 + look.row / 2; lat <= 84; lat += look.row) {
+    const n = Math.max(1, Math.round(360 * Math.cos(lat * Math.PI / 180) / look.row));
+    const off = (Math.round(lat / look.row) % 2) * 0.5;
+    for (let k = 0; k < n; k++) {
+      const lon = -180 + (k + off) * 360 / n;
+      if (isLand(lat, lon)) pts.push(toVec(lat, lon));
     }
   }
 
-  /* Sixteen points across the six regions the home page names (Will, 30 November 2026: seven left
-     the globe quiet). The first seven keep their places in the list: the still frame for reduced
-     motion names two pairs by position. */
+  /* Sixteen points across the six regions the home page names (Will, 30 November 2026). */
   const HUBS = [
     { lat: 40, lon: -96 }, { lat: 54, lon: -2 }, { lat: 50, lon: 12 },
     { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -33.9, lon: 151.2 }, { lat: -41, lon: 173 },
@@ -867,33 +878,54 @@ function signBoxForNewcomer(){
   }
 
   let W = 0, H = 0, cx = 0, cy = 0, R = 0, dpr = 1;
+  /* The dark sphere is the globe itself (Will, 8 December 2026: "there is still a ring around the actual
+     globe"): there is no larger disc behind it, so no band of empty navy rings the land. Its soft shadow
+     is drawn here, round the sphere, once for each size. */
+  let base = null;
+  function drawBase() {
+    base = base || document.createElement('canvas');
+    base.width = Math.round(W * dpr); base.height = Math.round(H * dpr);
+    const b = base.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    b.clearRect(0, 0, W, H);
+    b.save();
+    b.shadowColor = 'rgba(14,22,38,0.30)'; b.shadowBlur = R * 0.11; b.shadowOffsetY = R * 0.05;
+    b.fillStyle = '#0d1424'; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+    b.restore();
+    const g = b.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+    g.addColorStop(0, look.sphere[0]); g.addColorStop(1, look.sphere[1]);
+    b.fillStyle = g; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+  }
+
   function resize() {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    /* layout size, not the bounding rect: the stage is scaled by a transform while it leaves */
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = rect.width; H = rect.height;
+    W = w; H = h;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.43;
+    cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+    drawBase();
   }
 
-  const arcs = [];
-  let lastSpawn = 0;
+  const ROT_SPEED = (2 * Math.PI) / 60000;
+  const ARC_MAX = 3, SPAWN_GAP = 1000, RING_DUR = 900, TRAIL_DUR = 9000, TRAIL_MAX = 7;
+  const arcs = [], rings = [];
+  let lastSpawn = -1e9;
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-  /* A streak is only ever drawn whole (Will, 30 November 2026: streaks were being cut off by the
-     round frame, or broke off where an end turned out of view). Before one starts, its whole flight
-     is checked against the globe as it will have turned by the time the streak is gone: both ends
-     and every point between must face the visitor and stay inside the frame. A streak that would
-     be cut is not started; one that only just misses flies lower. */
-  const ARC_DUR = 2600, ARC_MAX = 5;
+  /* A journey is only drawn whole: both ends and every point between must face the visitor and
+     stay inside the frame, at the start, half way and the end of its flight. */
   function arcFits(A, B, k, rot0) {
-    const reach = (Math.min(W, H) / 2 - 16) / R;
+    const reach = (Math.min(W, H) / 2 - 8) / R;
     for (let r = 0; r <= 2; r++) {
       const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
       for (let i = 0; i <= 20; i++) {
         const t = i / 20, p = slerp(A, B, t), lift = 1 + k * Math.sin(Math.PI * t);
-        if (-p.x * s + p.z * c < 0.14) return false;
+        if (-p.x * s + p.z * c < 0.16) return false;
         const x = (p.x * c + p.z * s) * lift, y = p.y * lift;
         if (x * x + y * y > reach * reach) return false;
       }
@@ -902,157 +934,162 @@ function signBoxForNewcomer(){
   }
   function spawnArc(now, rot) {
     if (arcs.length >= ARC_MAX || !R) return;
-    const front = [];
-    /* which points face the visitor now, worked out here rather than read from the last frame, so the first streak starts with the first frame */
-    const c0 = Math.cos(rot), s0 = Math.sin(rot);
-    for (let i = 0; i < HUBS.length; i++) if (-HUBS[i].x * s0 + HUBS[i].z * c0 > 0.14) front.push(i);
+    const c0 = Math.cos(rot), s0 = Math.sin(rot), front = [];
+    for (let i = 0; i < HUBS.length; i++) if (-HUBS[i].x * s0 + HUBS[i].z * c0 > 0.16) front.push(i);
     if (front.length < 2) return;
-    for (let tries = 0; tries < 10; tries++) {
+    for (let tries = 0; tries < 12; tries++) {
       const i = front[(Math.random() * front.length) | 0], j = front[(Math.random() * front.length) | 0];
       if (i === j) continue;
-      if (arcs.some(a => (a.a === i && a.b === j) || (a.a === j && a.b === i))) continue;
+      if (arcs.some(a => a.a === i || a.b === j || a.a === j || a.b === i)) continue;
       const A = HUBS[i], B = HUBS[j];
       const d = A.x * B.x + A.y * B.y + A.z * B.z;
-      if (d > 0.975 || d < 0.1) continue; /* too close to read as a journey, or too far round the globe */
-      const want = 0.1 + 0.3 * Math.acos(d) / (Math.PI / 2);
+      if (d > 0.97 || d < 0.15) continue;
+      const want = 0.08 + 0.24 * Math.acos(d) / (Math.PI / 2);
       for (const k of [want, want * 0.7, want * 0.45]) {
-        if (arcFits(A, B, k, rot)) { arcs.push({ a: i, b: j, t0: now, dur: ARC_DUR, k: k }); return; }
+        if (arcFits(A, B, k, rot)) { arcs.push({ a: i, b: j, t0: now, k: k, landed: false }); return; }
       }
     }
   }
 
+  function project(p, lift, cosA, sinA) {
+    return { x: cx + (p.x * cosA + p.z * sinA) * lift * R, y: cy - p.y * lift * R, z: -p.x * sinA + p.z * cosA };
+  }
+
+  const BUCKETS = 10;
+  /* where the light comes from: the top left, a little in front */
+  let LX = -0.5, LY = 0.55, LZ = 0.67;
+  { const n = Math.hypot(LX, LY, LZ); LX /= n; LY /= n; LZ /= n; }
+  const trails = [];
   function frame(now, rot) {
     if (!W) return;
     const cosA = Math.cos(rot), sinA = Math.sin(rot);
-    const edge = Math.min(W, H) * 0.5;
     ctx.clearRect(0, 0, W, H);
 
-    const atmo = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, edge);
-    atmo.addColorStop(0, 'rgba(61,142,235,0)');
-    atmo.addColorStop(0.8, 'rgba(61,142,235,0)');
-    atmo.addColorStop(0.93, 'rgba(61,142,235,0.18)');
-    atmo.addColorStop(1, 'rgba(61,142,235,0)');
-    ctx.fillStyle = atmo; ctx.beginPath(); ctx.arc(cx, cy, edge, 0, Math.PI * 2); ctx.fill();
+    /* the sphere, drawn once per size (drawBase) */
+    if (base) ctx.drawImage(base, 0, 0, W, H);
 
-    const body = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.44, R * 0.1, cx, cy, R);
-    body.addColorStop(0, 'rgba(32,60,98,0.68)');
-    body.addColorStop(0.6, 'rgba(12,26,48,0.5)');
-    body.addColorStop(1, 'rgba(5,10,20,0.32)');
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
-
+    /* the land: one path per brightness step, so thousands of dots cost ten fills */
+    const r0 = Math.max(0.9, look.dotR * R);
+    const paths = [];
+    for (let b = 0; b < BUCKETS; b++) paths.push(new Path2D());
     for (let k = 0; k < pts.length; k++) {
       const p = pts[k];
-      const z2 = -p.x * sinA + p.z * cosA;
-      if (z2 <= 0) continue;
-      const x2 = p.x * cosA + p.z * sinA, y2 = p.y;
-      let nl = x2 * Lx + y2 * Ly + z2 * Lz;
-      if (nl < 0) nl = 0;
-      const b = (0.12 + 0.88 * nl) * (0.30 + 0.70 * z2);
-      const sx = cx + x2 * R, sy = cy - y2 * R;
-      if (p.land) {
-        ctx.fillStyle = 'rgba(139,197,63,' + (0.16 + 0.74 * b) + ')';
-        const s = 1.0 + 1.5 * b;
-        ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
-      } else {
-        ctx.fillStyle = 'rgba(86,150,224,' + (0.03 + 0.17 * b) + ')';
-        ctx.fillRect(sx - 0.6, sy - 0.6, 1.2, 1.2);
+      const z = -p.x * sinA + p.z * cosA;
+      if (z <= 0.02) continue;
+      const sx = cx + (p.x * cosA + p.z * sinA) * R, sy = cy - p.y * R;
+      /* brighter where the light falls, darker into the shade and towards the edge */
+      const lit = Math.max(0, (p.x * cosA + p.z * sinA) * LX + p.y * LY + z * LZ);
+      const lz = Math.max(0.05, Math.min(1, z * (0.35 + 0.81 * lit)));
+      const b = Math.min(BUCKETS - 1, (Math.sqrt(lz) * BUCKETS) | 0);
+      const r = r0 * (0.45 + 0.55 * z);
+      paths[b].moveTo(sx + r, sy); paths[b].arc(sx, sy, r, 0, Math.PI * 2);
+    }
+    for (let b = 0; b < BUCKETS; b++) {
+      const zz = (b + 0.5) / BUCKETS;
+      ctx.fillStyle = rgba(look.land, look.landA[0] + (look.landA[1] - look.landA[0]) * zz);
+      ctx.fill(paths[b]);
+    }
+
+    /* the network: each finished journey leaves a faint line that fades over nine seconds; a line is
+       drawn only where it faces the visitor, fades as its ends turn towards the edge, and is kept inside
+       the sphere, so an old line never shows over the page */
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+    for (let ti = trails.length - 1; ti >= 0; ti--) {
+      const tr = trails[ti], age = (now - tr.t0) / TRAIL_DUR;
+      if (age >= 1) { trails.splice(ti, 1); continue; }
+      const za = project(HUBS[tr.a], 1, cosA, sinA).z, zb = project(HUBS[tr.b], 1, cosA, sinA).z;
+      const facing = Math.max(0, Math.min(1, (Math.min(za, zb) - 0.05) / 0.2));
+      if (!facing) continue;
+      ctx.beginPath();
+      let on = false;
+      for (let s = 0; s <= 40; s++) {
+        const t = s / 40, q = project(slerp(HUBS[tr.a], HUBS[tr.b], t), 1 + tr.k * Math.sin(Math.PI * t), cosA, sinA);
+        if (q.z < 0.02) { on = false; continue; }
+        if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
       }
+      ctx.strokeStyle = rgba(look.arc, 0.32 * (1 - age) * facing); ctx.lineWidth = 1; ctx.stroke();
     }
+    ctx.restore();
 
-    for (let i = 0; i < HUBS.length; i++) {
-      const h = HUBS[i];
-      h._z = -h.x * sinA + h.z * cosA;
-      h._sx = cx + (h.x * cosA + h.z * sinA) * R;
-      h._sy = cy - h.y * R;
-    }
-
+    /* the journeys: the line draws out from one point, then draws itself away into the other */
+    const lw = Math.max(1.25, R * 0.0055);
     for (let ai = arcs.length - 1; ai >= 0; ai--) {
       const arc = arcs[ai];
-      const life = (now - arc.t0) / arc.dur;
+      const life = (now - arc.t0) / ARC_DUR;
       if (life >= 1) { arcs.splice(ai, 1); continue; }
-      const A = HUBS[arc.a], B = HUBS[arc.b];
-      const env = life < 0.15 ? life / 0.15 : life > 0.7 ? (1 - life) / 0.3 : 1;
-      const drawTo = Math.min(1, life / 0.35);
-      let started = false;
-      ctx.beginPath();
-      for (let s = 0; s <= 40; s++) {
-        const t = s / 40;
-        if (t > drawTo) break;
-        const sp = slerp(A, B, t);
-        if (-sp.x * sinA + sp.z * cosA < -0.08) break;
-        const lift = 1 + arc.k * Math.sin(Math.PI * t);
-        const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
-        const sy = cy - sp.y * lift * R;
-        if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+      const head = easeInOut(Math.min(1, life / 0.6));
+      const tail = easeInOut(Math.max(0, (life - 0.4) / 0.6));
+      if (!arc.landed && head >= 0.999) {
+        arc.landed = true; rings.push({ h: arc.b, t0: now });
+        trails.push({ a: arc.a, b: arc.b, k: arc.k, t0: now });
+        if (trails.length > TRAIL_MAX) trails.shift();
       }
-      ctx.strokeStyle = 'rgba(61,142,235,' + (0.62 * env) + ')';
-      ctx.lineWidth = 1.6; ctx.stroke();
-
-      if (life > 0.2 && life < 0.95) {
-        const pt = Math.min(1, (life - 0.2) / 0.72);
-        const sp = slerp(A, B, pt);
-        if (-sp.x * sinA + sp.z * cosA >= -0.08) {
-          const lift = 1 + arc.k * Math.sin(Math.PI * pt);
-          const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
-          const sy = cy - sp.y * lift * R;
-          ctx.save();
-          ctx.shadowBlur = 11; ctx.shadowColor = 'rgba(139,197,63,0.9)';
-          ctx.fillStyle = '#9CD850';
-          ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
+      const A = HUBS[arc.a], B = HUBS[arc.b];
+      const steps = 48;
+      ctx.beginPath();
+      let started = false, hx = 0, hy = 0;
+      for (let s = 0; s <= steps; s++) {
+        const t = tail + (head - tail) * s / steps;
+        const q = project(slerp(A, B, t), 1 + arc.k * Math.sin(Math.PI * t), cosA, sinA);
+        if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
+        hx = q.x; hy = q.y;
+      }
+      ctx.strokeStyle = rgba(look.arc, look.arcA); ctx.lineWidth = lw; ctx.lineCap = 'round';
+      ctx.stroke();
+      if (head < 0.999) {
+        ctx.fillStyle = rgba(look.arc, 1);
+        ctx.beginPath(); ctx.arc(hx, hy, lw * 1.6, 0, Math.PI * 2); ctx.fill();
       }
     }
 
+    /* the points: small and still; a ring only where a journey lands */
+    const pr = Math.max(2, R * 0.0105);
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i], t = (now - rg.t0) / RING_DUR;
+      if (t >= 1) { rings.splice(i, 1); continue; }
+      const q = project(HUBS[rg.h], 1, cosA, sinA);
+      if (q.z <= 0.05) continue;
+      ctx.strokeStyle = rgba(look.ring, 0.7 * (1 - t)); ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.arc(q.x, q.y, pr + ease(t) * pr * 3.2, 0, Math.PI * 2); ctx.stroke();
+    }
     for (let i = 0; i < HUBS.length; i++) {
-      const h = HUBS[i];
-      if (h._z <= 0.05) continue;
-      const a = 0.32 + 0.68 * h._z;
-      const pulse = ((now / 1000 + i * 0.5) % 2.6) / 2.6;
-      ctx.strokeStyle = 'rgba(139,197,63,' + (0.5 * (1 - pulse) * a) + ')';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(h._sx, h._sy, 3.2 + pulse * 10, 0, Math.PI * 2); ctx.stroke();
-      ctx.save();
-      ctx.shadowBlur = 9; ctx.shadowColor = 'rgba(139,197,63,0.95)';
-      ctx.fillStyle = 'rgba(156,216,80,' + a + ')';
-      ctx.beginPath(); ctx.arc(h._sx, h._sy, 3.2, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      const q = project(HUBS[i], 1, cosA, sinA);
+      if (q.z <= 0.05) continue;
+      const a = Math.min(1, 0.25 + q.z);
+      ctx.fillStyle = rgba(look.point, a);
+      ctx.beginPath(); ctx.arc(q.x, q.y, pr, 0, Math.PI * 2); ctx.fill();
     }
   }
 
   resize();
 
   if (reduce) {
-    const drawStatic = () => {
-      resize();
-      arcs.length = 0;
-      arcs.push({ a: 1, b: 0, t0: 200, dur: 2600, k: 0.3 });
-      arcs.push({ a: 2, b: 4, t0: 200, dur: 2600, k: 0.3 });
-      frame(1500, 0.35);
+    /* one still frame: two journeys part-drawn, no movement */
+    const still = () => {
+      resize(); arcs.length = 0; rings.length = 0;
+      arcs.push({ a: 1, b: 0, t0: 0, k: 0.2, landed: true });
+      arcs.push({ a: 2, b: 4, t0: 0, k: 0.2, landed: true });
+      frame(ARC_DUR * 0.5, 0.35);
     };
-    drawStatic();
-    window.addEventListener('resize', drawStatic);
-    if (window.ResizeObserver) new ResizeObserver(drawStatic).observe(canvas);
+    still();
+    window.addEventListener('resize', still);
+    if (window.ResizeObserver) new ResizeObserver(still).observe(canvas);
     return;
   }
-
-  /* The door's globe is up for about half a second (1 December 2026), so where it starts decides
-     how many streaks a visitor sees. It starts facing the Middle East, with Europe, India and Asia
-     in view: about two dozen pairs of points there can show a whole streak, against one facing the
-     Atlantic (the old start, 0.35), where most points sit near the rim. */
+  /* The door's globe is up for little more than a second (1 December 2026), so it starts facing the
+     Middle East, with Europe, India and Asia in view, opens with two journeys at once, and draws each
+     faster than the home page does. */
   let raf = 0, running = false, rotation = 5.25, lastT = null;
-  const ROT_SPEED = (2 * Math.PI) / 52000;
   function loop(ts) {
-    if (lastT == null) lastT = ts;
-    rotation += ROT_SPEED * (ts - lastT); lastT = ts;
-    if (ts - lastSpawn > 700) { spawnArc(ts, rotation); lastSpawn = ts; }
+    if (lastT == null) { lastT = ts; for (let n = 1; n < BURST; n++) spawnArc(ts, rotation); }
+    rotation += ROT_SPEED * Math.min(64, ts - lastT); lastT = ts;
+    if (ts - lastSpawn > SPAWN_GAP) { spawnArc(ts, rotation); lastSpawn = ts; }
     frame(ts, rotation);
     if (running) raf = requestAnimationFrame(loop);
   }
   function start() { if (running || gone) return; running = true; lastT = null; raf = requestAnimationFrame(loop); }
   function stop() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
-  /* stopped for good once it has risen away: the leaving animation's end, not the swell-in's
-     (the globe has two animations since 1 December 2026, and the first ends at 1.2 s) */
+  /* stopped for good once it has risen away: the leaving animation's end, not the swell-in's */
   if (leaving) leaving.addEventListener('animationend', (e) => { if (e.animationName !== 'np-globe-leave') return; gone = true; stop(); });
 
   window.addEventListener('resize', resize);
