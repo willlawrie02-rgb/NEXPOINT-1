@@ -259,13 +259,13 @@
   function amountOf(period) {
     return period === 'monthly' ? '£100' : period === 'annual' ? '£1,000' : '';
   }
-  /* The bank transfer's reference is the invoice number, which exists about
-     a minute after the send (Will, 7 December 2026: the page waits for it
-     and fills it in by itself). */
-  const REF_COMING = 'Your invoice number. It will show here in about a minute.';
-  const REF_ELSEWHERE = 'Your invoice number. It is on your account page.';
-  function refHtml(reference) {
-    return reference ? '<strong>' + esc(reference) + '</strong>' : esc(REF_COMING);
+  /* A lab paying by bank transfer cannot pay before its invoice exists
+     (Will, 8 December 2026), so the step shows no bank details and no
+     reference: the invoice is emailed to it with a "View invoice and pay"
+     button, the same page its account page's button opens. */
+  function bankLine(sum) {
+    return 'Your invoice' + (sum ? ' for ' + sum : '') + ' is being emailed to you. ' +
+      'You can also pay it from your account page: choose View invoice and pay.';
   }
   function payHtml(pay, period) {
     if (!pay || typeof pay !== 'object') return '';
@@ -284,19 +284,7 @@
             'Card payments are taken securely by Stripe.</p>'
           : line('Open your account page and choose View invoice and pay.', '8px'));
     }
-    if (pay.method === 'bank') {
-      /* The pounds account as the worker labels it: the same object the
-         consultancy sign-up page draws (sign/sign.js, bankRows), a label to
-         a value, shown in the worker's order and words, then the reference. */
-      const bank = pay.bank && typeof pay.bank === 'object' && !Array.isArray(pay.bank) ? pay.bank : null;
-      const keys = bank ? Object.keys(bank).filter((k) => bank[k] != null && String(bank[k]) !== '') : [];
-      const ref = '<dt>Reference</dt><dd id="goingLiveRef">' + refHtml(pay.reference) + '</dd>';
-      return line(keys.length
-        ? 'Pay ' + (sum ? sum + ' ' : '') + 'by bank transfer, in pounds, to this account.'
-        : 'Pay ' + (sum ? sum + ' ' : '') + 'by bank transfer. The account to pay is on your invoice.') +
-        '<div style="margin-top:14px"><dl class="lread" id="goingLiveBank">' +
-        keys.map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(bank[k]) + '</dd>').join('') + ref + '</dl></div>';
-    }
+    if (pay.method === 'bank') return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">' + esc(bankLine(sum)) + '</p>';
     return '';
   }
   function payCard(pay, period) {
@@ -306,9 +294,9 @@
 
   /* The pay step (Will, 7 December 2026): what an invited lab's form turns
      into the moment it is sent, and what any visit shows while the listing
-     is being made live. No waiting words: the lab pays here, monthly by one
-     button to the card page, yearly from the bank details, whose reference
-     fills in by itself. The line under the heading is the only other thing
+     is being made live. No waiting words: monthly, the lab pays here by one
+     button to the card page; yearly, it is told its invoice is being emailed
+     (8 December 2026). The line under the heading is the only other thing
      that changes, in a box it already has. Centred words, then the card,
      then one button the card's own width. `fromSend` brings the top of the
      panel under the page's bar: the form was long, and the send button sat
@@ -341,19 +329,14 @@
     watchLive(period);
   }
 
-  /* The invoice as the worker now has it, drawn into the pay step: the
-     reference of a bank transfer, or the whole card on a visit that had no
-     send behind it. True once there is nothing more to wait for. */
+  /* The invoice as the worker now has it, drawn into the pay step on a
+     visit that had no send behind it. True once there is nothing more to
+     wait for. */
   function showInvoice(inv, period) {
     const pay = inv && inv.pay && typeof inv.pay === 'object' ? inv.pay : null;
     if (!pay) return false;
     lastPay = pay;
-    const ref = el('goingLiveRef');
-    if (ref) {
-      if (pay.method === 'bank' && pay.reference) { ref.innerHTML = refHtml(pay.reference); return true; }
-      return false;
-    }
-    if (el('goingLivePay')) return true;   /* a card: nothing in it changes */
+    if (el('goingLivePay')) return true;   /* drawn already: nothing in it changes */
     const slot = el('goingLivePaySlot');
     const how = payCard(pay, period);
     if (!slot || !how) return false;
@@ -361,7 +344,7 @@
     if (pay.method === 'card' && cardUrl(pay) && el('goingLiveAccount')) {
       el('goingLiveAccount').className = 'btn btn-outline';
     }
-    return pay.method !== 'bank' || !!pay.reference;
+    return true;
   }
 
   /* Ask every 10 seconds, for 5 minutes, whether the listing is live and
@@ -376,7 +359,7 @@
     const run = ++liveWatch;
     let left = LIVE_POLLS;
     let live = false;
-    let shown = !!el('goingLivePay') && !(el('goingLiveRef') && !(lastPay && lastPay.reference));
+    let shown = !!el('goingLivePay');
     const mineStill = () => run === liveWatch && !!el('goingLiveHead');
     const tick = async () => {
       if (!mineStill()) return;
@@ -401,7 +384,6 @@
           el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
         }
         if (!shown) {
-          if (el('goingLiveRef')) el('goingLiveRef').textContent = REF_ELSEWHERE;
           if (el('goingLiveSoon')) el('goingLiveSoon').textContent = 'Your first invoice is on your account page, with how to pay it.';
         }
         return;

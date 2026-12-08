@@ -803,14 +803,17 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     "d.going_live !== true", "'&invoice=1'",
     "Your membership is £100 a month, paid by card.", "Set up your monthly card payment", 'id="goingLiveCard"',
     "Card payments are taken securely by Stripe.", "Open your account page",
-    "by bank transfer, in pounds, to this account.", '<dt>Reference</dt><dd id="goingLiveRef">',
-    "Your invoice number. It will show here in about a minute.", "Your invoice number. It is on your account page.",
+    // a yearly lab is told its invoice is being emailed (8 December 2026)
+    "' is being emailed to you. '", "'You can also pay it from your account page: choose View invoice and pay.'",
+    'id="goingLiveEmailed"',
     "d.auto_approve === true", "d.going_live === true", "d.invited === true"]) {
     if (!lf.includes(want)) fail(`${LF}: missing "${want}" (invited labs, 3 and 7 December 2026)`);
   }
   // No waiting words on the pay step, and nothing that says the lab was approved.
   for (const gone of ["Your listing is going live", "This page will say when it is live.", "is on its way by email",
-    "your first invoice is raised", "Use your invoice number as the reference."]) {
+    "your first invoice is raised", "Use your invoice number as the reference.",
+    // no bank details and no reference on the pay step (8 December 2026)
+    "goingLiveRef", "goingLiveBank", "by bank transfer, in pounds, to this account.", "Your invoice number."]) {
     if (lf.includes(gone)) fail(`${LF}: still says "${gone}" (the form turns into the pay step, 7 December 2026)`);
   }
   for (const gone of ["Submit your listing", ">Submit<", "'Submit'"]) {
