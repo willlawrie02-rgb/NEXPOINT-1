@@ -645,6 +645,21 @@
     .navbar [data-np-account-slot] .btn-primary { padding: 0 7px; font-size: 11px; }
     html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 4px; font-size: 12px; }
   }
+  /* The bar is as wide as the page under it (Will, 8 December 2026: "the top bar should match
+     the distance between the far right end of the globe (or video) and the far left where the
+     text starts"). From 1101px the film runs one side padding past the text column on the
+     right, so the bar does too: its left edge stands on the text's left edge and its right
+     edge on the film's. On a window too narrow to leave the film a margin the film reaches
+     the window's edge, and the bar stops 12px short of it, as a floating bar must. The menu
+     under the bar keeps to the bar's width. */
+  @media (min-width: 1101px) {
+    html[data-theme="light"] .navbar { padding: 0; }
+    .navbar__inner, html[data-theme="light"] .navbar__menu {
+      max-width: none;
+      margin-left: max(var(--side-pad), calc((100% - var(--container-max)) / 2 + var(--side-pad)));
+      margin-right: max(12px, calc((100% - var(--container-max)) / 2));
+    }
+  }
 
   /* Hero — light-native: same hairline ground, dark text */
   html[data-theme="light"] .hero { background: linear-gradient(180deg, #FFFFFF 0%, var(--bg) 100%); }

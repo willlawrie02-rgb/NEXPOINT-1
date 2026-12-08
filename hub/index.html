@@ -219,6 +219,21 @@
     .hub-hero .hero-reveal { width: calc(100% + var(--side-pad)); margin-right: calc(-1 * var(--side-pad)); }
     .hub-hero .hero-film { max-width: none; }
   }
+  /* The bar is as wide as the page under it (Will, 8 December 2026: "the top bar should match
+     the distance between the far right end of the globe (or video) and the far left where the
+     text starts"). From 961px the film runs one side padding past the text column on the
+     right, so the bar does too: its left edge stands on the text's left edge and its right
+     edge on the film's. On a window too narrow to leave the film a margin the film reaches
+     the window's edge, and the bar stops 12px short of it. Inline, with the film's own rule
+     above, so the two always travel together. */
+  @media (min-width: 961px) {
+    header { padding-left: 0; padding-right: 0; }
+    header > .nav {
+      max-width: none;
+      margin-left: max(var(--side-pad), calc((100% - var(--container-max)) / 2 + var(--side-pad)));
+      margin-right: max(12px, calc((100% - var(--container-max)) / 2));
+    }
+  }
 </style>
 </head>
 <body>
