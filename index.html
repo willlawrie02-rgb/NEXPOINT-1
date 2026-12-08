@@ -1837,10 +1837,18 @@
       row.classList.toggle('has-open', !!door);
     };
     let tapped = null;
+    // A door opens for the mouse only when the mouse has really moved. When the keyboard opens
+    // a door the row shifts under a mouse that is standing still, and the browser reports that
+    // as the mouse entering another door, which would take the door back from the keyboard
+    // (8 December 2026). The whole page's pointer events say where the mouse last was.
+    let lastX = null, lastY = null, still = false;
+    const track = function (e) { still = e.clientX === lastX && e.clientY === lastY; lastX = e.clientX; lastY = e.clientY; };
+    document.addEventListener('pointerover', track, true);
+    document.addEventListener('pointermove', track, true);
     doors.forEach(function (d) {
       // pointermove as well as pointerenter: a pointer already resting on a door when the page
       // arrives never enters it, and would otherwise move about on a door that stays shut
-      const point = function (e) { if (wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
+      const point = function (e) { if (!still && wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
       d.addEventListener('pointerenter', point);
       d.addEventListener('pointermove', point);
       d.addEventListener('pointerdown', function (e) { tapped = (e.pointerType !== 'mouse' && !d.classList.contains('is-open')) ? d : null; }, true);
