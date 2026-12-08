@@ -612,13 +612,19 @@ up in order, a beat apart; the dead hold at the end is shorter.
     return wide.matches && heroSection.offsetHeight <= room && doorsSection.offsetHeight <= room;
   }
   /* How much room to hold back under the hero, so it sits above centre by half of it (Will,
-     2 December 2026). The wish follows the screen's height, 72px on a 720px screen and 122px
-     from 907px up, which starts the eyebrow where the home page's headline starts; it gives
-     way on a tight screen, so the hero never comes closer than 12px to the top bar. */
+     2 December 2026). The eyebrow starts where the home page's headline starts, and that
+     moved up on 8 December 2026 (Will: "The text and the globe could be higher, closer to
+     the bar"): 54px under the top bar, with the spare height under the hero. Only on a very
+     tall screen (from about 1050px) is the rest shared above and below, as on the home page.
+     On a tight screen there is no room to hold back and the hero is simply centred, never
+     closer than 12px to the top bar. */
+  const layTop = (el) => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
   function lift(){
     const spare = stage.offsetHeight - heroSection.offsetHeight;
-    const wish = Math.min(122, Math.max(72, window.innerHeight * 0.267 - 120));
-    return Math.max(0, Math.round(Math.min(wish, spare - 24)));
+    const eyebrow = heroSection.querySelector('.eyebrow');
+    const lead = eyebrow ? Math.max(0, layTop(eyebrow) - layTop(heroSection)) : 0;   // the eyebrow starts a little below the hero's own top
+    const top = 54 - lead + Math.max(0, (window.innerHeight - 1053) / 2);
+    return Math.max(0, Math.round(Math.min(spare - 2 * top, spare - 24)));
   }
 
   function write(p){
