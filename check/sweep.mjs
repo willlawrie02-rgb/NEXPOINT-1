@@ -407,7 +407,7 @@ for (const p of pages) {
 }
 {
   const door = read("hub/index.html");
-  const firstCard = door.match(/<img\b[^>]*src="assets\/img\/print-hub\.jpg"[^>]*>/);
+  const firstCard = door.match(/<img\b[^>]*src="assets\/img\/print-hub-printers\.jpg"[^>]*>/);
   if (firstCard && !/fetchpriority="high"/.test(firstCard[0])) fail('hub/index.html: the first hub card image should carry fetchpriority="high"');
   const thirdCard = door.match(/<img\b[^>]*src="assets\/img\/product-hub\.jpg"[^>]*>/);
   if (thirdCard && !/loading="lazy"/.test(thirdCard[0])) fail('hub/index.html: the third hub card sits below the first screen and should be lazy');
