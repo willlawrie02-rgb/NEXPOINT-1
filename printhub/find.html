@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.css">
 <script src="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="https://nexpoint.co.uk/hub/assets/site-map.js" defer></script>
-<script src="https://nexpoint.co.uk/hub/assets/match-map.js?v=20261209-invited-lede" defer></script>
+<script src="https://nexpoint.co.uk/hub/assets/match-map.js?v=20261209-find-not-sure" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
@@ -47,14 +47,26 @@
   }, 20000);
 </script>
 <style>
-  .device-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .device-card{position:relative;display:block;background:var(--surface);border:1px solid var(--border-card);border-radius:var(--radius-xl);padding:12px 12px 14px;cursor:pointer;transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease)}
+  /* three boxes since December 2026 (rigid, soft, not sure), each smaller than the two were, with a line of plain words under its name */
+  .device-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:720px}
+  .device-card{position:relative;display:block;background:var(--surface);border:1px solid var(--border-card);border-radius:var(--radius-xl);padding:10px 12px 12px;cursor:pointer;transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease)}
   .device-card:hover{border-color:var(--blue)}
   .device-card.is-on{border-color:var(--blue);background:rgba(0,92,200,.10)}
   .device-card input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
   .device-card input:focus-visible~.device-card__t{outline:2px solid var(--blue-bright);outline-offset:3px;border-radius:4px}
-  .device-card img{display:block;width:100%;height:auto;margin-bottom:8px}
+  .device-card__pic{display:flex;align-items:center;gap:2px;aspect-ratio:5/3;margin-bottom:6px}
+  .device-card__pic img{display:block;flex:1 1 0;min-width:0;width:100%;height:auto}
   .device-card__t{display:block;font:600 14px/1.3 var(--font-body);letter-spacing:normal;text-transform:none;color:var(--on-surface)}
+  .device-card__d{display:block;margin-top:3px;font:400 12px/1.45 var(--font-body);letter-spacing:normal;text-transform:none;color:var(--on-surface-var)}
+  .device-other{appearance:none;background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--blue);text-decoration:underline;cursor:pointer}
+  .device-other:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px;border-radius:3px}
+  /* a phone keeps rigid and soft side by side; not sure runs the full width beneath them, its picture beside its words */
+  @media(max-width:600px){
+    .device-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .device-card--unsure{grid-column:1/-1;display:grid;grid-template-columns:104px minmax(0,1fr);column-gap:12px;align-content:center}
+    .device-card--unsure .device-card__pic{grid-row:1/3;align-self:center;margin:0}
+    .device-card--unsure .device-card__t{align-self:end}
+  }
   /* plan 106 (D14, C9): the named sites' logos, on the cards, the pick and the map's pin cards (page-local: the shared stylesheet is cached for four hours) */
   .cap__name{display:flex;align-items:center;gap:12px;margin:0 0 16px}
   .cap__name h3{margin:0;min-width:0;overflow-wrap:anywhere}
@@ -250,12 +262,12 @@ named once the Seeker Agreement is accepted, plan 078), and one pick (plan
   (function () {
     var apex = window.NP_APEX || '';
     var srcs = [
-      '/assets/hub-account.js?v=20261209-invited-lede',
+      '/assets/hub-account.js?v=20261209-find-not-sure',
       '/hub/assets/portal.js',
       '/hub/assets/vocab.js?v=20261111-audit',
       '/hub/assets/typeahead.js?v=20261114-095',
-      '/hub/assets/typed-numbers.js?v=20261209-invited-lede',
-      '/hub/assets/find.js?v=20261209-invited-lede'
+      '/hub/assets/typed-numbers.js?v=20261209-find-not-sure',
+      '/hub/assets/find.js?v=20261209-find-not-sure'
     ];
     (function next(i) {
       if (i >= srcs.length) { done(); return; }
