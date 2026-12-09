@@ -559,9 +559,14 @@
       return;
     }
     searchTerms = d;
+    /* The Seeker Agreement's four points and a link to the full text (Terms Version 3), from
+       the account module; the whole document in its box when that module is an older copy or
+       has no points for this version. */
+    const summary = window.NPAccount && typeof NPAccount.termsSummary === 'function'
+      ? NPAccount.termsSummary('seeker', d) : '';
     el('searchTermsBlock').innerHTML =
-      '<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links"><a class="np-terms-dl" href="' + esc(API_BASE + '/terms/seeker/' + encodeURIComponent(d.version) + '.pdf') + '" download>Download a copy</a></p>' +
+      (summary || ('<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
+      '<p class="np-terms-links"><a class="np-terms-dl" href="' + esc(API_BASE + '/terms/seeker/' + encodeURIComponent(d.version) + '.pdf') + '" download>Download a copy</a></p>')) +
       '<label class="np-terms-tick"><input type="checkbox" id="searchTick"> <span>' +
       'I accept the Seeker Agreement, version ' + esc(d.version) + '</span></label>';
   }

@@ -4781,6 +4781,118 @@ async function walkAccountBoard() {
    once by the account: a dated copy beside every tick, nothing in front of an
    account already holding the version, and nobody asked to confirm an order.
    The numbers in the steps are the plan's test numbers. */
+/* Terms Version 3 (Chris's briefing, 3 December 2026): the Host and Seeker acceptance screens
+   show four points with the version beside them and a link to the full text and its PDF, not
+   the whole document in a scrolling box. A version with no points written for it (2.0 in the
+   part above) still gets the whole document, so a new version is never shown under old points. */
+async function walkTermsSummary() {
+  area = "Terms Version 3: the four points";
+  const V3 = "3";
+  const docTerms3 = (w, req) => (TERMS_ID[req.query.layer]
+    ? [200, { ok: true, id: TERMS_ID[req.query.layer], layer: req.query.layer, version: V3, effective_at: "2026-12-08",
+      title: "Walk", body_md: docBody(req.query.layer) }]
+    : [422, { error: "unknown layer" }]);
+  const state3 = (over = {}) => Object.assign({
+    platform: HELD(TERMS_ID.platform, V3), host: { id: TERMS_ID.host, version: V3, accepted: false },
+    seeker: { id: TERMS_ID.seeker, version: V3, accepted: false } }, over);
+  const world3 = (over) => {
+    const w = newWorld(Object.assign({ user: USER, terms: state3() }, over));
+    w.api["GET /terms/current"] = docTerms3;
+    w.api["POST /listings/search"] = () => [200, { ok: true, search_id: 77, matches: MATCHES, no_match: false,
+      seeker_point: { lat: 53.8, lng: -1.55 }, region: "uk", region_unknown: false }];
+    w.api["GET /opportunities/briefs"] = () => [200, { ok: true, briefs: BRIEFS }];
+    return w;
+  };
+  const points = async (page, box, layer, name, first) => {
+    await page.waitForSelector(`${box} [data-np-terms-summary="${layer}"]`);
+    const text = await page.textContent(box);
+    has(text, `The ${name} in short`, "the heading");
+    has(text, "Version 3", "the version beside the points");
+    has(text, first, "the first point");
+    eq(await page.locator(`${box} [data-np-terms-summary="${layer}"] ol li`).count(), 4, "points");
+    eq(await page.locator(`${box} .terms-scroll`).count(), 0, "a scrolling box");
+    eq(text.includes(DOC_WORDS[layer]), false, "the whole document on screen");
+    has(text, `These points are a summary. What you accept is the full ${name}`, "the summary line");
+    eq(await page.getAttribute(`${box} .np-terms-summary-note a[target=_blank]`, "href"),
+      `https://nexpoint.co.uk/hub/terms/#${layer}`, "Read the full text");
+    has(await page.textContent(`${box} .np-terms-summary-note a[target=_blank]`), `Read the full ${name}`, "the link's words");
+    eq(await page.getAttribute(`${box} a.np-terms-dl`, "href"), `https://api.nexpoint.co.uk/terms/${layer}/3.pdf`, "Download a copy");
+    has(text, `I accept the ${name}, version 3`, "the tick");
+    if (SHOTS) {
+      await page.evaluate(() => document.fonts && document.fonts.ready);
+      await page.locator(box).first().evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await page.locator(box).first().screenshot({ path: join(SHOTS, `v3-points-${layer}-${box.replace(/[^a-z]/gi, "")}.png`) });
+    }
+  };
+
+  {
+    const world = world3();
+    const { context, page, errors } = await visit(world);
+    await step("the find form: the Seeker Agreement as four points and a link to the full text, and the tick still searches", async () => {
+      await page.goto(`${PRINT}/find.html`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForSelector("#findForm");
+      await page.click(deviceBox("rigid"));
+      await page.fill("#fQuantity", "200");
+      await page.click("#findSubmit");
+      await page.waitForSelector("#stepTerms:not([hidden]) #searchTick");
+      await points(page, "#stepTerms", "seeker", "Seeker Agreement", "It costs you nothing.");
+      has(await page.textContent("#stepTerms"), "Keep to the rules.", "the fourth point");
+      await page.check("#searchTick");
+      await page.click("#searchAccept");
+      await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");
+      eq(apiCalls(world, "POST /listings/search")[0].body.terms_version_id, TERMS_ID.seeker, "the version sent");
+    });
+    clean(world, errors, "the find form on Version 3");
+    await context.close();
+  }
+  {
+    const world = world3();
+    const { context, page, errors } = await visit(world);
+    await step("the board: a request on a SEEKING card draws the Host Agreement as four points (the shared block)", async () => {
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForFunction(() => document.querySelectorAll("#grid .op").length === 5, null, { timeout: 8000 });
+      await page.click('#grid .op[data-ref="BRIEF NX-2625"]');
+      await page.click('#briefContent [data-id="nx-2625"]');
+      await points(page, "[data-np-terms]", "host", "Host Agreement", "What it costs.");
+      has(await page.textContent("[data-np-terms]"), "Where the risk sits.", "the fourth point");
+    });
+    clean(world, errors, "the board on Version 3");
+    await context.close();
+  }
+  {
+    const world = world3();
+    world.api["GET /listings/mine"] = () => [200, { ok: true, listing: { id: "listing-1", hub: "print", status: "live" },
+      live: { id: 2, listing_id: "listing-1", revision_no: 2, status: "approved", address_line: "1 Works Road", town: "Leeds",
+        postcode: "LS1 1AA", country: "United Kingdom", lat: 53.8, lng: -1.55, geocoded_at: "2026-10-01T09:00:00Z", ships_to: ["uk"],
+        services: [], quality_notes: "ISO 13485", billing_period: "annual", attributes: {}, materials_all: ["pa12_nylon12"],
+        processes_all: ["mjf"], min_lead_time_days: 5, submitted_at: "2026-10-01T09:00:00Z",
+        machines: [{ revision_id: 2, position: 0, name: "HP MJF 5200", materials: ["pa12_nylon12"], count: 2, lead_time_days: 5,
+          notes: null, attributes: { monthly_capacity: 400 } }] },
+      pending: null, status: "live", host_terms_accepted_version_id: null,
+      membership: { billed: true, period: "annual", rate: 1000 }, pending_changes: [] }];
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 3, live_revision_id: 3, revision_no: 3,
+      status: "live", geocoded: true, live_now: [{ field: "lead_time_days", machine: "HP MJF 5200", before: 5, after: 4, review: false }], waiting: [] }];
+    const { context, page, errors } = await visit(world);
+    await step("the listing form: the Host Agreement as four points, and the tick sends the version", async () => {
+      await page.goto(`${PRINT}/offer.html`);
+      await page.waitForSelector("#listingForm");
+      await page.waitForSelector("#hostTermsBlock #hostTick");
+      await points(page, "#hostTermsBlock", "host", "Host Agreement", "What it costs.");
+      has(await page.textContent("#hostTermsBlock"), "A subscription of £1,000 a year or £100 a month", "the figures, to a signed-in host");
+      await page.fill("#m-1-lead", "4");
+      await page.check("#hostTick");
+      await page.click("#listingSubmit");
+      await until(() => apiCalls(world, "POST /listings").length === 1, "the save");
+      eq(apiCalls(world, "POST /listings")[0].body.terms_version_id, TERMS_ID.host, "the version");
+    });
+    clean(world, errors, "the listing form on Version 3");
+    await context.close();
+  }
+}
+
 async function walkTerms() {
   area = "Terms 2.0 (plan 078)";
   const SEARCH_OK = () => [200, { ok: true, search_id: 77, matches: MATCHES, no_match: false,
@@ -8788,11 +8900,12 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, wa
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountBoard) + 1, 0, walkTerms);
 /* The account page on the worker's months and the declaration page (plan 106) walk straight after the terms. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkTermsSummary);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkPlan106);
 /* The Consultancy agreements page (plan 086) walks straight after the Inbox and System. */
 if (ONLY !== "public") parts.splice(parts.indexOf(walkInboxAndSystem) + 1, 0, walkConsultancy);
 if (ONLY === "sign") parts.splice(0, parts.length, walkSign);
-if (ONLY === "terms") parts.splice(0, parts.length, walkTerms);
+if (ONLY === "terms") parts.splice(0, parts.length, walkTerms, walkTermsSummary);
 if (process.env.WALK_PARTS) {
   const named = process.env.WALK_PARTS.split(",").map((n) => n.trim()).filter(Boolean);
   const unknown = named.filter((n) => !parts.some((p) => p.name === n));

@@ -848,7 +848,95 @@
   }
   A.termsDownloadLink = downloadLink;
 
-  /* The block every act shares: the whole document, Download a copy and the
+  /* What the acceptance screen shows for each document (Terms Version 3 briefing, Chris,
+     3 December 2026): four points, the version beside them, and a link to the full text and its
+     PDF, in place of the whole agreement in a scrolling box. The points are a summary and are
+     not part of the agreement the tick accepts: they are kept per version, and a version with
+     no points here gets the whole document as before, so a new version is never shown under
+     points written for an older one. The Platform Terms keep their link and tick. */
+  const TERMS_SUMMARY = {
+    host: {
+      '3': [
+        ['What it costs.', 'A subscription of £1,000 a year or £100 a month, plus a share of what each introduced ' +
+          'customer buys from you, measured on invoice value excluding sales taxes and shipping. It is 6% in the first ' +
+          'year, then 5%, 4%, 3% and 2% in the fifth year, and nothing after that. Each customer’s five years ' +
+          'start from its first order.'],
+        ['What you do.', 'Tell us each month what introduced customers ordered (or on another cycle we agree), and ' +
+          'pay our invoices on time. Work that starts from the portal stays portal business, even if the customer ' +
+          'later comes to you directly.'],
+        ['What we do not do.', 'We introduce companies to each other. We do not guarantee any introduction, or the ' +
+          'quality, timescales, honesty or ability to pay of the company you meet. Check each company yourself ' +
+          'before you accept an introduction and before you supply it.'],
+        ['Where the risk sits.', 'Your work, products and quality are your responsibility. You hold adequate ' +
+          'insurance, and you cover us for claims that arise from your work.']
+      ]
+    },
+    seeker: {
+      '3': [
+        ['It costs you nothing.', 'Seekers do not pay NexPoint, provided you keep to the rules below. The provider ' +
+          'you pick sees your company’s name with your request, and your contact details are shared only when ' +
+          'it accepts.'],
+        ['Names are for an introduction.', 'For twelve months from the last time the portal shows you a company’s ' +
+          'name, deal with it about that work only through an introduction. A company you already dealt with before ' +
+          'is not affected: tell us.'],
+        ['The decisions are yours.', 'We introduce and do not recommend, check or guarantee any provider or ' +
+          'introduction, including its quality, timescales, honesty or ability to deliver. Do your own checks and ' +
+          'decide whether its offering fits your purpose.'],
+        ['Keep to the rules.', 'Keep what you learn about other companies confidential and make sure what you send ' +
+          'us is accurate. If you deal around an introduction, break that confidentiality or send something that ' +
+          'leads to a claim, you will compensate us.']
+      ]
+    }
+  };
+  /* The styles ride with this file, which every page loads by a versioned link, so a browser
+     holding an older portal.css (cached for hours) still draws the points properly. */
+  function summaryStyles() {
+    if (document.getElementById('np-terms-summary-css')) return;
+    const s = document.createElement('style');
+    s.id = 'np-terms-summary-css';
+    s.textContent =
+      '.np-terms-summary{border:1px solid var(--border-card,#E2E8F0);border-radius:var(--radius-lg,12px);' +
+        'background:var(--bg-alt,#F5F7FA);padding:14px 16px;margin:14px 0;font-size:13.5px;line-height:1.55;' +
+        'color:var(--on-surface,#1E293B)}' +
+      '.np-terms-summary-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;' +
+        'gap:4px 12px;margin:0 0 8px}' +
+      '.np-terms-summary-head strong{font:600 14.5px/1.3 var(--font-display,Montserrat,sans-serif);color:#0E1626}' +
+      '.np-terms-summary-version{font-size:12.5px;color:var(--on-surface-var,#64748B)}' +
+      '.np-terms-summary ol{margin:0 0 10px;padding-left:20px}' +
+      '.np-terms-summary li{margin-bottom:7px}' +
+      '.np-terms-summary li strong{color:#0E1626}' +
+      '.np-terms-summary-note{margin:0;font-size:12.5px;color:var(--on-surface-var,#64748B)}' +
+      '.np-terms-summary-note a{color:var(--blue,#005CC8);font-weight:600}';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  /* The points for a stored version as HTML, or '' when this version has none (the caller then
+     shows the whole document). `doc` is GET /terms/current's answer: {id, version, body_md}. */
+  A.termsSummary = function (layer, doc) {
+    const points = doc && TERMS_SUMMARY[layer] && TERMS_SUMMARY[layer][String(doc.version)];
+    if (!points) return '';
+    summaryStyles();
+    const name = LAYER_NAME[layer] || 'terms';
+    return '<div class="np-terms-summary" data-np-terms-summary="' + esc(layer) + '">' +
+      '<p class="np-terms-summary-head"><strong>The ' + esc(name) + ' in short</strong>' +
+        '<span class="np-terms-summary-version">Version ' + esc(doc.version) + '</span></p>' +
+      '<ol>' + points.map(function (p) {
+        return '<li><strong>' + esc(p[0]) + '</strong> ' + esc(p[1]) + '</li>';
+      }).join('') + '</ol>' +
+      '<p class="np-terms-summary-note">These points are a summary. What you accept is the full ' + esc(name) + ': ' +
+        '<a href="' + TERMS_PAGE + '#' + esc(layer) + '" target="_blank" rel="noopener">Read the full ' + esc(name) +
+        '</a> · ' + downloadLink(layer, doc.version) + '</p>' +
+      '</div>';
+  };
+  /* The document's body for the acceptance screen: the points when this version has them,
+     otherwise the whole text in its scrolling box with the download link, as before. */
+  A.termsBody = function (layer, doc) {
+    return A.termsSummary(layer, doc) ||
+      ('<div class="terms-scroll">' + markdownLite(doc.body_md) + '</div>' +
+       '<p class="np-terms-links">' + downloadLink(layer, doc.version) + '</p>');
+  };
+
+  /* The block every act shares: the document (its four points with a link to
+     the full text from Version 3, A.termsBody), Download a copy and the
      tick, or when the account already holds the version the held line (host)
      or nothing (seeker). Resolves `{ok, id, version, held}`; the caller sends
      the id only when `held` is false, and only once the tick is set
@@ -882,8 +970,7 @@
     }
     if (A.terms && A.terms[layer]) A.terms[layer] = { id: d.id, version: d.version, accepted: false };
     target.innerHTML = (o.note ? '<p class="np-sign-error" style="display:block">' + esc(o.note) + '</p>' : '') +
-      '<div class="terms-scroll">' + markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + downloadLink(layer, d.version) + '</p>' +
+      A.termsBody(layer, d) +
       '<label class="np-terms-tick"><input type="checkbox" data-np-terms-tick> <span>' +
       esc('I accept the ' + name + ', version ' + d.version) + '</span></label>';
     return { ok: true, id: d.id, version: d.version, held: false };

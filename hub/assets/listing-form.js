@@ -1011,12 +1011,20 @@
     termsRequired = true;
     settledRow(false);
     el('hostTermsBlock').innerHTML =
-      '<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>' +
+      hostTermsBody(d) +
       '<label class="np-terms-tick"><input type="checkbox" id="hostTick"> <span>' +
       'I accept the Host Agreement, version ' + esc(d.version) + '</span></label>';
   }
   const TERMS_PAGE = 'https://nexpoint.co.uk/hub/terms/#host';
+  /* The Host Agreement's four points and a link to the full text (Terms Version 3), from the
+     account module; the whole document in its box when that module is an older copy or has
+     no points for this version. */
+  function hostTermsBody(d) {
+    const summary = window.NPAccount && typeof NPAccount.termsSummary === 'function'
+      ? NPAccount.termsSummary('host', d) : '';
+    return summary || ('<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
+      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>');
+  }
   function hostDownload(version) {
     const base = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.nexpoint.co.uk';
     return '<a class="np-terms-dl" href="' + esc(base + '/terms/host/' + encodeURIComponent(version) + '.pdf') + '" download>Download a copy</a>';
@@ -1357,8 +1365,7 @@
       return;
     }
     legacyTermsId = d.id;
-    el('hostTermsBlock').innerHTML = '<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>' +
+    el('hostTermsBlock').innerHTML = hostTermsBody(d) +
       '<label class="np-terms-tick"><input type="checkbox" id="hostTick" required> <span>I accept the Host Agreement, version ' +
       esc(d.version) + '</span></label>';
     if (btn) btn.disabled = false;
