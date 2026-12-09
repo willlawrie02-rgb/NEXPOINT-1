@@ -1032,6 +1032,15 @@
   @media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
     html.js-hero-pin .hero { justify-content: center; }
     html.js-hero-pin .hero::after { content: ""; flex: 0 1 240px; }
+    /* The numbers come up under the hero (Will, 9 December 2026: the band "should be pushed up,
+       along with everything below it", as the Global Portal's doors were the same morning).
+       Where the screen has room for the hero and the band together, the pinned hero gives up
+       the band's height at its foot and the band waits at the bottom of the screen (sticky to
+       the bottom) all through the reveal; when the hero lets go the band is exactly under it,
+       so the two leave together and everything after follows straight on. The script sets
+       html.js-proof-up and --proof-h only when both fit with room to spare. */
+    html.js-hero-pin.js-proof-up .hero { height: calc(100vh - var(--proof-h, 0px)); height: calc(100svh - var(--proof-h, 0px)); }
+    html.js-hero-pin.js-proof-up .proof { position: sticky; bottom: 0; z-index: 2; }
   }
   .hero__sub { font: 400 clamp(16px, 1.35vw, 19px)/1.5 var(--font-body); max-width: 520px; }
   .hero__hint { font-size: 14px; }
@@ -1999,6 +2008,22 @@
     const NAV = 84;                      // the hero's padding-top, the fixed nav's height
 
     let pinned = false, target = 0, cur = -1, raf = 0, lastState = '';
+    // the numbers band under the hero: up beside it while it is pinned, where both fit
+    const proof = document.querySelector('.proof');
+    const sideBySide = window.matchMedia('(min-width: 1101px)');
+    const PROOF_ROOM = 32;               // at least this much between the foot of the hero and the band
+    let proofUp = false;
+    // the foot of what the hero shows, from its top: the words, the film's box and the globe
+    // standing over it (centred on the box, and taller than it), read from layout, not from
+    // the reveal's moving transforms
+    function heroFoot() {
+      const top = stage.getBoundingClientRect().top;
+      const copy = stage.querySelector('.hero__inner > :first-child');
+      const b = box.getBoundingClientRect();
+      const words = copy ? copy.getBoundingClientRect().bottom : 0;
+      const globeFoot = (b.top + b.bottom) / 2 + globe.offsetHeight / 2;
+      return Math.max(words, b.bottom, globeFoot) - top;
+    }
 
     function fits() {
       const inner = stage.querySelector('.hero__inner');
@@ -2056,6 +2081,10 @@
     function apply() {
       const want = fits();
       if (want !== pinned) { pinned = want; root.classList.toggle('js-hero-pin', pinned); }
+      const ph = proof ? proof.offsetHeight : 0;
+      const up = pinned && sideBySide.matches && !!proof && heroFoot() + PROOF_ROOM + ph <= window.innerHeight;
+      if (up) root.style.setProperty('--proof-h', ph + 'px');
+      if (up !== proofUp) { proofUp = up; root.classList.toggle('js-proof-up', up); }
       readTarget();
       cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it
       if (!raf) raf = requestAnimationFrame(tick);
