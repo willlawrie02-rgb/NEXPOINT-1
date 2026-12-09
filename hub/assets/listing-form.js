@@ -237,6 +237,22 @@
   }
   function goingLive(d) { return !!(d && d.going_live === true && !d.live); }
 
+  /* The page's own line under the heading says NexPoint reviews every host
+     before its listing goes live. For an invited lab's first listing that
+     is not so (Will, 9 December 2026, from the walk with a pretend lab), so
+     the sentence is left out while that is the face, and put back for every
+     other. The line is the offer page's `[data-review-line]`; a page from
+     before this has none, and nothing changes. */
+  let reviewLineText = null;
+  function setReviewLine(invited) {
+    const el = document.querySelector('[data-review-line]');
+    if (!el) return;
+    if (reviewLineText === null) reviewLineText = el.textContent;
+    el.textContent = invited
+      ? reviewLineText.replace(/\s*NexPoint reviews every host before its listing goes live\./, '')
+      : reviewLineText;
+  }
+
   /* The card link is the only address this page takes from an answer and
      makes a link of, so it is held to the payment pages of the firm that
      takes the cards (Will, 4 December 2026: monthly is paid by card). It may
@@ -1276,6 +1292,7 @@
       /* An invited lab's first listing (3 December 2026): live and invoiced
          on the send, so the page says so and how the invoice is paid. */
       else if (d.auto_approve === true) {
+        setReviewLine(true);
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
         renderGoingLive(lastPay, null, true, payload.billing_period || '');
       } else renderSuccess();
@@ -1471,6 +1488,7 @@
   function route(d) {
     mine = d;
     resetPanelState();
+    setReviewLine(invitedFirst(d) || goingLive(d));
     const status = d.status || 'none';
     /* Sent by an invited lab and being made live: its own face, whatever
        status the listing is passing through (3 December 2026). */
