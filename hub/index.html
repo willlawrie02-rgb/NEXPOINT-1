@@ -82,10 +82,20 @@
      up the same room and never reaches past the top of the stage. */
   html.np-swap-on .np-swap__hero { padding-bottom: var(--np-up, 0px); }
   html.np-swap-on.np-reveal .hub-hero .hero-globe { height: min(125%, 560px, calc(100vh - 150px - var(--np-up, 0px))); height: min(125%, 560px, calc(100svh - 150px - var(--np-up, 0px))); }
-  /* the doors do not travel: they are already in place under the hero and only fade up
+  /* without the peek (below) the doors do not travel: they are already in place under the hero and only fade up
      (--np-a, per piece), the heading first and then the four cards left to right, a beat apart */
   html.np-swap-on .np-swap__doors { z-index: 1; }
   html.np-swap-on .np-swap__doors [data-np-arrive] { opacity: var(--np-a, 0); }
+  /* The peek (Will, 9 December 2026: the white under the hero "needs to be filled ... maybe
+     just have the top hubs in view"). Where the screen has room under the hero for the doors'
+     heading and the top of the doors, the doors stand there from the start instead of fading
+     up later: they rise with the hero as one page (--np-dy, written by the script, keeps them
+     a set gap under it), then carry on up into their place as the hero dissolves, so the two
+     still never sit over each other. On a screen without that room the hero is centred and
+     the doors fade up as before. */
+  html.np-swap-on .np-swap__stage.is-peek .np-swap__doors { transform: translate3d(0, var(--np-dy, 0px), 0); }
+  html.np-swap-on .np-swap__stage.is-peek .np-swap__doors [data-np-arrive] { opacity: 1; }
+  html.np-swap-on .np-swap__stage.is-peek.is-swapping .np-swap__doors { will-change: transform; }
   html.np-swap-on .np-swap__stage.is-swapping .np-swap__hero,
   html.np-swap-on .np-swap__stage.is-swapping [data-np-lift] { will-change: transform, opacity; }
   html.np-swap-on .np-swap__stage.is-swapping [data-np-arrive] { will-change: opacity; }
@@ -749,6 +759,11 @@ up in order, a beat apart; the dead hold at the end is shorter.
   ARRIVE.forEach((l) => l.el.setAttribute('data-np-arrive', ''));
 
   let on = false, revealed = false, target = 0, cur = -1, btn = 0, raf = 0, glide = null, lastState = '';
+  /* the peek: whether the doors stand under the hero from the start, how far down they stand
+     then (peekDrop), how far the hero panel rises (a third of the stage) and where the hero
+     ends, all measured in apply() */
+  const PEEK_GAP = 64;   // from the bottom of the hero to the doors' heading
+  let peek = false, peekDrop = 0, heroRise = 0, heroEnd = 0;
 
   const headH = () => (head ? head.offsetHeight : 73);
   const travel = () => Math.max(1, track.offsetHeight - stage.offsetHeight);
@@ -774,8 +789,26 @@ up in order, a beat apart; the dead hold at the end is shorter.
     return Math.max(0, Math.round(Math.min(spare - 2 * top, spare - 24)));
   }
 
+  function measurePeek(){
+    const s0 = layTop(stage);
+    heroEnd = layTop(heroSection) + heroSection.offsetHeight - s0;
+    const doorsTop = layTop(doorsSection) - s0;
+    const row = doorsSection.querySelector('.doors--four');
+    const rowLead = row ? layTop(row) - layTop(doorsSection) : 0;   // the heading and the gap under it
+    const room = stage.offsetHeight - heroEnd - PEEK_GAP;
+    peek = room >= rowLead + 56;                     // the whole heading and at least 56px of the doors
+    peekDrop = Math.max(0, heroEnd + PEEK_GAP - doorsTop);
+    heroRise = 0.33 * stage.offsetHeight;
+    stage.classList.toggle('is-peek', peek);
+    if (!peek) doorsPanel.style.removeProperty('--np-dy');
+  }
+
   function write(p){
     const h = easeInOut(win(p, HOLD_IN, 0.44));      // the hero's shared rise, a third of the stage
+    if (peek) {                                      // the doors keep under the hero as it rises, then go on up into place
+      const dy = Math.max(0, peekDrop - heroRise * h) * (1 - easeInOut(win(p, 0.36, 0.68)));
+      doorsPanel.style.setProperty('--np-dy', dy.toFixed(1) + 'px');
+    }
     const n = btn * (1 - win(p, 0, 0.22));           // Next: there once the film is, gone as the swap starts
     const s = stage.style;
     s.setProperty('--np-h', h.toFixed(4));
@@ -861,12 +894,15 @@ up in order, a beat apart; the dead hold at the end is shorter.
         stage.removeAttribute('data-sc-verify-state');
         stage.removeAttribute('data-sc-verify-hold');
         heroPanel.inert = false; doorsPanel.inert = false;
+        stage.classList.remove('is-peek'); peek = false;
+        doorsPanel.style.removeProperty('--np-dy');
         if (next) next.classList.add('is-hidden');
         lastState = '';
       }
     }
     if (!on) return;
     stage.style.setProperty('--np-up', lift() + 'px');
+    measurePeek();
     readTarget();
     cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it
     if (!raf) raf = requestAnimationFrame(tick);
@@ -884,6 +920,13 @@ up in order, a beat apart; the dead hold at the end is shorter.
   window.addEventListener('load', apply);   // images settle after load and can change a panel's height
   if (wide.addEventListener) wide.addEventListener('change', apply); else wide.addListener(apply);
   if (next) next.addEventListener('click', () => { if (on && revealed) glideTo(1, 1500); });
+  /* a click on the doors standing under the hero (they sit behind the hero's panel until the
+     swap) does what Next does */
+  heroPanel.addEventListener('click', (e) => {
+    if (!on || !peek || !revealed || cur > 0.05) return;
+    if (e.target.closest('a, button, input, select, textarea, iframe, video')) return;
+    if (e.clientY - stage.getBoundingClientRect().top > heroEnd) glideTo(1, 1500);
+  });
   apply();
   /* the swap waits for the film: the globe's leaving and the film's arrival are CSS
      animations started on load (portal.css), and the film's end is the cue */
