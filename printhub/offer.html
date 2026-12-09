@@ -143,7 +143,7 @@ fee) so a host knows the structure before committing.
     <span class="eyebrow"><span class="live-dot"></span>I have capacity</span>
     <h1>Own 3D printers? <em>Host work for the network.</em></h1>
     <p class="lede">List your spare 3D print capacity, and the clinics and labs that need it can pick you directly.</p>
-    <p class="lede">Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.</p>
+    <p class="lede" data-review-line>Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.</p>
   </div>
 </section>
 
@@ -239,13 +239,13 @@ fee) so a host knows the structure before committing.
   (function () {
     var apex = window.NP_APEX || '';
     var srcs = [
-      '/assets/hub-account.js?v=20261209-terms-summary',
+      '/assets/hub-account.js?v=20261209-invited-lede',
       '/hub/assets/portal.js',
       '/hub/assets/vocab.js',
       '/hub/assets/typeahead.js?v=20261114-095',
       '/hub/assets/world-map.js',
-      '/hub/assets/typed-numbers.js?v=20261209-terms-summary',
-      '/hub/assets/listing-form.js?v=20261209-terms-summary'
+      '/hub/assets/typed-numbers.js?v=20261209-invited-lede',
+      '/hub/assets/listing-form.js?v=20261209-invited-lede'
     ];
     (function next(i) {
       if (i >= srcs.length) { done(); return; }
