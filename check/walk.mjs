@@ -2289,8 +2289,10 @@ async function walkFindMap() {
   await context.close();
 }
 
-/* The two picture boxes (plan 080): rigid or soft decides who can appear, on
-   both hubs, and material and process are optional extras. The vocabulary
+/* The picture boxes (plan 080): rigid or soft decides who can appear, on
+   both hubs, and material and process are optional extras. A third box, Not
+   sure, searches both and opens two short questions, and a recurring ask says
+   how its batches arrive (the demo calls, December 2026). The vocabulary
    stub answers nothing, so this runs on vocab.js's seed. A box is clicked on
    its picture, as a person does: the radio itself is one invisible pixel. */
 function deviceBox(type) { return `.device-card:has(#fDevice-${type})`; }
@@ -2333,11 +2335,23 @@ async function onScreen(page, selector, what) {
 }
 
 async function walkFindDevice() {
-  area = "Finding capacity: rigid or soft, in two picture boxes";
+  area = "Finding capacity: rigid, soft or not sure, in three picture boxes";
   const world = newWorld({ user: USER });
   const { context, page, errors } = await visit(world);
   const activeId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
   const litBoxes = () => page.$$eval("#fDevice .device-card.is-on input", (els) => els.map((e) => e.value));
+  /* WALK_SHOTS: a picture of the form's panel as it stands, for reading by eye. */
+  const snap = async (name) => {
+    if (!SHOTS) return;
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: join(SHOTS, `find-${name}.png`), fullPage: true });
+  };
+  const LINES = [
+    "A firm shell that supports the foot, like polypropylene or nylon. It can still flex a little.",
+    "A cushioning insole that gives under the foot, like EVA or TPU.",
+    "We search both, and ask you two short questions.",
+  ];
 
   /* The landing card's words differ by hub since 9 November 2026: the 3D Print
      Hub's are Chris's own (his Word document of that day, website commit
@@ -2349,33 +2363,40 @@ async function walkFindDevice() {
   };
   for (const [hub, key, origin, site] of [["3D Print Hub", "print", PRINT, "site"], ["Mill Hub", "mill", MILL, "cell"]]) {
     await openFindForm(page, `${origin}/find.html`);
-    await step(`${hub}: the two boxes come first, nothing chosen, each with its one picture and its name`, async () => {
+    await step(`${hub}: the three boxes come first, nothing chosen, each with its picture, its name and a line of plain words`, async () => {
       await page.waitForFunction(() => [...document.querySelectorAll(".device-card img")].every((i) => i.complete));
       const boxes = await page.$$eval("#fDevice .device-card", (els) => els.map((c) => ({
         value: c.querySelector('input[type="checkbox"]').value, checked: c.querySelector("input").checked,
-        title: c.querySelector(".device-card__t").textContent, words: c.textContent,
+        title: c.querySelector(".device-card__t").textContent, line: c.querySelector(".device-card__d").textContent, words: c.textContent,
         pics: [...c.querySelectorAll("img")].map((i) => i.getAttribute("src")),
         widths: [...c.querySelectorAll("img")].map((i) => i.naturalWidth),
       })));
-      eq(boxes.map((b) => b.value), ["rigid", "soft"], "the tick boxes");
-      eq(boxes.map((b) => b.checked), [false, false], "nothing chosen to begin with");
-      eq(boxes.map((b) => b.title), ["Rigid shell", "Soft insole"], "the names");
-      eq(boxes.map((b) => b.words), ["Rigid shell", "Soft insole"], "no other words in a box");
+      eq(boxes.map((b) => b.value), ["rigid", "soft", "unsure"], "the tick boxes");
+      eq(boxes.map((b) => b.checked), [false, false, false], "nothing chosen to begin with");
+      eq(boxes.map((b) => b.title), ["Rigid shell", "Soft insole", "Not sure"], "the names");
+      eq(boxes.map((b) => b.line), LINES, "the line under each name");
+      eq(boxes.map((b) => b.words), boxes.map((b) => b.title + b.line), "no other words in a box");
       eq(boxes[0].pics, ["assets/img/insole-rigid-three-quarter.webp"], "the rigid picture");
       eq(boxes[1].pics, ["assets/img/insole-soft-full-foot.webp"], "the soft picture");
+      eq(boxes[2].pics, ["assets/img/insole-rigid-three-quarter.webp", "assets/img/insole-soft-full-foot.webp"], "not sure shows both pictures");
       for (const b of boxes) if (!b.widths.every((w) => w > 0)) throw new Error(`a ${b.value} picture did not load: ${b.widths}`);
       has(await page.textContent("#fDeviceLabel"), "What do you need made?", "the question");
       eq(await page.$eval("#findForm .form-grid .field", (f) => !!f.querySelector("#fDevice")), true, "the boxes are the first field");
-      has(await page.$eval("#fDevice", (g) => g.closest(".field").querySelector(".np-hint").textContent), "Choose one or both.", "the hint");
+      const hints = await page.$eval("#fDevice", (g) => [...g.closest(".field").querySelectorAll(".np-hint")].map((h) => h.textContent));
+      eq(hints, ["Choose one or both. If you cannot say which, choose Not sure.",
+        "Need something else, such as an AFO or a socket? Tell the desk and we will route it by hand."], "the two hints");
+      eq(await page.$$eval("#fFileField, #fTodayField, #fBatchField, #fBatchEveryField", (els) => els.map((e) => e.hidden)),
+        [true, true, true, true], "the extra questions stay shut until they are needed");
+      await snap(`${key}-desktop-start`);
       eq(await page.getAttribute("#fDevice", "role"), "group", "the group's role");
       return eq(await page.getAttribute("#fDevice", "aria-labelledby"), "fDeviceLabel", "the group's name");
     });
     await step(`${hub}: a box's words keep their own case, not the label capitals`, async () => {
       /* textContent hides capitals, and portal.css capitalises any label in a .field. */
-      const styles = await page.$$eval(".device-card__t", (els) => els.map((e) => {
+      const styles = await page.$$eval(".device-card__t, .device-card__d", (els) => els.map((e) => {
         const s = getComputedStyle(e); return [s.textTransform, s.letterSpacing];
       }));
-      eq(styles.length, 2, "the words in the two boxes");
+      eq(styles.length, 6, "the name and the line in each of the three boxes");
       for (const s of styles) eq(s, ["none", "normal"], "the computed text-transform and letter-spacing");
     });
     await step(`${hub}: the material is optional, in the hub's own words`, async () => {
@@ -2388,9 +2409,24 @@ async function walkFindDevice() {
       return has(await page.textContent("#step2 .hint"),
         "Ranked by fit: capacity, location and lead time, and the material if you named one. The three that fit best are named. Pick one.", "the results hint");
     });
-    await step(`${hub}: at phone width the boxes stay side by side and nothing runs off the screen`, async () => {
+    await step(`${hub}: the boxes are smaller than the two were: three in a row, no wider than 720 pixels in all`, async () => {
+      const m = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll(".device-card")].map((c) => c.getBoundingClientRect());
+        return { row: cards.every((c) => Math.round(c.top) === Math.round(cards[0].top)), wide: Math.round(document.getElementById("fDevice").getBoundingClientRect().width),
+          card: Math.round(cards[0].width), same: cards.every((c) => Math.round(c.width) === Math.round(cards[0].width)) };
+      });
+      eq([m.row, m.same], [true, true], "three in one row, all one width");
+      if (m.wide > 720 || m.card > 240) throw new Error(`the boxes are ${m.wide}px in all and ${m.card}px each`);
+    });
+    await step(`${hub}: at phone width rigid and soft stay side by side, not sure runs beneath them, and nothing runs off the screen`, async () => {
       await page.setViewportSize({ width: 375, height: 740 });
       await page.waitForTimeout(150);
+      await snap(`${key}-phone-start`);
+      const under = await page.evaluate(() => {
+        const [a, b, c] = [...document.querySelectorAll(".device-card")].map((x) => x.getBoundingClientRect());
+        return c.top >= a.bottom && Math.round(c.left) === Math.round(a.left) && Math.round(c.right) === Math.round(b.right);
+      });
+      eq(under, true, "not sure beneath the two, the full width");
       const m = await page.evaluate(() => {
         const [a, b] = [...document.querySelectorAll(".device-card")].map((c) => c.getBoundingClientRect());
         const small = [...document.querySelectorAll(".field input, .field select, .field textarea")]
@@ -2501,6 +2537,109 @@ async function walkFindDevice() {
     const body = await searchAsked(page, world);
     return eq(body.materials, ["tpu", "nylon 12 blend"], "the materials");
   });
+  for (const [hub, key, origin, verb] of [["3D Print Hub", "print", PRINT, "print"], ["Mill Hub", "mill", MILL, "mill"]]) {
+    await step(`${hub}: Not sure clears the other boxes, opens its two questions and searches both`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("rigid"));
+      await page.click(deviceBox("unsure"));
+      eq(await litBoxes(), ["unsure"], "only not sure lit");
+      eq(await page.$$eval("#fFileField, #fTodayField", (els) => els.map((e) => e.hidden)), [false, false], "the two questions open");
+      has(await page.textContent("#fFileLabel"), `Do you have a file ready to ${verb}? (optional)`, "the file question, in the hub's own verb");
+      has(await page.textContent('label[for="fToday"]'), "What do you make it from today? (optional)", "the second question");
+      const body = await searchAsked(page, world);
+      eq([body.hub, body.device_type, body.services], [key, "both", []], "the search's hub, type and services");
+      eq(body.notes_own, "We are not sure whether we need a rigid shell or a soft insole.", "what the site is shown");
+      return eq(body.notes, "We are not sure whether we need a rigid shell or a soft insole.\n\nVolume: 200 pairs, one off.", "what the desk reads");
+    });
+    await step(`${hub}: its answers travel in the seeker's own words, and "I need design help" asks for Design/CAD`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("unsure"));
+      await page.click(".pick:has(#fFile-need_design)");
+      eq(await page.isChecked("#service-design_cad"), true, "the Design/CAD chip lit");
+      eq(await page.$eval("#service-design_cad", (b) => b.closest(".pick").classList.contains("is-on")), true, "and shown lit");
+      await page.fill("#fToday", "milled polypropylene.");
+      await page.fill("#fNotes", "Full foot, size 4 to 12");
+      await snap(`${key}-desktop-unsure`);
+      const body = await searchAsked(page, world);
+      eq(body.services, ["design_cad"], "the services");
+      eq(body.notes_own, "We are not sure whether we need a rigid shell or a soft insole. We need design help. Today we make it from: milled polypropylene.\n\nFull foot, size 4 to 12", "what the site is shown");
+      return has(body.notes, "\n\nFull foot, size 4 to 12\n\nVolume: 200 pairs, one off.", "the desk's copy ends as it always did");
+    });
+    await step(`${hub}: "I have a file" puts the Design/CAD chip back, a chip ticked by hand stays, and a box chosen shuts the questions`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("unsure"));
+      await page.click(".pick:has(#fFile-need_design)");
+      await page.click(".pick:has(#fFile-have_file)");
+      eq(await page.isChecked("#service-design_cad"), false, "the chip the question lit is put back");
+      await page.click(".pick:has(#service-design_cad)");
+      await page.click(".pick:has(#fFile-need_design)");
+      await page.click(".pick:has(#fFile-have_file)");
+      eq(await page.isChecked("#service-design_cad"), true, "a chip ticked by hand stays");
+      await page.fill("#fToday", "EVA");
+      await page.click(deviceBox("soft"));
+      eq(await litBoxes(), ["soft"], "soft lit, not sure off");
+      eq(await page.$$eval("#fFileField, #fTodayField", (els) => els.map((e) => e.hidden)), [true, true], "the two questions shut");
+      const body = await searchAsked(page, world);
+      return eq([body.device_type, body.notes_own, body.notes], ["soft", null, "Volume: 200 pairs, one off."], "a hidden answer is not sent");
+    });
+    await step(`${hub}: a recurring ask says how its batches arrive, and the lead time is per batch`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("rigid"));
+      has(await page.textContent("#fMaxLeadLabel"), "Lead time (days)", "the lead time's label for a one off");
+      await page.click(".pick:has(#fCadence-recurring)");
+      eq(await page.$$eval("#fBatchField, #fBatchEveryField", (els) => els.map((e) => e.hidden)), [false, false], "the batch fields open");
+      has(await page.textContent("#fMaxLeadLabel"), "Lead time per batch (days)", "the lead time's label");
+      await page.click(".pick:has(#fLeadMode-needed_by)");
+      has(await page.textContent("#fNeededByLabel"), "First batch needed by", "the date's label");
+      await page.click(".pick:has(#fLeadMode-max_lead)");
+      await page.fill("#fBatch", "50");
+      await page.selectOption("#fBatchEvery", "weekly");
+      await page.fill("#fMaxLead", "7");
+      await snap(`${key}-desktop-recurring`);
+      const body = await searchAsked(page, world);
+      eq([body.cadence, body.quantity, body.max_lead_time_days], ["recurring", 200, 7], "the search's cadence, volume and lead time");
+      eq(body.notes_own, "We order in batches of about 50 pairs, every week.", "what the site is shown");
+      return eq(body.notes, "We order in batches of about 50 pairs, every week.\n\nVolume: 200 pairs per month, recurring.", "what the desk reads");
+    });
+    await step(`${hub}: a batch alone, how often alone, a bad batch, and a batch left behind on a one off`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("rigid"));
+      await page.click(".pick:has(#fCadence-recurring)");
+      await page.fill("#fBatch", "1");
+      await page.selectOption("#fQuantityUnit", "units");
+      let body = await searchAsked(page, world);
+      eq(body.notes_own, "We order in batches of about 1 unit.", "a batch alone, of one");
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("rigid"));
+      await page.click(".pick:has(#fCadence-recurring)");
+      await page.selectOption("#fBatchEvery", "daily");
+      body = await searchAsked(page, world);
+      eq(body.notes_own, "We order every day.", "how often alone");
+      await openFindForm(page, `${origin}/find.html`);
+      await page.click(deviceBox("rigid"));
+      await page.click(".pick:has(#fCadence-recurring)");
+      await page.selectOption("#fQuantityUnit", "units");
+      await page.fill("#fBatch", "0");
+      await page.click("#findSubmit");
+      has(await page.textContent("#findErr"), "Give the batch size as a whole number.", "the message for a bad batch");
+      eq(await activeId(), "fBatch", "the focus lands on the batch");
+      await page.fill("#fBatch", "25");
+      await page.click(".pick:has(#fCadence-one_off)");
+      eq(await page.$$eval("#fBatchField, #fBatchEveryField", (els) => els.map((e) => e.hidden)), [true, true], "the batch fields shut");
+      body = await searchAsked(page, world);
+      return eq([body.cadence, body.notes_own, body.notes], ["one_off", null, "Volume: 200 units, one off."], "a hidden batch is not sent");
+    });
+    await step(`${hub}: something that is not an insole goes to the desk, and nothing is searched`, async () => {
+      await openFindForm(page, `${origin}/find.html`);
+      const before = apiCalls(world, "POST /listings/search").length;
+      await page.click("#fDeviceOther");
+      await page.waitForSelector("[data-np-send]", { state: "visible" });
+      has(await page.textContent('label[for="gNotes"]'), "What do you need made?", "the desk form asks for the device");
+      has(await page.textContent("[data-np-send]"), "Tell the desk what you need", "the button");
+      return eq(apiCalls(world, "POST /listings/search").length, before, "searches");
+    });
+  }
+
   await step("3D Print Hub: Tab reaches each box and the space bar turns it on and off", async () => {
     await openFindForm(page, `${PRINT}/find.html`);
     await page.evaluate(() => { const f = document.getElementById("findForm"); f.tabIndex = -1; f.focus(); });
@@ -2514,7 +2653,11 @@ async function walkFindDevice() {
     await page.keyboard.press("Space");
     eq(await litBoxes(), ["rigid", "soft"], "both boxes lit");
     await page.keyboard.press("Space");
-    return eq(await litBoxes(), ["rigid"], "the second box off again");
+    eq(await litBoxes(), ["rigid"], "the second box off again");
+    await page.keyboard.press("Tab");
+    eq(await activeId(), "fDevice-unsure", "Tab moves to the third box");
+    await page.keyboard.press("Space");
+    return eq(await litBoxes(), ["unsure"], "not sure lit, and the first box off");
   });
   await step("Mill Hub: the four corrected materials, Soft offers EVA and PU, and no list offers a metal", async () => {
     await openFindForm(page, `${MILL}/find.html`);

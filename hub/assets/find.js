@@ -37,6 +37,7 @@
   'use strict';
 
   const HUB = document.body.dataset.hub === 'mill' ? 'mill' : 'print';
+  const UNSURE = 'unsure';
   const MAX_PICKS = 1;
   const SHORTLIST = 3;
 
@@ -92,8 +93,16 @@
      one or both (Will, 3 November 2026). Each shows the version people see
      most. The same words as labels.js, desk.py and app/jobs.js in their runtimes. */
   const DEVICES = [
-    { type: 'rigid', title: 'Rigid shell', img: 'insole-rigid-three-quarter' },
-    { type: 'soft', title: 'Soft insole', img: 'insole-soft-full-foot' },
+    { type: 'rigid', title: 'Rigid shell', img: ['insole-rigid-three-quarter'],
+      hint: 'A firm shell that supports the foot, like polypropylene or nylon. It can still flex a little.' },
+    { type: 'soft', title: 'Soft insole', img: ['insole-soft-full-foot'],
+      hint: 'A cushioning insole that gives under the foot, like EVA or TPU.' },
+    /* The third box (the demo calls, December 2026): a seeker who cannot say
+       which. It is not a type of its own: the search runs on both, and two
+       short questions open under the boxes. Ticking it clears the other two,
+       and ticking either of them clears it. */
+    { type: UNSURE, title: 'Not sure', img: ['insole-rigid-three-quarter', 'insole-soft-full-foot'],
+      hint: 'We search both, and ask you two short questions.' },
   ];
 
   /* ── countries ────────────────────────────────────────────────────────
@@ -182,12 +191,27 @@
      is empty because the title is the box's name, and a screen reader would
      otherwise say it twice. */
   function deviceCard(d) {
-    return '<label class="device-card">' +
+    return '<label class="device-card' + (d.type === UNSURE ? ' device-card--unsure' : '') + '">' +
       '<input type="checkbox" name="fDevice" id="fDevice-' + esc(d.type) + '" value="' + esc(d.type) + '">' +
-      '<img src="assets/img/' + esc(d.img) + '.webp" alt="" width="720" height="432">' +
+      '<span class="device-card__pic">' + d.img.map((name) =>
+        '<img src="assets/img/' + esc(name) + '.webp" alt="" width="720" height="432">').join('') + '</span>' +
       '<span class="device-card__t">' + esc(d.title) + '</span>' +
+      '<span class="device-card__d">' + esc(d.hint) + '</span>' +
       '</label>';
   }
+
+  /* The hub's own verb for the file question: a file is printed on one hub
+     and milled on the other. */
+  function makeVerb() { return HUB === 'mill' ? 'mill' : 'print'; }
+
+  /* How often a recurring order arrives (the demo calls, December 2026): the
+     words go to the desk and the site inside the notes, as the seeker's own. */
+  const BATCH_EVERY = [
+    ['daily', 'Every day', 'every day'],
+    ['weekly', 'Every week', 'every week'],
+    ['fortnightly', 'Every two weeks', 'every two weeks'],
+    ['monthly', 'Every month', 'every month'],
+  ];
 
   /* The seeker's town and country: what the account already knows first,
      then whatever the last hub page carried over, so nobody types their
@@ -217,7 +241,26 @@
         '<div class="device-grid" id="fDevice" role="group" aria-labelledby="fDeviceLabel">' +
         DEVICES.map(deviceCard).join('') +
         '</div>' +
-        '<span class="np-hint">Choose one or both.</span></div>' +
+        '<span class="np-hint">Choose one or both. If you cannot say which, choose Not sure.</span>' +
+        /* Anything that is not an insole (an AFO, a socket) has no listing to
+           match yet, so it goes to the desk rather than to an empty search. */
+        '<span class="np-hint">Need something else, such as an AFO or a socket? ' +
+        '<button type="button" class="device-other" id="fDeviceOther">Tell the desk</button> ' +
+        'and we will route it by hand.</span></div>' +
+
+        /* The two questions a "Not sure" opens. Both are optional: the search
+           runs on both types whatever is answered here. */
+        '<div class="field full" id="fFileField" hidden><label id="fFileLabel">' +
+        'Do you have a file ready to ' + esc(makeVerb()) + '? (optional)</label>' +
+        '<div class="lgroup" id="fFile" role="radiogroup" aria-labelledby="fFileLabel">' +
+        pickChip('fFile', 'have_file', 'I have a file', false, 'radio') +
+        pickChip('fFile', 'need_design', 'I need design help', false, 'radio') +
+        '</div></div>' +
+
+        '<div class="field full" id="fTodayField" hidden><label for="fToday">' +
+        'What do you make it from today? (optional)</label>' +
+        '<input id="fToday" maxlength="200" placeholder="e.g. milled polypropylene, EVA, a plaster cast">' +
+        '<span class="np-hint">Tell the ' + esc(siteNoun()) + ' what you use now and it can say what would match it.</span></div>' +
 
         '<div class="field full"><label for="fMaterial">Material (optional)</label>' +
         '<input id="fMaterial" placeholder="Select from the list or type your own">' +
@@ -243,16 +286,28 @@
         '<select id="fQuantityUnit"><option value="pairs">Pairs</option>' +
         '<option value="units">Units</option></select></div>' +
 
+        /* A recurring order arrives in batches (the demo calls, December
+           2026): "200 a month in batches of 50". Both are optional, shown
+           only for a recurring ask, and travel in the notes. */
+        '<div class="field" id="fBatchField" hidden><label for="fBatch">Typical batch (optional)</label>' +
+        '<input id="fBatch" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 50">' +
+        '<span class="np-hint">How many you send in one order.</span></div>' +
+
+        '<div class="field" id="fBatchEveryField" hidden><label for="fBatchEvery">How often (optional)</label>' +
+        '<select id="fBatchEvery"><option value="">Choose</option>' +
+        BATCH_EVERY.map((b) => '<option value="' + esc(b[0]) + '">' + esc(b[1]) + '</option>').join('') +
+        '</select></div>' +
+
         '<div class="field full"><label id="fLeadModeLabel">When do you need it?</label>' +
         '<div class="lgroup" id="fLeadMode" role="radiogroup" aria-labelledby="fLeadModeLabel">' +
         pickChip('fLeadMode', 'max_lead', 'Within a lead time', true, 'radio') +
         pickChip('fLeadMode', 'needed_by', 'By a date', false, 'radio') +
         '</div></div>' +
 
-        '<div class="field" id="fMaxLeadField"><label for="fMaxLead">Lead time (days)</label>' +
+        '<div class="field" id="fMaxLeadField"><label for="fMaxLead" id="fMaxLeadLabel">Lead time (days)</label>' +
         '<input id="fMaxLead" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 21"></div>' +
 
-        '<div class="field" id="fNeededByField" hidden><label for="fNeededBy">Needed by</label>' +
+        '<div class="field" id="fNeededByField" hidden><label for="fNeededBy" id="fNeededByLabel">Needed by</label>' +
         '<input id="fNeededBy" type="date"></div>' +
 
         '<div class="field"><label for="fTown">Town or city</label>' +
@@ -297,11 +352,14 @@
        never under the wheel or the arrow keys (typed-numbers.js). */
     if (window.NPTypedNumbers) NPTypedNumbers.guard(el('findForm'));
     wireDevice();
+    wireGroup('fFile', 'fFile');
     wireGroup('fCadence', 'fCadence');
     wireGroup('fLeadMode', 'fLeadMode');
     wireGroup('fServices', 'service');
+    el('fFile').addEventListener('change', syncDesignService);
     el('fCadence').addEventListener('change', syncConditionalFields);
     el('fLeadMode').addEventListener('change', syncConditionalFields);
+    el('fDeviceOther').addEventListener('click', tellTheDeskOther);
     el('findForm').addEventListener('submit', onSearch);
   }
 
@@ -311,23 +369,68 @@
     return some.length ? some : all;   /* no box on, or a stale vocab.js with no types: offer everything */
   }
 
+  /* "Not sure" is both types to everything that reads the boxes: the search,
+     and the material list. */
+  function unsureOn() {
+    const box = el('fDevice-' + UNSURE);
+    return !!(box && box.checked);
+  }
   function devicesOn() {
+    if (unsureOn()) return ['rigid', 'soft'];
     return [...document.querySelectorAll('#fDevice input:checked')].map((box) => box.value);
   }
 
-  /* The two boxes' sibling of wireGroup, which matches `.pick` only. The boxes on
+  /* The boxes' sibling of wireGroup, which matches `.pick` only. The boxes on
      also narrow the material list to their types (plan 080, P5); typing still
-     reaches everything, and what is already chosen stays chosen. */
+     reaches everything, and what is already chosen stays chosen. "Not sure"
+     and the two types never stand together: the box just ticked wins. */
   function wireDevice() {
     const group = el('fDevice');
     if (!group) return;
-    group.addEventListener('change', () => {
+    group.addEventListener('change', (e) => {
+      const hit = e.target;
+      if (hit && hit.checked) {
+        group.querySelectorAll('input').forEach((box) => {
+          if (box !== hit && (hit.value === UNSURE || box.value === UNSURE)) box.checked = false;
+        });
+      }
       group.querySelectorAll('input').forEach((box) => {
         const card = box.closest('.device-card');
         if (card) card.classList.toggle('is-on', box.checked);
       });
       if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
+      syncConditionalFields();
+      syncDesignService();
     });
+  }
+
+  /* "I need design help" under a Not sure is the Design/CAD service asked for,
+     so it lights that chip. The chip is put back only if this question lit
+     it: a seeker who ticked it by hand keeps it. */
+  let designByPrompt = false;
+  function syncDesignService() {
+    const chip = el('service-design_cad');
+    if (!chip) return;
+    const wants = unsureOn() && groupValue('fFile', 'fFile') === 'need_design';
+    if (wants && !chip.checked) { chip.checked = true; designByPrompt = true; }
+    else if (!wants && designByPrompt) { chip.checked = false; designByPrompt = false; }
+    const lab = chip.closest('.pick');
+    if (lab) lab.classList.toggle('is-on', chip.checked);
+  }
+
+  /* The desk route for a device the hubs do not list yet. Nothing is searched,
+     so there is no ask to carry: the desk form opens blank. */
+  function tellTheDeskOther() {
+    const heading = 'Tell the desk what you need';
+    const ref = deskRef() + ' · OTHER DEVICE';
+    /* The account's own form first: it can ask for the device by name. */
+    if (window.NPAccount && NPAccount.gate) {
+      NPAccount.gate({ hub: HUB, side: 'request_capacity', brief_ref: ref, heading: heading,
+        notesLabel: 'What do you need made?',
+        notesPlaceholder: 'The device, how many and how soon' });
+      return;
+    }
+    if (typeof openIntro === 'function') openIntro(ref, heading);
   }
 
   /* A chip group keeps `.is-on` in step with its own control. One listener
@@ -363,10 +466,22 @@
   function syncConditionalFields() {
     const cadence = groupValue('fCadence', 'fCadence');
     const mode = groupValue('fLeadMode', 'fLeadMode');
+    const recurring = cadence === 'recurring';
     if (el('fQuantityLabel')) el('fQuantityLabel').textContent =
-      cadence === 'recurring' ? 'How many per month' : 'How many';
+      recurring ? 'How many per month' : 'How many';
     if (el('fMaxLeadField')) el('fMaxLeadField').hidden = mode !== 'max_lead';
     if (el('fNeededByField')) el('fNeededByField').hidden = mode !== 'needed_by';
+    /* A recurring ask is made batch by batch, so the batch fields show and
+       the two "when" labels say which batch they mean. */
+    if (el('fBatchField')) el('fBatchField').hidden = !recurring;
+    if (el('fBatchEveryField')) el('fBatchEveryField').hidden = !recurring;
+    if (el('fMaxLeadLabel')) el('fMaxLeadLabel').textContent =
+      recurring ? 'Lead time per batch (days)' : 'Lead time (days)';
+    if (el('fNeededByLabel')) el('fNeededByLabel').textContent =
+      recurring ? 'First batch needed by' : 'Needed by';
+    const unsure = unsureOn();
+    if (el('fFileField')) el('fFileField').hidden = !unsure;
+    if (el('fTodayField')) el('fTodayField').hidden = !unsure;
   }
 
   function showFindError(message, focusId) {
@@ -440,6 +555,34 @@
        read as the monthly volume (Will, 2026-09-08). */
     const cadence = groupValue('fCadence', 'fCadence') || 'one_off';
 
+    /* What the form's extra questions were answered with, in the seeker's own
+       voice. They ride at the head of the notes, as part of them: the site is
+       shown the seeker's notes and nothing the form composes (plan 106,
+       W5.5), and the worker has no column for a batch or a "not sure". Only
+       a question on screen is read: a batch typed and then switched back to
+       one off is not sent. */
+    const answers = [];
+    if (unsureOn()) {
+      answers.push('We are not sure whether we need a rigid shell or a soft insole.');
+      const file = groupValue('fFile', 'fFile');
+      if (file === 'have_file') answers.push('We have a file ready to ' + makeVerb() + '.');
+      if (file === 'need_design') answers.push('We need design help.');
+      const today = val('fToday').replace(/[.\s]+$/, '');
+      if (today) answers.push('Today we make it from: ' + today + '.');
+    }
+    if (cadence === 'recurring') {
+      const batch = wholeNumber(val('fBatch'));
+      if (batch !== null && (!Number.isFinite(batch) || batch < 1)) {
+        return { error: 'Give the batch size as a whole number.', focus: 'fBatch' };
+      }
+      const every = BATCH_EVERY.find((b) => b[0] === val('fBatchEvery'));
+      const size = batch === null ? '' :
+        'in batches of about ' + batch + ' ' + (batch === 1 ? quantityUnit.replace(/s$/, '') : quantityUnit);
+      if (size || every) {
+        answers.push('We order ' + [size, every ? every[2] : ''].filter(Boolean).join(', ') + '.');
+      }
+    }
+
     const mode = groupValue('fLeadMode', 'fLeadMode') || 'max_lead';
     let maxLead = null, neededBy = null;
     if (mode === 'max_lead') {
@@ -460,7 +603,9 @@
     if (!country) return { error: 'Which country are you in?', focus: 'fCountry' };
 
     const services = groupValues('fServices', 'service');
-    const notes = val('fNotes');
+    const typedNotes = val('fNotes');
+    const notes = answers.length
+      ? answers.join(' ') + (typedNotes ? '\n\n' + typedNotes : '') : typedNotes;
 
     return { spec: {
       hub: HUB,
@@ -477,9 +622,11 @@
       country: country,
       services: services,
       notes: notesWithVolume(notes, materials, quantity, quantityUnit, cadence),
-      /* Plan 106 (W5.5): what the seeker typed in the notes box, on its own.
-         The host is shown this and nothing the form composed above; the desk
-         keeps the composed notes. Null when nothing was typed. */
+      /* Plan 106 (W5.5): the seeker's own words, on their own: what was typed
+         in the notes box, led by the answers to the form's extra questions
+         (not sure, the batch). The host is shown this and nothing the form
+         composed above; the desk keeps the composed notes. Null when nothing
+         was typed or answered. */
       notes_own: notes || null,
     } };
   }
