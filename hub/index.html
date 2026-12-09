@@ -42,6 +42,11 @@
      film never flashes ahead of the globe. Without this class (reduced motion,
      or no script) the hero shows the film alone. -->
 <script>if(!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('np-reveal');</script>
+<!-- On a screen wide enough for the stage, the hero and the doors stay out of sight until the
+     stage script has decided the layout (np-swap-wait), so the stacked layout is never drawn
+     first and the headline never jumps as the page loads (Will, 9 December 2026). The stage
+     script takes the class away; DOMContentLoaded takes it away if that script never ran. -->
+<script>(function(){var r=document.documentElement;if(window.matchMedia&&window.matchMedia('(min-width: 1101px)').matches&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){r.classList.add('np-swap-wait');document.addEventListener('DOMContentLoaded',function(){r.classList.remove('np-swap-wait');});}})();</script>
 
 <style>
   /* ─── The stage swap (Will, 14 October 2026; the lift, 9 November 2026): the hero fills the
@@ -61,6 +66,7 @@
        both panels fit the stage, which is a desktop with the four doors in one row; a
        tablet, a phone, reduced motion or no script gets the plain stacked page, hero then
        doors, with no swap and no button. */
+  html.np-swap-wait .np-swap { visibility: hidden; }
   html.np-swap-on .np-swap { position: relative; }
   html.np-swap-on .np-swap::after { content: ""; display: block; height: var(--np-swap-travel, 200vh); }
   html.np-swap-on .np-swap__stage { position: sticky; top: var(--np-head, 73px); height: calc(100vh - var(--np-head, 73px)); overflow: clip; }
@@ -726,7 +732,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   /* sc-ready is the verification harness's "laid out" signal; it carries no style */
   const ready = () => root.classList.add('sc-ready');
-  if (!track || !stage || !heroPanel || !doorsPanel || !heroSection || !doorsSection || still.matches) { ready(); return; }
+  if (!track || !stage || !heroPanel || !doorsPanel || !heroSection || !doorsSection || still.matches) { root.classList.remove('np-swap-wait'); ready(); return; }
 
   const direct = new URLSearchParams(location.search).get('swap') === 'direct';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -885,6 +891,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
     root.classList.add('np-swap-on');          // measure with the stage's rules applied
     const want = fits();
     if (!want) root.classList.remove('np-swap-on');
+    root.classList.remove('np-swap-wait');   // the layout is decided: the hero may be drawn
     if (want !== on) {
       on = want;
       if (!on) {
