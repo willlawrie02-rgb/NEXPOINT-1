@@ -260,8 +260,8 @@ const isDone=t=>!!st(t).done;
 /* Never `top`: a browser keeps that name for itself, and a script that declares it does not start. */
 const rootTasks=()=>TASKS.filter(t=>t.parent_id==null);
 const tickOf=(t,person)=>(liveOf[t.id]||[]).find(k=>k.person===person)||null;
-/* For the person looking: a joint task is theirs to do until their own tick is in. */
-const doneFor=(t,person)=>t.owner==='both'?!!tickOf(t,person):isDone(t);
+/* A joint task is done on one tick, like any other (0109, 30 November 2026). */
+const doneFor=t=>isDone(t);
 const byDue=(a,b)=>String(a.due_on||'9999').localeCompare(String(b.due_on||'9999'))||(a.priority||9)-(b.priority||9)||(a.position||0)-(b.position||0)||a.id-b.id;
 const phaseLabel=key=>((P&&P.phases||[]).find(p=>p.key===key)||{}).label||'';
 const waiting=t=>(notesOf[t.id]||[]).filter(n=>n.by!=='claude'&&!n.answered_at).length;
@@ -320,7 +320,6 @@ function ticksHtml(t){
     const d=todayIso();
     return `<div class="ticks">${m?tickBox(t,!!dayTicks[`${t.id}|${m}|${d}`],true,'Today',d):''}</div>`;
   }
-  if(t.owner==='both')return `<div class="ticks">${PEOPLE.map(p=>tickBox(t,!!tickOf(t,p),p===m,NAME[p])).join('')}</div>`;
   return `<div class="ticks">${tickBox(t,isDone(t),!!m)}</div>`;
 }
 /* The last seven days of a daily task for one person, oldest first; a mark is a button for the person looking. */
@@ -427,10 +426,10 @@ function eventWords(e){
     case 'edit':return 'Changed '+Object.entries(d.changed||{}).map(([k,v])=>`${FIELD[k]||k} from ${showValue(k,(v||{}).from)} to ${showValue(k,(v||{}).to)}`).join('; ');
     case 'archive':return 'Removed';
     case 'restore':return 'Put back';
-    case 'tick':return (d.auto?`Ticked by itself: ${d.auto}`:'Ticked')+(d.day?` for ${fmtDay(d.day)}`:'');
+    case 'tick':return (d.auto?`Ticked by itself: ${d.auto}`:'Ticked')+(d.day?` for ${fmtDay(d.day)}`:'')+(d.with_task?' with its task':'')+(d.via?` in the ${d.via}`:'');
     case 'untick':{
       const others=(d.of||[]).filter(p=>p!==WHO[String(e.by||'').toLowerCase()]&&p!==e.by);
-      return 'Undid the tick'+(others.length?` of ${others.map(p=>NAME[p]||p).join(' and ')}`:'')+(d.day?` for ${fmtDay(d.day)}`:'');
+      return 'Undid the tick'+(others.length?` of ${others.map(p=>NAME[p]||p).join(' and ')}`:'')+(d.day?` for ${fmtDay(d.day)}`:'')+(d.via?` in the ${d.via}`:'');
     }
     case 'note':return 'Added a note';
     case 'reply':return 'Answered a note';
@@ -549,7 +548,7 @@ function dayHtml(){
   const open=once.filter(t=>!doneFor(t,m)).sort(byDue);
   const late=open.filter(t=>t.due_on&&t.due_on<d), today=open.filter(t=>t.due_on===d);
   const week=open.filter(t=>t.due_on&&t.due_on>d&&t.due_on<=sun), later=open.filter(t=>!t.due_on||t.due_on>sun);
-  const tickedOn=t=>{const k=t.owner==='both'?tickOf(t,m):null;return londonDay((k&&k.at)||st(t).done_at||new Date());};
+  const tickedOn=t=>londonDay(st(t).done_at||new Date());
   const recent=once.filter(t=>doneFor(t,m)&&tickedOn(t)>=addDays(d,-6)).sort((a,b)=>tickedOn(b).localeCompare(tickedOn(a))||b.id-a.id);
   if(!all.length)return `<section class="panel"><div class="empty-state">${ms('task_alt')}<span>Nothing here is yours yet. The whole project is on the other tab.</span></div></section>`;
   return `<div class="pwrap">${sinceHtml()}${group('Late',late,'problem')}${group('Today',today,'approve','Nothing is due today.')}${

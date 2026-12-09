@@ -24,9 +24,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
 <link rel="stylesheet" href="assets/film-tags.css?v=1" />
-<script src="assets/film-tags.js?v=1" defer></script>
+<script src="assets/film-tags.js?v=2" defer></script>
 
 <style>
   :root {
@@ -180,8 +180,8 @@
     text-decoration: none; transition: color var(--duration) var(--ease);
   }
   .navbar__menu a:hover { color: #fff; }
-  @media (max-width: 900px) { .nav-burger { display: inline-flex; } }
-  @media (min-width: 901px) { .navbar__menu { display: none !important; } }
+  @media (max-width: 1240px) { .nav-burger { display: inline-flex; } }
+  @media (min-width: 1241px) { .navbar__menu { display: none !important; } }
 
   /* ─── Hero ─── */
   .hero { position: relative; min-height: min(94vh, 940px); padding-top: 84px; display: flex; align-items: center; overflow: hidden; }
@@ -545,6 +545,122 @@
   html[data-theme="light"] .navbar__menu a { color: rgba(14, 22, 38, 0.72); }
   html[data-theme="light"] .navbar__menu a:hover { color: #0E1626; }
 
+  /* ─── The floating header (7 December 2026) ───
+     The header as Will liked it in the home page draft: a white bar that floats 12px clear of
+     the top, rounded, with a soft shadow; the links in sentence case, each lighting in a blue
+     pill; the buttons as pills. Only the look changes here. The markup, the account slot, the
+     chip drawn before the first paint and the menu script are the live ones, and the header
+     ends 76px down the page as before, so nothing under it moves.
+     One set of measures for everything in the bar (Will, 7 December 2026: "clean,
+     professional and uniform"): every item is --nav-h tall and set in the same 14px type, the
+     logo, the last button and the top and bottom of the bar all stand the same 12px from its
+     edge, and the items of each group sit the same distance apart. */
+  html[data-theme="light"] .navbar {
+    --nav-h: 40px; --nav-ink: #2C3444; --nav-wash: rgba(0, 92, 200, 0.08);
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding: 0 var(--side-pad);
+    background: none; border-bottom: 0;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    pointer-events: none;
+  }
+  .navbar__inner {
+    pointer-events: auto;
+    max-width: calc(var(--container-max) - 2 * var(--side-pad));
+    height: 64px; padding: 0 12px; gap: 16px;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: saturate(140%) blur(16px); -webkit-backdrop-filter: saturate(140%) blur(16px);
+    border: 1px solid #E3E7ED; border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(14, 22, 38, 0.07);
+  }
+  .navbar__brand { flex: none; }
+  .navbar__brand img { width: var(--nav-h); height: var(--nav-h); }
+  .navbar__links { gap: 2px; margin-right: auto; }
+  /* the links, Sign in and Sign out are one kind of thing: plain words that light in a pill */
+  html[data-theme="light"] .navbar__link,
+  html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin],
+  .navbar .np-chip__out {
+    display: inline-flex; align-items: center; height: var(--nav-h); padding: 0 12px; border-radius: 9999px;
+    font: 500 14px/1 var(--font-body); letter-spacing: 0; text-transform: none; white-space: nowrap;
+    color: var(--nav-ink); text-decoration: none;
+    transition: color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+  }
+  html[data-theme="light"] .navbar__link:hover,
+  html[data-theme="light"] .navbar__link.is-active,
+  html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin]:hover,
+  .navbar .np-chip__out:hover { color: var(--np-blue); background: var(--nav-wash); }
+  .navbar__link.is-active::after { content: none; }
+  .navbar__actions { flex: none; gap: 8px; }
+  .navbar [data-np-account-slot] { gap: 8px; }
+  /* the two buttons and the signed-in name are the other kind: pills of the same height */
+  html[data-theme="light"] .navbar .btn--outline,
+  .navbar [data-np-account-slot] .btn-primary,
+  .navbar .np-chip .np-chip__account {
+    height: var(--nav-h); padding: 0 18px; border: 1px solid transparent; border-radius: 9999px;
+    font: 600 14px/1 var(--font-body); letter-spacing: 0;
+  }
+  html[data-theme="light"] .navbar .btn--outline { border-color: rgba(14, 22, 38, 0.18); color: #0E1626; }
+  html[data-theme="light"] .navbar .btn--outline:hover { border-color: var(--np-blue); color: var(--np-blue); background: transparent; }
+  .navbar [data-np-account-slot] .btn-primary:hover { box-shadow: 0 8px 22px rgba(0, 92, 200, 0.28); }
+  .navbar .btn:active { transform: scale(0.97); }
+  .navbar .np-chip { gap: 4px; letter-spacing: 0; }
+  .navbar .np-chip .np-chip__account { border-color: var(--np-blue); }
+  html[data-theme="light"] .nav-burger { width: var(--nav-h); height: var(--nav-h); border: 0; border-radius: 50%; color: #0E1626; }
+  html[data-theme="light"] .nav-burger:hover { background: var(--nav-wash); color: var(--np-blue); }
+  .nav-burger .material-symbols-outlined { font-size: 24px; }
+  html[data-theme="light"] .navbar__menu {
+    pointer-events: auto; flex-direction: column;
+    max-width: calc(var(--container-max) - 2 * var(--side-pad)); margin: 8px auto 0; padding: 8px;
+    background: #FFFFFF; border: 1px solid #E3E7ED; border-radius: 14px;
+    box-shadow: 0 18px 44px rgba(14, 22, 38, 0.12);
+  }
+  .navbar__menu.is-open { display: flex; }
+  html[data-theme="light"] .navbar__menu a {
+    padding: 13px 12px; border-radius: 8px;
+    font: 500 15px/1.2 var(--font-body); letter-spacing: 0; text-transform: none; color: #0E1626;
+  }
+  html[data-theme="light"] .navbar__menu a:hover { background: var(--nav-wash); color: var(--np-blue); }
+  /* The links in pills need more room than the old capitals did, so the menu button takes
+     over from 1240px down (it was 900px), the width below which the whole row no longer
+     fits on one line; Talk to the desk moves into the menu with the links. */
+  @media (max-width: 1240px) {
+    .navbar__links, .navbar .btn--outline { display: none; }
+    .navbar__actions { margin-left: auto; }
+  }
+  @media (max-width: 560px) {
+    html[data-theme="light"] .navbar { padding: 0 12px; }
+    .navbar__inner { gap: 8px; padding: 0 8px; }
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 4px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 8px; font-size: 13px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 12px; font-size: 13px; }
+    .navbar .np-chip .np-chip__account { max-width: 120px; padding: 0 12px; font-size: 13px; }
+  }
+  @media (max-width: 380px) {
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 3px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 6px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 9px; font-size: 12.5px; }
+  }
+  @media (max-width: 350px) {
+    html[data-theme="light"] .navbar { --nav-h: 36px; }
+    .navbar__actions, .navbar [data-np-account-slot] { gap: 2px; }
+    .navbar [data-np-account-slot] .btn-primary { padding: 0 7px; font-size: 11px; }
+    html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 4px; font-size: 12px; }
+  }
+  /* The bar is as wide as the page under it (Will, 8 December 2026: "the top bar should match
+     the distance between the far right end of the globe (or video) and the far left where the
+     text starts"). From 1101px the film runs one side padding past the text column on the
+     right, so the bar does too: its left edge stands on the text's left edge and its right
+     edge on the film's. On a window too narrow to leave the film a margin the film reaches
+     the window's edge, and the bar stops 12px short of it, as a floating bar must. The menu
+     under the bar keeps to the bar's width. */
+  @media (min-width: 1101px) {
+    html[data-theme="light"] .navbar { padding: 0; }
+    .navbar__inner, html[data-theme="light"] .navbar__menu {
+      max-width: none;
+      margin-left: max(var(--side-pad), calc((100% - var(--container-max)) / 2 + var(--side-pad)));
+      margin-right: max(12px, calc((100% - var(--container-max)) / 2));
+    }
+  }
+
   /* Hero — light-native: same hairline ground, dark text */
   html[data-theme="light"] .hero { background: linear-gradient(180deg, #FFFFFF 0%, var(--bg) 100%); }
   html[data-theme="light"] .hero__title { color: #0E1626; }
@@ -671,18 +787,33 @@
        height, centred on it, as nexpoint.co.uk/hub/ draws it. Sized outright (height and a square
        aspect, centred by inset and auto margins): an absolutely placed child of a flex box is not
        stretched to its insets, so nothing is left to the box's alignment. */
-    display: block; position: absolute; inset: 0; margin: auto; height: 100%; max-height: 520px; width: auto; aspect-ratio: 1 / 1;
-    border-radius: 9999px; background: #0d1424; overflow: hidden;
+    display: block; position: absolute; inset: auto; top: 50%; left: 50%; margin: 0; aspect-ratio: 1 / 1;
+    /* The globe, much bigger (Will, 30 November 2026: "too small on the main page"). Side by side
+       with the copy it stands taller than the film it covers: 146% of the film's height, at most
+       640px, and never taller than the screen below the header. It is centred on the film box by
+       its own half-size (the translate below), so standing taller than the box moves nothing. */
+    height: min(146%, 640px, calc(100vh - 132px)); height: min(146%, 640px, calc(100svh - 132px)); width: auto;
+    border-radius: 9999px; overflow: hidden;
+    /* No disc behind the globe and no ring or halo round it (Will, 8 December 2026): the dark sphere drawn on
+       the canvas is the globe, and its soft shadow is drawn there too. */
     z-index: 2; pointer-events: none;
     opacity: calc(1 - var(--np-g, 0));
-    transform: translate3d(0, calc(-42% * var(--np-g, 0)), 0) scale(calc(1 - 0.08 * var(--np-g, 0)));
+    transform: translate3d(-50%, calc(-50% - 42% * var(--np-g, 0)), 0) scale(calc(1 - 0.08 * var(--np-g, 0)));
     will-change: transform, opacity;
   }
   html.np-reveal .hero-reveal .globe-stage.is-gone { visibility: hidden; }
   @media (max-width: 1100px) {
     .hero-reveal { width: min(100%, 520px); aspect-ratio: auto; margin: 0 auto; justify-self: center; }
+    /* Stacked under the copy, the globe takes nearly the film's full width (it was the film's
+       height, about half the screen). The box keeps the film's shape, so it is given the room the
+       taller globe needs above and below: half of (94% - 56.25%) of its own width, which is the
+       same width its percentage margins are measured against, capped where the box stops at 520px
+       (less below, where the hero's own foot already gives room). */
+    html.np-reveal .hero-reveal { margin-top: calc(min(18.9%, 98px) + 6px); margin-bottom: calc(min(18.9%, 98px) - 16px); }
+    html.np-reveal .hero-reveal .globe-stage { height: auto; width: 94%; }
   }
   @media (prefers-reduced-motion: reduce) {
+    html.np-reveal .hero-reveal { margin-top: 0; margin-bottom: 0; }
     html.np-reveal .hero-reveal .globe-stage { display: none; }
     html.np-reveal .hero-film { opacity: 1; transform: none; pointer-events: auto; will-change: auto; }
     html.np-reveal .hero-film__play { opacity: 1; }
@@ -737,7 +868,103 @@
   .door .go .material-symbols-outlined { font-size: 16px; transition: transform var(--duration) var(--ease); }
   a.door:hover .go .material-symbols-outlined { transform: translateX(3px); }
   .door--soon .door__media img { filter: saturate(0.5) opacity(0.85); }
+  .door p + p { margin-top: 10px; }
+  .door__body > p { flex: 0 0 auto; }
+  .door__body > p:last-of-type { flex: 1 0 auto; }
+  .door .door__btn { margin-top: 20px; align-self: flex-start; }
   @media (max-width: 640px) { .doors { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ─── The doors open one at a time (7 December 2026) ───
+     The set-up Will liked in the home page draft: on a wide screen the four doors stand in
+     one row, all the same size, each showing its picture and its name. Pointing at a door, or
+     reaching it with the keyboard, opens it: it grows, its whole picture above and its words
+     below it (Will, 9 December 2026: the words had stood to the right and cut the picture
+     down to a strip), and the other three stand ajar; when the pointer leaves the row they are equal again
+     (Will, 7 December 2026). On a touch screen the first tap opens a door and the second
+     follows it. The doors themselves are
+     the live ones: the same words, buttons and places as the Global Portal's (Will,
+     1 December 2026), and below 1180px they are the cards they were. The row only forms once
+     the script just after the doors has said it can open them (.is-fan). */
+  .door__tab { display: none; }
+  @media (min-width: 1180px) {
+    .doors.is-fan { display: flex; gap: 12px; height: 600px; --grow: 4.3; --openw: 700px; --fit: 1.34; }
+    .doors.is-fan.has-open { --fit: 1; }
+    .is-fan .door {
+      flex: 1 1 0; min-width: 0; display: block; cursor: pointer;
+      transition: flex-grow 600ms var(--ease), border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+    }
+    html.js-motion .is-fan .door.enter {
+      transition: opacity 640ms var(--ease) var(--d, 0ms), transform 640ms var(--ease) var(--d, 0ms),
+                  flex-grow 600ms var(--ease), border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+    }
+    .is-fan .door.is-open { flex-grow: var(--grow); }
+    .is-fan div.door.is-open { cursor: auto; }
+    .is-fan a.door:hover { transform: none; }
+    .is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: bottom 600ms var(--ease); }
+    .is-fan .door.is-open .door__media { bottom: var(--bodyh, 230px); }
+    /* The picture is never enlarged past its own size and never cut into. Open, it is shown
+       whole in the space above the words: the script just after the doors measures the words
+       and sets how big the picture can be (--open). Ajar, it sits smaller and higher so the
+       whole machine shows above the name. */
+    .is-fan .door .door__media img,
+    .is-fan a.door:hover .door__media img {
+      position: absolute; left: 50%; top: 50%;
+      width: auto; height: 400px; max-width: none; aspect-ratio: auto; object-fit: fill;
+      transform: translate(-50%, -55%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
+      transition: transform 600ms var(--ease), filter 400ms var(--ease);
+    }
+    .is-fan .door.is-open .door__media img,
+    .is-fan a.door.is-open:hover .door__media img { transform: translate(-50%, -50%) scale(var(--open, 1)); }
+    .is-fan .door__tab {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 10px;
+      padding: 120px 16px 20px;
+      background: linear-gradient(to top, #FFFFFF 24%, rgba(255, 255, 255, 0) 44%);
+      font: 700 clamp(15px, 1.25vw, 18px)/1.2 var(--font-display); letter-spacing: -0.02em; color: #0E1626;
+      transition: opacity 300ms var(--ease), visibility 0s;
+    }
+    /* what pointing at the door will do, in the words and the blue of the page's own links */
+    .is-fan .door__hint { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 var(--font-body); letter-spacing: 0; color: var(--np-blue); }
+    .is-fan .door__hint .material-symbols-outlined { font-size: 16px; transition: transform var(--duration) var(--ease); }
+    .is-fan .door.is-open .door__tab { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s linear 300ms; }
+    /* the words keep the open door's width from the start, so they never reflow as it grows */
+    .is-fan .door__body {
+      position: absolute; bottom: 0; left: 0; width: var(--openw);
+      padding: 16px 32px 26px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 250ms var(--ease);
+    }
+    .is-fan .door.is-open .door__body { opacity: 1; pointer-events: auto; transition: opacity 450ms var(--ease) 220ms; }
+    .is-fan .door__body > p:last-of-type { flex: 0 0 auto; }
+    .is-fan .door .go { margin-top: 14px; padding-top: 0; border-top: 0; }
+    /* a Coming soon picture is paler, so its backdrop is too: shown whole, its edges never show */
+    .is-fan .door--soon .door__media { background: #F6F7F9; }
+    .is-fan .door .door__btn { margin-top: 16px; }
+  }
+  /* a narrower row has narrower doors: the pictures ajar come down with them */
+  @media (min-width: 1180px) and (max-width: 1320px) { .doors.is-fan { --fit: 1.2; } .doors.is-fan.has-open { --fit: 0.84; } }
+  @media (min-width: 1180px) and (prefers-reduced-motion: reduce) {
+    .is-fan .door, .is-fan .door__media, .is-fan .door__media img, .is-fan .door__tab, .is-fan .door__body { transition: none !important; }
+  }
+
+  /* The Coming soon doors' forms, in a native dialog (1 December 2026) */
+  .list-dialog { width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border-card); border-radius: 12px; background: var(--surface); color: var(--fg); box-shadow: 0 24px 64px rgba(14, 22, 38, 0.22); }
+  .list-dialog::backdrop { background: rgba(14, 22, 38, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .list-dialog__inner { padding: clamp(24px, 4vw, 36px); }
+  .list-dialog__close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #4A5462; cursor: pointer; }
+  .list-dialog__close:hover { background: rgba(14, 22, 38, 0.06); color: var(--fg); }
+  .list-dialog h2 { font: 700 clamp(20px, 2.2vw, 24px)/1.2 var(--font-display); letter-spacing: -0.015em; margin: 0 40px 8px 0; color: var(--fg); }
+  .list-dialog .list-lead { font: 400 15px/1.55 var(--font-body); color: #4A5462; margin: 0 0 22px; }
+  .list-dialog .list-field { margin-bottom: 14px; }
+  .list-dialog label { display: block; font: 600 12px/1.3 var(--font-body); color: var(--fg); margin-bottom: 6px; }
+  .list-dialog input:not([name="np_check"]), .list-dialog textarea { width: 100%; box-sizing: border-box; background: #fff; color: var(--fg); border: 1px solid var(--border-card); border-radius: 4px; padding: 11px 13px; font: 400 15px/1.3 var(--font-body); outline: none; }
+  .list-dialog textarea { min-height: 96px; resize: vertical; }
+  .list-dialog input:focus, .list-dialog textarea:focus { border-color: var(--np-blue); }
+  .list-dialog .list-actions { margin-top: 20px; }
+  .list-dialog .list-error { margin: 14px 0 0; font: 500 14px/1.45 var(--font-body); color: #B42318; }
+  .list-dialog .list-ok { text-align: center; }
+  .list-dialog .list-ok__icon { width: 48px; height: 48px; margin: 4px auto 14px; border-radius: 50%; display: grid; place-items: center; background: rgba(139, 197, 63, 0.16); color: #477616; }
+  .list-dialog .list-ok h2 { margin: 0 0 8px; }
 
   /* The four steps of an introduction */
   .how-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.6vw, 40px); }
@@ -787,6 +1014,33 @@
     .hero__inner { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.45fr); gap: clamp(28px, 3.5vw, 48px); }
     .hero__title { font-size: clamp(40px, 4vw, 58px); }
     .hero-reveal { width: calc(100% + var(--side-pad)); max-width: 920px; aspect-ratio: 16 / 9; margin-right: calc(-1 * var(--side-pad)); }
+  }
+  /* The hero starts close under the bar (Will, 8 December 2026: "The text and the globe could
+     be higher, closer to the bar"). Side by side, the copy and the globe were centred in the
+     height of the screen, which on a tall window left a wide band of white under the bar. They
+     now start at the top of the hero, with the room over the copy held to 46px, and the spare
+     height goes under them. Only on a very tall screen, where more than 240px would be left
+     under the hero, is the rest shared above and below, so it never sits stranded at the top.
+     The block after the copy is that held-back room: it gives way first, so on a screen the
+     hero only just fits, the copy stays centred exactly as it was. Rules only: the script's
+     test of whether the hero fits the screen measures the copy's block, which is as tall as
+     it was or shorter. */
+  @media (min-width: 1101px) {
+    .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+    .hero__inner { flex: none; padding-top: clamp(28px, 5vh, 46px); }
+  }
+  @media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
+    html.js-hero-pin .hero { justify-content: center; }
+    html.js-hero-pin .hero::after { content: ""; flex: 0 1 240px; }
+    /* The numbers come up under the hero (Will, 9 December 2026: the band "should be pushed up,
+       along with everything below it", as the Global Portal's doors were the same morning).
+       Where the screen has room for the hero and the band together, the pinned hero gives up
+       the band's height at its foot and the band waits at the bottom of the screen (sticky to
+       the bottom) all through the reveal; when the hero lets go the band is exactly under it,
+       so the two leave together and everything after follows straight on. The script sets
+       html.js-proof-up and --proof-h only when both fit with room to spare. */
+    html.js-hero-pin.js-proof-up .hero { height: calc(100vh - var(--proof-h, 0px)); height: calc(100svh - var(--proof-h, 0px)); }
+    html.js-hero-pin.js-proof-up .proof { position: sticky; bottom: 0; z-index: 2; }
   }
   .hero__sub { font: 400 clamp(16px, 1.35vw, 19px)/1.5 var(--font-body); max-width: 520px; }
   .hero__hint { font-size: 14px; }
@@ -839,6 +1093,53 @@
   #hub-teaser .btn--ghost-lg { color: #fff; border-color: rgba(255, 255, 255, 0.55); }
   #hub-teaser .btn--ghost-lg:hover { border-color: #fff; background: rgba(255, 255, 255, 0.08); }
   #hub-teaser ::selection { background: rgba(255, 255, 255, 0.35); color: #fff; }
+
+  /* ─── Movement (Will, 30 November 2026: the home page "looks a bit too clean"; more eye-catching
+     for a first visit, with no content changed). Movement only: no word, picture, link or order is
+     different, and every rule here is behind html.np-reveal or html.js-motion (both set by script
+     only when motion is welcome) or a pointer that can hover, so a visitor with motion switched off
+     sees the page exactly as it was. ─── */
+
+  /* 1. The hero arrives. The copy rises in line by line and the globe swells into place, on load.
+     The globe's keyframes name no end state: it lands on whatever the scroll reveal says it should
+     be at that moment, so a visitor who scrolls during the arrival is not fought. */
+  @keyframes np-rise { from { opacity: 0; transform: translate3d(0, 18px, 0); } to { opacity: 1; transform: none; } }
+  @keyframes np-globe-in { from { opacity: 0; scale: 0.88; } }
+  html.np-reveal .hero__title, html.np-reveal .hero__sub, html.np-reveal .hero__ctas, html.np-reveal .hero__hint { animation: np-rise 720ms var(--ease) both; }
+  html.np-reveal .hero__sub { animation-delay: 90ms; }
+  html.np-reveal .hero__ctas { animation-delay: 180ms; }
+  html.np-reveal .hero__hint { animation-delay: 260ms; }
+  html.np-reveal .hero-reveal .globe-stage { animation: np-globe-in 1100ms var(--ease) 100ms backwards; }
+
+  /* 2. Once a block has arrived, its entrance timing (640ms, with a stagger) is handed back, so a
+     card answers the mouse at once instead of after its old entrance delay. */
+  html.js-motion .enter.is-done { transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease), background var(--duration) var(--ease); transition-delay: 0s; }
+
+  /* 3. Cards and pictures answer the mouse. */
+  @media (hover: hover) {
+    .how-step, .cta-banner { transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease); }
+    .how-step:hover { transform: translateY(-3px); }
+    .cta-banner:hover { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(14, 22, 38, 0.08); }
+    .shot img { transition: transform 900ms var(--ease); }
+    .focus-item:hover .shot img, .svc-row__media:hover .shot img, .why__left:hover .shot img { transform: scale(1.04); }
+  }
+
+  /* 4. Pictures settle as their block arrives: a touch large, easing down to size. */
+  html.js-motion .enter .shot img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
+  html.js-motion .enter:not(.is-in) .shot img { transform: scale(1.08); }
+  @media (max-width: 1179px) {
+    html.js-motion .enter .door__media img { transition: transform 1100ms var(--ease), filter 400ms var(--ease); }
+    html.js-motion .enter:not(.is-in) .door__media img { transform: scale(1.08); }
+  }
+
+  /* 5. The four steps: the rule across the top of each is drawn over in blue as it arrives, one after the next. */
+  html.js-motion .how-step { position: relative; }
+  html.js-motion .how-step::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--np-blue); transform: scaleX(0); transform-origin: left center; transition: transform 900ms var(--ease); transition-delay: calc(var(--d, 0ms) + 240ms); }
+  html.js-motion .how-step.is-in::before { transform: scaleX(1); }
+  @media (max-width: 640px) {
+    /* the industry pictures are a swipe rail on a phone and do not use the entrance (see .focus-item.enter above) */
+    html.js-motion .focus-item.enter .shot img { transform: none; }
+  }
 </style>
 <!-- The globe-to-film reveal is switched on here, before the hero paints, so the
      film never flashes ahead of the globe. The reveal itself is driven by scroll
@@ -871,6 +1172,12 @@
       <!-- the signed-out controls are drawn from the start, so the links beside them
            are already where they will stay; the account module redraws the slot -->
       <span data-np-account-slot><a href="/hub/?signin=1" data-np-signin>Sign in</a> <a class="btn btn-primary" href="/hub/?join=1" data-np-join>Create your hub account</a></span>
+      <!-- A visitor this browser last saw signed in gets their chip drawn now, before
+           the first paint, from the label assets/hub-account.js remembers: the chip and the
+           signed-out controls are different widths, so drawing it only once the account
+           check answered slid the links and Talk to the desk sideways (Will,
+           1 December 2026). The module redraws the slot with the real state either way. -->
+      <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
       <button class="nav-burger" type="button" data-menu-toggle aria-expanded="false" aria-controls="navMenu" aria-label="Open menu">
         <span class="material-symbols-outlined ico-menu" aria-hidden="true">menu</span>
         <span class="material-symbols-outlined ico-close" aria-hidden="true">close</span>
@@ -985,55 +1292,78 @@
       <span class="portal-step__cta">See how the Global Portal works <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
     </a>
 
-    <div class="doors">
+    <!-- The four doors carry the Global Portal's own words, buttons and destinations
+         (Will, 1 December 2026: "identical, and they should go to the exact same places").
+         A door that is Coming soon is not a link: its button is the way in. -->
+    <div class="doors" id="doors">
       <a class="door enter enter--up" style="--d:0ms;" href="https://printhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="hub/assets/img/print-hub.jpg" alt="Illustration of an enclosed white 3D printer with a reel of blue filament on top, printing a blue insole" width="1600" height="893" loading="lazy" />
+          <img src="hub/assets/img/print-hub-printers.jpg" alt="Illustration of three kinds of 3D printer: a white desktop FDM printer printing a blue insole in front, with a powder-bed SLS printer and a large industrial multi-jet fusion printer behind it" width="1600" height="893" loading="lazy" />
           <span class="door__status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>3D Print Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>3D Print Hub</h3>
-          <p>Qualified labs with production 3D printers offer spare capacity to the clinics and labs around them, so printed devices arrive without buying a 3D printer.</p>
-          <span class="go">Enter the 3D Print Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A global space where qualified labs with 3D print capacity, for insoles, AFOs, braces or other O&amp;P products, can be found by those seeking or exploring 3D printing options.</p>
+          <p>For labs with production capacity to offer, and for anyone exploring the idea of using a lab to 3D print their designs.</p>
+          <span class="go">Explore the 3D Print Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
         </div>
       </a>
 
       <a class="door enter enter--up" style="--d:70ms;" href="https://millhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="hub/assets/img/mill-hub.jpg" alt="Illustration of an enclosed white milling machine carving a pair of insoles from a blue foam block" width="1600" height="893" loading="lazy" />
+          <img src="hub/assets/img/mill-hub-mills.jpg" alt="Illustration of a white gantry router carving a pair of insoles from a blue foam block, with an enclosed CNC turning centre and a large gantry router behind it" width="1600" height="893" loading="lazy" />
           <span class="door__status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Mill Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Mill Hub</h3>
-          <p>Your production line inside someone else's factory: milled and moulded insoles made as your own line, to your standard, at a price per pair.</p>
-          <span class="go">Enter the Mill Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A space to find providers with production-level capacity for milled or formed custom insoles, run as your own facility inside a partner's plant in economically viable zones. Your facility, without the staffing or sourcing challenges.</p>
+          <p>For anyone considering or exploring the idea of outsourcing their custom insole production whilst staying in control of their brand and quality.</p>
+          <span class="go">Explore the Mill Hub <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
         </div>
       </a>
 
-      <a class="door enter enter--up" style="--d:140ms;" href="https://opportunities.nexpoint.co.uk/">
+      <div class="door door--soon enter enter--up" style="--d:140ms;">
         <div class="door__media">
-          <img src="hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893" loading="lazy" />
-          <span class="door__status"><span class="live-dot"></span>Live</span>
-        </div>
-        <div class="door__body">
-          <h3>Opportunities Board</h3>
-          <p>Products, materials, technology, partners, and companies looking to buy or sell, as vetted opportunities, named or anonymised as each owner chooses. Nothing is sold on the page; you request an introduction.</p>
-          <span class="go">Browse the board <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
-        </div>
-      </a>
-
-      <a class="door door--soon enter enter--up" style="--d:210ms;" href="https://nexpoint.co.uk/hub/">
-        <div class="door__media">
-          <img src="hub/assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" width="1600" height="893" loading="lazy" />
+          <img style="--ajar:0.62" src="hub/assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" width="1600" height="893" loading="lazy" />
           <span class="door__status door__status--soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Opportunities Board</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
+        <div class="door__body">
+          <h3>Opportunities Board</h3>
+          <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
+          <p>For companies looking to expand their sales, and for those looking for ways to improve their workflows or remove unwanted manual processes.</p>
+          <button class="btn btn--primary door__btn" type="button" data-list="board">Register your interest</button>
+        </div>
+      </div>
+
+      <div class="door door--soon enter enter--up" style="--d:210ms;">
+        <div class="door__media">
+          <img style="--ajar:0.55" src="hub/assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" width="1600" height="893" loading="lazy" />
+          <span class="door__status door__status--soon">Coming soon</span>
+        </div>
+        <span class="door__tab" aria-hidden="true"><span>Education</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Education</h3>
-          <p>Webinars and articles for the whole community, from the people on the hubs: what the new 3D printers and materials actually do, and what is coming next.</p>
-          <span class="go">Join the waiting list <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+          <p>A space where the best minds and ideas in O&amp;P and related technology reach a global audience. It will showcase new and up-and-coming technology, share case studies and offer articles, all aimed at giving our community more knowledge, awareness and confidence.</p>
+          <button class="btn btn--primary door__btn" type="button" data-list="education">Put me on the list</button>
         </div>
-      </a>
+      </div>
     </div>
+    <!-- The doors stand in a row from the moment this part of the page is read, so the row
+         never forms late; without the script they stay the four cards. -->
+    <script>(function () { var d = document.getElementById('doors'); if (d) d.classList.add('is-fan'); })();</script>
+
+    <!-- The two Coming soon doors' forms (Will, 1 December 2026), the home page's copies of
+         the Global Portal's (hub/assets/portal.js: openEducationList, openBoardInterest),
+         posting the same requests to the worker. -->
+    <dialog class="list-dialog" id="listDialog" aria-labelledby="listTitle">
+      <button class="list-dialog__close" type="button" data-list-close aria-label="Close">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+      <div id="listContent"></div>
+    </dialog>
 
     <div class="cta-banner">
       <div class="cta-banner__text">
@@ -1188,7 +1518,7 @@
       <div class="why__left enter enter--left">
         <h2 class="why__title">Why the industry trusts NexPoint to make the introduction.</h2>
         <p class="why__lede">
-          We are not a distributor, a marketplace or a lead generation agency. We know both companies in every introduction we make, and we vouch for the fit.
+          We are not a distributor, a marketplace or a lead generation agency. We know both companies in every introduction we make, and we make each one ourselves.
         </p>
         <figure class="shot" style="aspect-ratio: 3 / 2;">
           <img src="assets/img/trust-partnership.jpg" alt="Two people shaking hands across a table in a bright meeting room" loading="lazy" width="1272" height="848" />
@@ -1450,7 +1780,7 @@
      the hero, and a module the browser has to fetch or recheck would hold it back
      while the page painted unpinned (30 October 2026). -->
 <script>window.NP_ACCOUNT_LINKS = { signin: '/hub/?signin=1&return=' + encodeURIComponent(location.href), join: '/hub/?join=1' };</script>
-<script src="assets/hub-account.js?v=20261114-password" defer></script>
+<script src="assets/hub-account.js?v=20261209-invited-lede" defer></script>
 <script src="hub/assets/world-map.js" defer></script>
 <script>
 (function () {
@@ -1509,6 +1839,70 @@
     });
   }
 
+  // ─── The doors: equal until one is pointed at, then that one opens ───
+  // A mouse opens a door by pointing at it and the keyboard by reaching it, so a click or
+  // Enter then follows it as before; when the pointer or the keyboard leaves the row, the
+  // doors are equal again. A finger has no pointing: its first tap on a door only opens it.
+  (function () {
+    const row = document.querySelector('#doors.is-fan');
+    if (!row) return;
+    const doors = Array.from(row.querySelectorAll('.door'));
+    const wide = window.matchMedia('(min-width: 1180px)');
+    const openDoor = function (door) {
+      doors.forEach(function (d) { d.classList.toggle('is-open', d === door); });
+      row.classList.toggle('has-open', !!door);
+    };
+    // An open door has its whole picture above and its words below (Will, 9 December 2026).
+    // The words are measured at the open door's width, and the picture is made as big as the
+    // space over them allows, never wider than the door.
+    const fit = function () {
+      if (!wide.matches) return;
+      const css = getComputedStyle(row);
+      const grow = parseFloat(css.getPropertyValue('--grow')) || 4.3;
+      const gap = parseFloat(css.columnGap) || 0;
+      const openw = (row.clientWidth - gap * (doors.length - 1)) * grow / (grow + doors.length - 1);
+      row.style.setProperty('--openw', openw.toFixed(1) + 'px');
+      doors.forEach(function (d) {
+        const words = d.querySelector('.door__body'), img = d.querySelector('.door__media img');
+        if (!words || !img) return;
+        const h = words.offsetHeight, base = img.offsetHeight || 400;
+        const ratio = img.getAttribute('width') / img.getAttribute('height') || 16 / 9;
+        const scale = Math.min((row.clientHeight - h - 20) / base, (openw - 40) / (base * ratio), 1);
+        d.style.setProperty('--bodyh', h + 'px');
+        d.style.setProperty('--open', scale.toFixed(3));
+      });
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    let tapped = null;
+    // A door opens for the mouse only when the mouse has really moved. When the keyboard opens
+    // a door the row shifts under a mouse that is standing still, and the browser reports that
+    // as the mouse entering another door, which would take the door back from the keyboard
+    // (8 December 2026). The whole page's pointer events say where the mouse last was.
+    let lastX = null, lastY = null, still = false;
+    const track = function (e) { still = e.clientX === lastX && e.clientY === lastY; lastX = e.clientX; lastY = e.clientY; };
+    document.addEventListener('pointerover', track, true);
+    document.addEventListener('pointermove', track, true);
+    doors.forEach(function (d) {
+      // pointermove as well as pointerenter: a pointer already resting on a door when the page
+      // arrives never enters it, and would otherwise move about on a door that stays shut
+      const point = function (e) { if (!still && wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
+      d.addEventListener('pointerenter', point);
+      d.addEventListener('pointermove', point);
+      d.addEventListener('pointerdown', function (e) { tapped = (e.pointerType !== 'mouse' && !d.classList.contains('is-open')) ? d : null; }, true);
+      d.addEventListener('focusin', function () { if (wide.matches) openDoor(d); });
+      d.addEventListener('click', function (e) {
+        if (!wide.matches) return;
+        if (tapped === d) { e.preventDefault(); e.stopPropagation(); }
+        tapped = null;
+        openDoor(d);
+      }, true);
+    });
+    row.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !row.contains(document.activeElement)) openDoor(null); });
+    row.addEventListener('focusout', function (e) { if (!row.contains(e.relatedTarget) && !row.matches(':hover')) openDoor(null); });
+  })();
+
   const navLinks = Array.from(document.querySelectorAll('.navbar__link'));
   const SECTIONS = ['top','hub','how','who','expertise','services','network','hub-teaser','book'];
   const visible = new Map();
@@ -1538,11 +1932,46 @@
     root.classList.add('js-motion');
     const io = new IntersectionObserver((entries, obs) => {
       entries.forEach(en => {
-        if (en.isIntersecting) { en.target.classList.add('is-in'); obs.unobserve(en.target); }
+        if (en.isIntersecting) {
+          const el = en.target;
+          el.classList.add('is-in'); obs.unobserve(el);
+          // the entrance over (640ms and the longest stagger), the block takes its own hover timing back
+          setTimeout(() => el.classList.add('is-done'), 1000);
+        }
       });
     }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
     document.querySelectorAll('.enter').forEach(el => io.observe(el));
   }
+
+  // ─── The four numbers count up as the strip comes into view (Will, 30 November 2026) ───
+  // The words on the page are not changed: each number ends on exactly the text it was
+  // written with, and with motion off (or no script) it is never touched. The strip lies
+  // below the first screen, so the numbers are set to nought out of sight.
+  (function initCountUp() {
+    const strip = document.querySelector('.proof');
+    if (reduce || !strip || !('IntersectionObserver' in window)) return;
+    const nums = [];
+    strip.querySelectorAll('.proof__num').forEach(el => {
+      const text = el.textContent, m = text.match(/^([\d,]+)(\D*)$/);
+      if (m) nums.push({ el, text, to: parseInt(m[1].replace(/,/g, ''), 10), tail: m[2] });
+    });
+    if (!nums.length) return;
+    const show = (p) => nums.forEach(n => {
+      n.el.textContent = p >= 1 ? n.text : Math.round(n.to * p).toLocaleString('en-GB') + n.tail;
+    });
+    show(0);
+    new IntersectionObserver((ents, obs) => {
+      if (!ents.some(en => en.isIntersecting)) return;
+      obs.disconnect();
+      const DUR = 1500; let t0 = 0;
+      requestAnimationFrame(function step(now) {
+        if (!t0) t0 = now;
+        const p = Math.min(1, (now - t0) / DUR);
+        show(p >= 1 ? 1 : 1 - Math.pow(1 - p, 3));
+        if (p < 1) requestAnimationFrame(step);
+      });
+    }, { threshold: 0.5 }).observe(strip);
+  })();
 
   // ─── The hero reveal: the wheel is the scrubber ───
   // The hero pins for a viewport and a half of travel (the block after the
@@ -1579,21 +2008,40 @@
     const NAV = 84;                      // the hero's padding-top, the fixed nav's height
 
     let pinned = false, target = 0, cur = -1, raf = 0, lastState = '';
+    // the numbers band under the hero: up beside it while it is pinned, where both fit
+    const proof = document.querySelector('.proof');
+    const sideBySide = window.matchMedia('(min-width: 1101px)');
+    const PROOF_ROOM = 32;               // at least this much between the foot of the hero and the band
+    let proofUp = false;
+    // the foot of what the hero shows, from its top: the words, the film's box and the globe
+    // standing over it (centred on the box, and taller than it), read from layout, not from
+    // the reveal's moving transforms
+    function heroFoot() {
+      const top = stage.getBoundingClientRect().top;
+      const copy = stage.querySelector('.hero__inner > :first-child');
+      const b = box.getBoundingClientRect();
+      const words = copy ? copy.getBoundingClientRect().bottom : 0;
+      const globeFoot = (b.top + b.bottom) / 2 + globe.offsetHeight / 2;
+      return Math.max(words, b.bottom, globeFoot) - top;
+    }
 
     function fits() {
       const inner = stage.querySelector('.hero__inner');
       return !!inner && inner.offsetHeight + NAV <= window.innerHeight;
     }
     function travel() { return Math.max(1, track.offsetHeight - stage.offsetHeight); }
-    // Not pinned: the reveal runs as the box rises through the viewport, from
-    // its top entering at the bottom edge (or its rest position, if it is
-    // already on screen) to its top reaching 30% down the screen, with at
-    // least 60% of a viewport of scroll so a wheel notch never snaps it.
+    // Not pinned (a phone, or a short screen): the globe is seen whole first
+    // (Will, 30 November 2026: it was too small, and here it was already fading
+    // as it came into view). The reveal waits until the globe's foot is on
+    // screen, and is over before the film's top reaches the header, with at
+    // least 30% of a viewport of scroll so it is never sudden. The globe is
+    // placed by its layout size: its drawn box moves while it leaves.
     function range() {
       const vh = window.innerHeight;
       const b0 = box.getBoundingClientRect().top + window.scrollY;
-      const startY = Math.max(0, b0 - vh);
-      return { startY, endY: Math.max(startY + vh * 0.6, b0 - vh * 0.3) };
+      const foot = b0 + (box.offsetHeight + globe.offsetHeight) / 2;
+      const endY = Math.max(vh * 0.3, b0 - NAV - 24);
+      return { startY: Math.max(0, Math.min(foot + 24 - vh, endY - vh * 0.3)), endY };
     }
     function readTarget() {
       if (pinned) { target = Math.min(1, Math.max(0, -track.getBoundingClientRect().top / travel())); return; }
@@ -1633,6 +2081,10 @@
     function apply() {
       const want = fits();
       if (want !== pinned) { pinned = want; root.classList.toggle('js-hero-pin', pinned); }
+      const ph = proof ? proof.offsetHeight : 0;
+      const up = pinned && sideBySide.matches && !!proof && heroFoot() + PROOF_ROOM + ph <= window.innerHeight;
+      if (up) root.style.setProperty('--proof-h', ph + 'px');
+      if (up !== proofUp) { proofUp = up; root.classList.toggle('js-proof-up', up); }
       readTarget();
       cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it
       if (!raf) raf = requestAnimationFrame(tick);
@@ -1669,10 +2121,8 @@
     const ctx = canvas.getContext('2d');
     const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
 
-    const TILT = -0.41;
+    const TILT = 0.36; /* tipped to face the north, where thirteen of the sixteen points are */
     const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
-    let Lx = -0.55, Ly = 0.42, Lz = 0.72;
-    const Ln = Math.hypot(Lx, Ly, Lz); Lx /= Ln; Ly /= Ln; Lz /= Ln;
 
     /* the land mask, the Global Portal's own (hub/assets/portal.js), carried here so both globes draw the same Earth */
     const LAND_STEP = 1.2, LAND_COLS = 300, LAND_ROWS = 118, LAND_LAT_TOP = 84;
@@ -1805,6 +2255,20 @@
       return false;
     }
 
+    /* The globe redrawn (Will, 8 December 2026: "cleaner, professional and tidy"; he chose the navy
+       look, with no blue ring round the globe). Land is neat rows of round blue dots, evenly spaced, with
+       no sea dots; the sixteen points are small and still; a journey draws out from one point and then
+       draws itself away into the other, and only the point it lands on gives one ring. No glows and no
+       constant pulsing. Later the same day he chose two refinements: light falls from the top left (that
+       side of the sphere and its land brighter, the far side darker), and each journey leaves a faint line
+       behind for a few seconds, so a network builds up as the globe turns.
+       The streak rule of 30 November 2026 is kept (arcFits, below). The home page and
+       hub/assets/portal.js draw the same globe: keep the two copies in step. */
+    const look = { row: 1.9, dotR: 0.0068, sphere: ['rgba(40,78,130,0.75)', 'rgba(5,10,20,0.35)'],
+      land: [61, 142, 235], landA: [0.10, 0.95], arc: [139, 197, 63], arcA: 0.95, point: [139, 197, 63], ring: [139, 197, 63] };
+    const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    const ARC_DUR = 3400, BURST = 1;
+
     function toVec(lat, lon) {
       const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
       const x0 = Math.cos(la) * Math.sin(lo);
@@ -1813,20 +2277,25 @@
       return { x: x0, y: y0 * cosT - z0 * sinT, z: y0 * sinT + z0 * cosT };
     }
 
+    /* Land: rows of latitude a fixed step apart, each row's dots spaced evenly round it, so the
+       dots sit in tidy lines with the same gap everywhere on the sphere. */
     const pts = [];
-    for (let lat = -87; lat <= 87; lat += 3) {
-      const cosLat = Math.cos(lat * Math.PI / 180);
-      const step = 3 / Math.max(0.22, cosLat);
-      for (let lon = -180; lon < 180; lon += step) {
-        const v = toVec(lat, lon);
-        v.land = isLand(lat, lon);
-        pts.push(v);
+    for (let lat = -84 + look.row / 2; lat <= 84; lat += look.row) {
+      const n = Math.max(1, Math.round(360 * Math.cos(lat * Math.PI / 180) / look.row));
+      const off = (Math.round(lat / look.row) % 2) * 0.5;
+      for (let k = 0; k < n; k++) {
+        const lon = -180 + (k + off) * 360 / n;
+        if (isLand(lat, lon)) pts.push(toVec(lat, lon));
       }
     }
 
+    /* Sixteen points across the six regions the home page names (Will, 30 November 2026). */
     const HUBS = [
       { lat: 40, lon: -96 }, { lat: 54, lon: -2 }, { lat: 50, lon: 12 },
-      { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -25, lon: 134 }, { lat: -41, lon: 173 },
+      { lat: 25, lon: 45 }, { lat: 28, lon: 112 }, { lat: -33.9, lon: 151.2 }, { lat: -41, lon: 173 },
+      { lat: 34, lon: -118 }, { lat: 43.7, lon: -79.4 }, { lat: 40.4, lon: -3.7 }, { lat: 59.3, lon: 18 },
+      { lat: 41, lon: 29 }, { lat: 19, lon: 72.9 }, { lat: 1.3, lon: 103.8 }, { lat: 35.7, lon: 139.7 },
+      { lat: -32, lon: 115.9 },
     ].map(h => toVec(h.lat, h.lon));
 
     function slerp(a, b, t) {
@@ -1839,9 +2308,27 @@
     }
 
     let W = 0, H = 0, cx = 0, cy = 0, R = 0, dpr = 1;
+    /* The dark sphere is the globe itself (Will, 8 December 2026: "there is still a ring around the actual
+       globe"): there is no larger disc behind it, so no band of empty navy rings the land. Its soft shadow
+       is drawn here, round the sphere, once for each size. */
+    let base = null;
+    function drawBase() {
+      base = base || document.createElement('canvas');
+      base.width = Math.round(W * dpr); base.height = Math.round(H * dpr);
+      const b = base.getContext('2d');
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.clearRect(0, 0, W, H);
+      b.save();
+      b.shadowColor = 'rgba(14,22,38,0.30)'; b.shadowBlur = R * 0.11; b.shadowOffsetY = R * 0.05;
+      b.fillStyle = '#0d1424'; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+      b.restore();
+      const g = b.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+      g.addColorStop(0, look.sphere[0]); g.addColorStop(1, look.sphere[1]);
+      b.fillStyle = g; b.beginPath(); b.arc(cx, cy, R, 0, Math.PI * 2); b.fill();
+    }
+
     function resize() {
-      /* layout size, not the bounding rect: the stage is scaled by a transform
-         while it leaves, and a resize caught mid-reveal must not shrink the canvas */
+      /* layout size, not the bounding rect: the stage is scaled by a transform while it leaves */
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1850,146 +2337,181 @@
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx = W / 2; cy = H / 2; R = Math.min(W, H) * 0.44;
+      drawBase();
     }
 
-    const arcs = [];
-    let lastSpawn = 0;
+    const ROT_SPEED = (2 * Math.PI) / 60000;
+    const ARC_MAX = 3, SPAWN_GAP = 1000, RING_DUR = 900, TRAIL_DUR = 9000, TRAIL_MAX = 7;
+    const arcs = [], rings = [];
+    let lastSpawn = -1e9;
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-    function spawnArc(now) {
-      if (arcs.length >= 4) return;
-      const front = [];
-      for (let i = 0; i < HUBS.length; i++) if (HUBS[i]._z > 0.22) front.push(i);
+    /* A journey is only drawn whole: both ends and every point between must face the visitor and
+       stay inside the frame, at the start, half way and the end of its flight. */
+    function arcFits(A, B, k, rot0) {
+      const reach = (Math.min(W, H) / 2 - 8) / R;
+      for (let r = 0; r <= 2; r++) {
+        const rot = rot0 + ROT_SPEED * ARC_DUR * r / 2, c = Math.cos(rot), s = Math.sin(rot);
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20, p = slerp(A, B, t), lift = 1 + k * Math.sin(Math.PI * t);
+          if (-p.x * s + p.z * c < 0.16) return false;
+          const x = (p.x * c + p.z * s) * lift, y = p.y * lift;
+          if (x * x + y * y > reach * reach) return false;
+        }
+      }
+      return true;
+    }
+    function spawnArc(now, rot) {
+      if (arcs.length >= ARC_MAX || !R) return;
+      const c0 = Math.cos(rot), s0 = Math.sin(rot), front = [];
+      for (let i = 0; i < HUBS.length; i++) if (-HUBS[i].x * s0 + HUBS[i].z * c0 > 0.16) front.push(i);
       if (front.length < 2) return;
-      const i = front[(Math.random() * front.length) | 0];
-      let j = front[(Math.random() * front.length) | 0], guard = 0;
-      while (j === i && guard++ < 6) j = front[(Math.random() * front.length) | 0];
-      if (i === j) return;
-      const A = HUBS[i], B = HUBS[j];
-      if (A.x * B.x + A.y * B.y + A.z * B.z < 0) return;
-      arcs.push({ a: i, b: j, t0: now, dur: 2600 });
+      for (let tries = 0; tries < 12; tries++) {
+        const i = front[(Math.random() * front.length) | 0], j = front[(Math.random() * front.length) | 0];
+        if (i === j) continue;
+        if (arcs.some(a => a.a === i || a.b === j || a.a === j || a.b === i)) continue;
+        const A = HUBS[i], B = HUBS[j];
+        const d = A.x * B.x + A.y * B.y + A.z * B.z;
+        if (d > 0.97 || d < 0.15) continue;
+        const want = 0.08 + 0.24 * Math.acos(d) / (Math.PI / 2);
+        for (const k of [want, want * 0.7, want * 0.45]) {
+          if (arcFits(A, B, k, rot)) { arcs.push({ a: i, b: j, t0: now, k: k, landed: false }); return; }
+        }
+      }
     }
 
+    function project(p, lift, cosA, sinA) {
+      return { x: cx + (p.x * cosA + p.z * sinA) * lift * R, y: cy - p.y * lift * R, z: -p.x * sinA + p.z * cosA };
+    }
+
+    const BUCKETS = 10;
+    /* where the light comes from: the top left, a little in front */
+    let LX = -0.5, LY = 0.55, LZ = 0.67;
+    { const n = Math.hypot(LX, LY, LZ); LX /= n; LY /= n; LZ /= n; }
+    const trails = [];
     function frame(now, rot) {
       if (!W) return;
       const cosA = Math.cos(rot), sinA = Math.sin(rot);
-      const edge = Math.min(W, H) * 0.5;
       ctx.clearRect(0, 0, W, H);
 
-      const atmo = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, edge);
-      atmo.addColorStop(0, 'rgba(61,142,235,0)');
-      atmo.addColorStop(0.8, 'rgba(61,142,235,0)');
-      atmo.addColorStop(0.93, 'rgba(61,142,235,0.18)');
-      atmo.addColorStop(1, 'rgba(61,142,235,0)');
-      ctx.fillStyle = atmo; ctx.beginPath(); ctx.arc(cx, cy, edge, 0, Math.PI * 2); ctx.fill();
+      /* the sphere, drawn once per size (drawBase) */
+      if (base) ctx.drawImage(base, 0, 0, W, H);
 
-      const body = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.44, R * 0.1, cx, cy, R);
-      body.addColorStop(0, 'rgba(32,60,98,0.68)');
-      body.addColorStop(0.6, 'rgba(12,26,48,0.5)');
-      body.addColorStop(1, 'rgba(5,10,20,0.32)');
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
-
+      /* the land: one path per brightness step, so thousands of dots cost ten fills */
+      const r0 = Math.max(0.9, look.dotR * R);
+      const paths = [];
+      for (let b = 0; b < BUCKETS; b++) paths.push(new Path2D());
       for (let k = 0; k < pts.length; k++) {
         const p = pts[k];
-        const z2 = -p.x * sinA + p.z * cosA;
-        if (z2 <= 0) continue;
-        const x2 = p.x * cosA + p.z * sinA, y2 = p.y;
-        let nl = x2 * Lx + y2 * Ly + z2 * Lz;
-        if (nl < 0) nl = 0;
-        const b = (0.12 + 0.88 * nl) * (0.30 + 0.70 * z2);
-        const sx = cx + x2 * R, sy = cy - y2 * R;
-        if (p.land) {
-          ctx.fillStyle = 'rgba(139,197,63,' + (0.16 + 0.74 * b) + ')';
-          const s = 1.0 + 1.5 * b;
-          ctx.fillRect(sx - s / 2, sy - s / 2, s, s);
-        } else {
-          ctx.fillStyle = 'rgba(86,150,224,' + (0.03 + 0.17 * b) + ')';
-          ctx.fillRect(sx - 0.6, sy - 0.6, 1.2, 1.2);
+        const z = -p.x * sinA + p.z * cosA;
+        if (z <= 0.02) continue;
+        const sx = cx + (p.x * cosA + p.z * sinA) * R, sy = cy - p.y * R;
+        /* brighter where the light falls, darker into the shade and towards the edge */
+        const lit = Math.max(0, (p.x * cosA + p.z * sinA) * LX + p.y * LY + z * LZ);
+        const lz = Math.max(0.05, Math.min(1, z * (0.35 + 0.81 * lit)));
+        const b = Math.min(BUCKETS - 1, (Math.sqrt(lz) * BUCKETS) | 0);
+        const r = r0 * (0.45 + 0.55 * z);
+        paths[b].moveTo(sx + r, sy); paths[b].arc(sx, sy, r, 0, Math.PI * 2);
+      }
+      for (let b = 0; b < BUCKETS; b++) {
+        const zz = (b + 0.5) / BUCKETS;
+        ctx.fillStyle = rgba(look.land, look.landA[0] + (look.landA[1] - look.landA[0]) * zz);
+        ctx.fill(paths[b]);
+      }
+
+      /* the network: each finished journey leaves a faint line that fades over nine seconds; a line is
+         drawn only where it faces the visitor, fades as its ends turn towards the edge, and is kept inside
+         the sphere, so an old line never shows over the page */
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+      for (let ti = trails.length - 1; ti >= 0; ti--) {
+        const tr = trails[ti], age = (now - tr.t0) / TRAIL_DUR;
+        if (age >= 1) { trails.splice(ti, 1); continue; }
+        const za = project(HUBS[tr.a], 1, cosA, sinA).z, zb = project(HUBS[tr.b], 1, cosA, sinA).z;
+        const facing = Math.max(0, Math.min(1, (Math.min(za, zb) - 0.05) / 0.2));
+        if (!facing) continue;
+        ctx.beginPath();
+        let on = false;
+        for (let s = 0; s <= 40; s++) {
+          const t = s / 40, q = project(slerp(HUBS[tr.a], HUBS[tr.b], t), 1 + tr.k * Math.sin(Math.PI * t), cosA, sinA);
+          if (q.z < 0.02) { on = false; continue; }
+          if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
         }
+        ctx.strokeStyle = rgba(look.arc, 0.32 * (1 - age) * facing); ctx.lineWidth = 1; ctx.stroke();
       }
+      ctx.restore();
 
-      for (let i = 0; i < HUBS.length; i++) {
-        const h = HUBS[i];
-        h._z = -h.x * sinA + h.z * cosA;
-        h._sx = cx + (h.x * cosA + h.z * sinA) * R;
-        h._sy = cy - h.y * R;
-      }
-
+      /* the journeys: the line draws out from one point, then draws itself away into the other */
+      const lw = Math.max(1.25, R * 0.0055);
       for (let ai = arcs.length - 1; ai >= 0; ai--) {
         const arc = arcs[ai];
-        const life = (now - arc.t0) / arc.dur;
+        const life = (now - arc.t0) / ARC_DUR;
         if (life >= 1) { arcs.splice(ai, 1); continue; }
-        const A = HUBS[arc.a], B = HUBS[arc.b];
-        const env = life < 0.15 ? life / 0.15 : life > 0.7 ? (1 - life) / 0.3 : 1;
-        const drawTo = Math.min(1, life / 0.35);
-        let started = false;
-        ctx.beginPath();
-        for (let s = 0; s <= 40; s++) {
-          const t = s / 40;
-          if (t > drawTo) break;
-          const sp = slerp(A, B, t);
-          if (-sp.x * sinA + sp.z * cosA < -0.08) break;
-          const lift = 1 + 0.42 * Math.sin(Math.PI * t);
-          const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
-          const sy = cy - sp.y * lift * R;
-          if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+        const head = easeInOut(Math.min(1, life / 0.6));
+        const tail = easeInOut(Math.max(0, (life - 0.4) / 0.6));
+        if (!arc.landed && head >= 0.999) {
+          arc.landed = true; rings.push({ h: arc.b, t0: now });
+          trails.push({ a: arc.a, b: arc.b, k: arc.k, t0: now });
+          if (trails.length > TRAIL_MAX) trails.shift();
         }
-        ctx.strokeStyle = 'rgba(61,142,235,' + (0.62 * env) + ')';
-        ctx.lineWidth = 1.6; ctx.stroke();
-
-        if (life > 0.2 && life < 0.95) {
-          const pt = Math.min(1, (life - 0.2) / 0.72);
-          const sp = slerp(A, B, pt);
-          if (-sp.x * sinA + sp.z * cosA >= -0.08) {
-            const lift = 1 + 0.42 * Math.sin(Math.PI * pt);
-            const sx = cx + (sp.x * lift * cosA + sp.z * lift * sinA) * R;
-            const sy = cy - sp.y * lift * R;
-            ctx.save();
-            ctx.shadowBlur = 11; ctx.shadowColor = 'rgba(139,197,63,0.9)';
-            ctx.fillStyle = '#9CD850';
-            ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
-            ctx.restore();
-          }
+        const A = HUBS[arc.a], B = HUBS[arc.b];
+        const steps = 48;
+        ctx.beginPath();
+        let started = false, hx = 0, hy = 0;
+        for (let s = 0; s <= steps; s++) {
+          const t = tail + (head - tail) * s / steps;
+          const q = project(slerp(A, B, t), 1 + arc.k * Math.sin(Math.PI * t), cosA, sinA);
+          if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
+          hx = q.x; hy = q.y;
+        }
+        ctx.strokeStyle = rgba(look.arc, look.arcA); ctx.lineWidth = lw; ctx.lineCap = 'round';
+        ctx.stroke();
+        if (head < 0.999) {
+          ctx.fillStyle = rgba(look.arc, 1);
+          ctx.beginPath(); ctx.arc(hx, hy, lw * 1.6, 0, Math.PI * 2); ctx.fill();
         }
       }
 
+      /* the points: small and still; a ring only where a journey lands */
+      const pr = Math.max(2, R * 0.0105);
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const rg = rings[i], t = (now - rg.t0) / RING_DUR;
+        if (t >= 1) { rings.splice(i, 1); continue; }
+        const q = project(HUBS[rg.h], 1, cosA, sinA);
+        if (q.z <= 0.05) continue;
+        ctx.strokeStyle = rgba(look.ring, 0.7 * (1 - t)); ctx.lineWidth = 1.25;
+        ctx.beginPath(); ctx.arc(q.x, q.y, pr + ease(t) * pr * 3.2, 0, Math.PI * 2); ctx.stroke();
+      }
       for (let i = 0; i < HUBS.length; i++) {
-        const h = HUBS[i];
-        if (h._z <= 0.05) continue;
-        const a = 0.32 + 0.68 * h._z;
-        const pulse = ((now / 1000 + i * 0.5) % 2.6) / 2.6;
-        ctx.strokeStyle = 'rgba(139,197,63,' + (0.5 * (1 - pulse) * a) + ')';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(h._sx, h._sy, 3.2 + pulse * 10, 0, Math.PI * 2); ctx.stroke();
-        ctx.save();
-        ctx.shadowBlur = 9; ctx.shadowColor = 'rgba(139,197,63,0.95)';
-        ctx.fillStyle = 'rgba(156,216,80,' + a + ')';
-        ctx.beginPath(); ctx.arc(h._sx, h._sy, 3.2, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+        const q = project(HUBS[i], 1, cosA, sinA);
+        if (q.z <= 0.05) continue;
+        const a = Math.min(1, 0.25 + q.z);
+        ctx.fillStyle = rgba(look.point, a);
+        ctx.beginPath(); ctx.arc(q.x, q.y, pr, 0, Math.PI * 2); ctx.fill();
       }
     }
 
     resize();
 
     if (reduce) {
-      const drawStatic = () => {
-        resize();
-        arcs.length = 0;
-        arcs.push({ a: 1, b: 0, t0: 200, dur: 2600 });
-        arcs.push({ a: 2, b: 4, t0: 200, dur: 2600 });
-        frame(1500, 0.35);
+      /* one still frame: two journeys part-drawn, no movement */
+      const still = () => {
+        resize(); arcs.length = 0; rings.length = 0;
+        arcs.push({ a: 1, b: 0, t0: 0, k: 0.2, landed: true });
+        arcs.push({ a: 2, b: 4, t0: 0, k: 0.2, landed: true });
+        frame(ARC_DUR * 0.5, 0.35);
       };
-      drawStatic();
-      window.addEventListener('resize', drawStatic);
-      if (window.ResizeObserver) new ResizeObserver(drawStatic).observe(canvas);
+      still();
+      window.addEventListener('resize', still);
+      if (window.ResizeObserver) new ResizeObserver(still).observe(canvas);
       return;
     }
 
     let raf = 0, running = false, rotation = 0.35, lastT = null;
-    const ROT_SPEED = (2 * Math.PI) / 52000;
     function loop(ts) {
-      if (lastT == null) lastT = ts;
-      rotation += ROT_SPEED * (ts - lastT); lastT = ts;
-      if (ts - lastSpawn > 950) { spawnArc(ts); lastSpawn = ts; }
+      if (lastT == null) { lastT = ts; for (let n = 1; n < BURST; n++) spawnArc(ts, rotation); }
+      rotation += ROT_SPEED * Math.min(64, ts - lastT); lastT = ts;
+      if (ts - lastSpawn > SPAWN_GAP) { spawnArc(ts, rotation); lastSpawn = ts; }
       frame(ts, rotation);
       if (running) raf = requestAnimationFrame(loop);
     }
@@ -2204,6 +2726,93 @@
   }
 
   render();
+})();
+</script>
+<script>
+/* The two Coming soon doors' buttons (Will, 1 December 2026): the Education list
+   and the Opportunities Board's Register your interest, the home page's copies
+   of the Global Portal's forms (hub/assets/portal.js), sent to the same worker
+   route with the same trap field. The board's goes as a desk request (the
+   board, no opportunity reference), so it opens a conversation on the Desk. */
+(function () {
+  const dlg = document.getElementById('listDialog');
+  const box = document.getElementById('listContent');
+  if (!dlg || !box || typeof dlg.showModal !== 'function') return;
+  const REQUESTS = 'https://api.nexpoint.co.uk/requests';
+  const FAILED = 'That did not go through. Try again, or email hello@nexpoint.co.uk and we will pick it up.';
+  const TRAP = '<input type="text" name="np_check" value="" tabindex="-1" autocomplete="one-time-code" aria-hidden="true" style="position:absolute;left:-9999px">';
+  const field = (id, label, type, ph, req) => '<div class="list-field"><label for="' + id + '">' + label + '</label>' +
+    (type === 'textarea' ? '<textarea id="' + id + '" name="' + id + '" placeholder="' + ph + '"></textarea>'
+      : '<input id="' + id + '" name="' + id + '" type="' + type + '" placeholder="' + ph + '"' + (req ? ' required' : '') + '>') + '</div>';
+  const FORMS = {
+    education: {
+      title: 'Put me on the Education list',
+      lead: 'Name and email, nothing else. We’ll write when the first courses open.',
+      fields: field('lName', 'Your name', 'text', 'Full name', true) + field('lEmail', 'Email', 'email', 'you@company.com', true),
+      button: 'Put me on the list',
+      okTitle: 'You’re on the list.',
+      ok: 'We’ll write the moment the first courses open. Nothing else lands in your inbox.',
+      body: (f) => ({ hub: 'education', side: 'join_list', company: '', contact_name: f.lName, email: f.lEmail,
+        phone: '', location: '', brief_ref: '', payload: {} }),
+    },
+    board: {
+      title: 'Register your interest in the Opportunities Board',
+      lead: 'Tell us who you are and what you would post or look for. We’ll be in touch, and we’ll write when the board opens.',
+      fields: field('lName', 'Your name', 'text', 'Full name', true) + field('lCompany', 'Company', 'text', 'Held in confidence', true) +
+        field('lEmail', 'Email', 'email', 'you@company.com', true) +
+        field('lNotes', 'What would you post, or look for? (optional)', 'textarea', 'A product, a material, a technology, a partner or a market', false),
+      button: 'Register your interest',
+      okTitle: 'Thank you, we have it.',
+      ok: 'We’ll be in touch within two working days, and we’ll write the moment the board opens.',
+      body: (f) => ({ hub: 'opportunities', side: 'request_intro', company: f.lCompany, contact_name: f.lName, email: f.lEmail,
+        phone: '', location: '', brief_ref: '', payload: { source: 'Opportunities Board interest', notes: f.lNotes || '' } }),
+    },
+  };
+  function open(kind) {
+    const f = FORMS[kind];
+    if (!f) return;
+    box.innerHTML = '<div class="list-dialog__inner"><h2 id="listTitle">' + f.title + '</h2><p class="list-lead">' + f.lead + '</p>' +
+      '<form data-list-form="' + kind + '">' + TRAP + f.fields +
+      '<div class="list-actions"><button class="btn btn--primary" type="submit">' + f.button + '</button></div></form></div>';
+    dlg.showModal();
+  }
+  async function send(form) {
+    const f = FORMS[form.getAttribute('data-list-form')];
+    const btn = form.querySelector('button[type=submit]');
+    const err = form.querySelector('.list-error');
+    if (err) err.remove();
+    const v = {};
+    form.querySelectorAll('input[id], textarea[id]').forEach((el) => { v[el.id] = el.value.trim(); });
+    const body = Object.assign(f.body(v), { company_url: form.querySelector('[name="np_check"]').value });
+    btn.disabled = true; btn.textContent = 'Sending';
+    let ok = false;
+    try {
+      const r = await fetch(REQUESTS, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      ok = r.ok && !!d.ok;
+    } catch (e) { ok = false; }
+    if (ok) {
+      box.innerHTML = '<div class="list-dialog__inner list-ok"><div class="list-ok__icon"><span class="material-symbols-outlined" aria-hidden="true">check</span></div>' +
+        '<h2 id="listTitle">' + f.okTitle + '</h2><p class="list-lead">' + f.ok + '</p>' +
+        '<button class="btn btn--primary" type="button" data-list-close>Back to the home page</button></div>';
+      return;
+    }
+    btn.disabled = false; btn.textContent = f.button;
+    const p = document.createElement('p');
+    p.className = 'list-error'; p.setAttribute('role', 'alert'); p.textContent = FAILED;
+    form.appendChild(p);
+  }
+  document.addEventListener('click', (e) => {
+    const opener = e.target.closest('[data-list]');
+    if (opener) { open(opener.getAttribute('data-list')); return; }
+    if (e.target.closest('[data-list-close]') || e.target === dlg) dlg.close();
+  });
+  box.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-list-form]');
+    if (!form) return;
+    e.preventDefault();
+    send(form);
+  });
 })();
 </script>
 <!-- Lead Forensics tracking. At the foot and async, so a slow or blocked

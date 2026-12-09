@@ -101,6 +101,17 @@ const has = (text, part, what) => {
    autocomplete token, one-time-code, which browsers honour and never fill
    from an address. */
 const AUTOFILL_WORDS = /url|web|site|compan|organi[sz]|business|firm|name|mail|tel|fax|phone|address|street|city|town|post|zip|country|region|state|province|county|locality|org|first|last|surname|user|login|card|cvc|cvv|csc|otp/i;
+/* The Global Portal's stage (Will, 14 October 2026): on a screen where the hero and the four
+   doors both fit, the doors sit under the hero, faint and out of reach, until the visitor
+   scrolls through the stage or presses Next. Since the doors open one at a time there
+   (8 December 2026) they are short enough that the walk's 1280 by 900 window has the stage
+   too, so a step that uses a door first scrolls to the end of the stage, as a visitor does.
+   On a page or a window without the stage it does nothing. */
+async function portalDoorsUp(page) {
+  if (!(await page.evaluate(() => document.documentElement.classList.contains("np-swap-on")))) return;
+  await page.evaluate(() => { const t = document.querySelector(".np-swap"); window.scrollTo(0, t.offsetTop + t.offsetHeight - window.innerHeight - 4); });
+  await page.waitForFunction(() => { const d = document.querySelector(".np-swap__doors"); return d && !d.inert; });
+}
 async function trapUnreachable(trap) {
   const a = await trap.evaluate((n) => ({
     right: n.getBoundingClientRect().right, tab: n.tabIndex, hidden: n.getAttribute("aria-hidden"),
@@ -382,6 +393,9 @@ async function answerApi(world, route, request, url) {
      down) or never answer at all (meHang). */
   if (key === "GET /auth/me" && world.meFailures > 0) { world.meFailures--; return route.abort("failed"); }
   if (key === "GET /auth/me" && world.meHang) return;
+  /* An answer that comes late (world.meDelay, ms), as the live one does: the
+     page has painted by then, so a header drawn twice shows its slide. */
+  if (key === "GET /auth/me" && world.meDelay) await new Promise((r) => setTimeout(r, world.meDelay));
   /* A route named in world.dropOnce fails at the network the first time it is asked. */
   if (world.dropOnce && world.dropOnce.has(key)) { world.dropOnce.delete(key); return route.abort("failed"); }
   /* A route named in world.hang is never answered (the vocabulary, in the account walk). */
@@ -620,6 +634,15 @@ async function visit(world, { seedAdmin = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   context.setDefaultTimeout(8000);
   await routeAll(context, world);
+  /* The Opportunities Board's Coming soon sign (1 December 2026): the walk's
+     board parts walk the board itself, as Will and Chris see it on the
+     private link, so the browser holds what that link leaves behind. A world
+     with boardSoon walks the sign a visitor sees (walkBoardSoon). */
+  if (!world.boardSoon) {
+    await context.addInitScript(() => {
+      try { if (location.hostname === "opportunities.nexpoint.co.uk") localStorage.setItem("np-board-preview", "1"); } catch (e) {}
+    });
+  }
   if (seedAdmin) {
     await context.addInitScript(([key, value]) => {
       try { if (location.hostname === "nexpoint.co.uk") localStorage.setItem(key, value); } catch (e) {}
@@ -988,6 +1011,32 @@ async function walkDoor() {
   // Plan 055, point 6 (Will, 13 October 2026): the globe rises and fades on
   // load and the Global Portal film is revealed where it stood.
   await step("the globe gives way to the film: the film stands in the hero with one play button", async () => {
+    // 1 December 2026 (Will): the globe remade as the home page's; 3 December 2026 (Will: slightly
+    // too large next to the words): side by side with the copy 125% of the film's height, at
+    // most 560px (146% and 640px before) and never taller than the screen below the header; round
+    // and centred on the film (measured by layout, which its animations do not change)
+    const size = await page.evaluate(() => {
+      const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
+      // 2 December 2026 (Will): on the stage the hero sits above centre, and the globe gives up the
+      // room the stage holds back under the hero (--np-up), so it stays inside the stage
+      const stage = document.querySelector(".np-swap__stage"), hero = document.querySelector(".np-swap__hero .hub-hero");
+      const swap = document.documentElement.classList.contains("np-swap-on");
+      const up = swap ? parseFloat(stage.style.getPropertyValue("--np-up")) || 0 : 0;
+      // off the stage (a short window) the hero's own padding is smaller than portal.css's, and the
+      // globe gives up twice the difference
+      const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v)), vh = window.innerHeight / 100;
+      const less = swap ? 0 : clamp(56, 8 * vh, 96) - clamp(40, 5.5 * vh, 72);
+      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.25, 560, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
+      const st = stage.getBoundingClientRect(), hr = hero.getBoundingClientRect(), over = hr.top - st.top, under = st.bottom - hr.bottom;
+      // its layout corner sits on the film's centre and it is drawn back by half its own size (the
+      // translate property, so the animations' transform stacks on top)
+      return { round: Math.abs(g.offsetWidth - g.offsetHeight) <= 1, sized: Math.abs(g.offsetHeight - want) <= 1.5,
+        centred: Math.abs(g.offsetLeft - box.offsetWidth / 2) <= 1.5 && Math.abs(g.offsetTop - box.offsetHeight / 2) <= 1.5 &&
+          getComputedStyle(g).translate.replace(/\s+/g, " ") === "-50% -50%",
+        lifted: !swap || (up > 0 && over >= 11 && Math.abs(under - over - up) <= 2) };
+    });
+    eq([size.round, size.sized, size.centred], [true, true, true], "the globe round, at its size, centred on the film");
+    eq(size.lifted, true, "on the stage the hero sits above centre by half the room held back, clear of the top bar");
     await page.waitForFunction(() => {
       const g = document.querySelector(".hero-reveal .hero-globe");
       return g && getComputedStyle(g).visibility === "hidden";
@@ -1064,7 +1113,10 @@ async function walkDoor() {
 
   // --- the Education list
   await step("the Education sign-up sends name and email, nothing else", async () => {
-    await page.click("text=Put me on the list");
+    await portalDoorsUp(page);
+    /* the door opens when its button is reached with the keyboard, as on the home page */
+    await page.focus('.doors button:has-text("Put me on the list")');
+    await page.click('.doors button:has-text("Put me on the list")');
     await page.waitForSelector("#introOverlay.open form");
     await trapUnreachable(page.locator('#introContent [name="np_check"]'));
     await page.fill("#eName", "Walk Tester");
@@ -1400,10 +1452,142 @@ async function walkJoin() {
   await context.close();
 }
 
+/* Premade host accounts (1 December 2026): an invitation whose account
+   NexPoint has already made opens a box asking only for a password and the
+   Platform Terms tick; the claim signs the lab in, and the page goes to the
+   hub's listing form. A slip in the password is caught on the page, before
+   the invitation is spent. */
+async function walkJoinReady() {
+  area = "A ready account from a portal invitation";
+  const world = newWorld();
+  world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+    email: "ready@example.com", ready: true, logo_url: null }];
+  world.api["POST /auth/portal-invite/claim"] = (w) => { w.user = USER;
+    return [200, { ok: true, member: USER, return_to: `${PRINT}/offer.html` }]; };
+  const { context, page, errors } = await visit(world);
+  await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+  await step("the link opens the password box, not Create account", async () => {
+    await page.waitForSelector("form[data-np-claim]");
+    has(await page.textContent("#npAccountContent"), "Your account is ready.", "the heading");
+    has(await page.textContent("#npAccountContent"), "ZZ Ready Lab Ltd", "the company");
+    eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
+    eq(await page.locator('form[data-np-step="1"]').count(), 0, "the Create account form");
+    return (await page.locator("#qClaimPass").getAttribute("autocomplete")) === "new-password";
+  });
+  await step("a password that breaks the rules is stopped on the page, and nothing is sent", async () => {
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "alllowercase1!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    has(await page.textContent("form[data-np-claim] .np-sign-error"), "Add a capital letter.", "the line");
+    return apiCalls(world, "POST /auth/portal-invite/claim").length === 0;
+  });
+  await step("the terms must be ticked", async () => {
+    await page.uncheck("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    has(await page.textContent("form[data-np-claim] .np-sign-error"), "Tick to accept the Platform Terms.", "the line");
+    return apiCalls(world, "POST /auth/portal-invite/claim").length === 0;
+  });
+  await step("a good password signs the lab in and opens the listing form", async () => {
+    await page.check("#qClaimTerms");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForURL(`${PRINT}/offer.html`);
+    const b = apiCalls(world, "POST /auth/portal-invite/claim").pop().body;
+    eq([b.token, b.password, !!b.terms_version_id], [JOIN_TOKEN, "Shells-2026!", true], "the claim body");
+    await page.waitForSelector("body[data-np-open]");
+    return true;
+  });
+  await step("a password the sign-in service turns down is chosen again on the session, and the lab goes on", async () => {
+    world.user = null;
+    world.api["POST /auth/portal-invite/claim"] = () => [422, { error: "weak_password", confirmed: true,
+      member: USER, return_to: `${PRINT}/offer.html` }];
+    world.api["POST /auth/reset-confirm"] = (w) => { w.user = USER; return [200, { ok: true }]; };
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("form[data-np-claim] .np-sign-error") || {}).textContent?.includes("not accepted"));
+    await page.fill("#qClaimPass", "Other-Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForURL(`${PRINT}/offer.html`);
+    eq(apiCalls(world, "POST /auth/reset-confirm").pop().body, { password: "Other-Shells-2026!" }, "the second password");
+    delete world.api["POST /auth/reset-confirm"];
+    return true;
+  });
+  await step("a used invitation says to sign in", async () => {
+    world.user = null;
+    world.api["POST /auth/portal-invite/claim"] = () => [409, { error: "invite_used" }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("#qClaimTerms");
+    await page.check("#qClaimTerms");
+    await page.fill("#qClaimPass", "Shells-2026!");
+    await page.click("form[data-np-claim] button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("form[data-np-claim] .np-sign-error") || {}).textContent?.includes("already been used"));
+    return true;
+  });
+  await step("an invitation from before accounts were made still opens Create account", async () => {
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Invited Lab Ltd", email: "invited@example.com", ready: false }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector('form[data-np-step="1"]');
+    return (await page.inputValue("#qCompany")) === "ZZ Invited Lab Ltd";
+  });
+  clean(world, errors, "the ready-account door");
+  await context.close();
+}
+
+async function walkJoinSignedIn() {
+  area = "A portal invitation opened while signed in to another account";
+  const world = newWorld({ user: USER });
+  world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+    email: "ready@example.com", ready: true, logo_url: null }];
+  const { context, page, errors } = await visit(world);
+  await step("the page says whose invitation it is and who is signed in, and signs nobody out", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    const text = await page.textContent("#npAccountContent");
+    has(text, "You are signed in to another account.", "the heading");
+    has(text, "ZZ Ready Lab Ltd", "the company");
+    has(text, "ready@example.com", "the invitation's address");
+    has(text, "walk@example.com", "the signed-in address");
+    eq(new URL(page.url()).searchParams.get("join"), null, "the token left the address bar");
+    return apiCalls(world, "POST /auth/logout").length === 0;
+  });
+  await step("Stay signed in closes the box and keeps the account", async () => {
+    await page.click("[data-np-stay]");
+    await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    eq(apiCalls(world, "POST /auth/logout").length, 0, "sign-outs sent");
+    return /Sign out/.test(await page.textContent("[data-np-account-slot]"));
+  });
+  await step("Sign out and continue signs out and opens the password box", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("[data-np-switch]");
+    await page.click("[data-np-switch]");
+    await page.waitForSelector("form[data-np-claim]");
+    eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
+    return apiCalls(world, "POST /auth/logout").length === 1;
+  });
+  await step("an invitation for the address already signed in leaves the page alone", async () => {
+    world.user = USER;
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Walk Test Ltd",
+      email: USER.email, ready: true, logo_url: null }];
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForFunction(() => !new URLSearchParams(location.search).get("join"));
+    await settled(page);
+    eq(await page.locator("[data-np-switch], form[data-np-claim]").count(), 0, "a box");
+    return true;
+  });
+  clean(world, errors, "the signed-in invitation");
+  await context.close();
+}
+
 const WALLED = [
   ["the 3D Print Hub", `${PRINT}/`], ["3D Print Hub: find", `${PRINT}/find.html`], ["3D Print Hub: offer", `${PRINT}/offer.html`],
   ["the Mill Hub", `${MILL}/`], ["Mill Hub: find", `${MILL}/find.html`], ["Mill Hub: offer", `${MILL}/offer.html`],
-  ["Opportunities", `${OPPS}/`], ["the account page", `${APEX}/hub/account/`],
+  /* The Opportunities Board left this list on 1 December 2026: its Coming soon
+     sign is for everyone, so it sends nobody to the door (walkBoardSoon). */
+  ["the account page", `${APEX}/hub/account/`],
   ["the account settings page", `${APEX}/hub/account/settings/`],
 ];
 
@@ -2155,6 +2339,14 @@ async function walkFindDevice() {
   const activeId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
   const litBoxes = () => page.$$eval("#fDevice .device-card.is-on input", (els) => els.map((e) => e.value));
 
+  /* The landing card's words differ by hub since 9 November 2026: the 3D Print
+     Hub's are Chris's own (his Word document of that day, website commit
+     f01f7a3), the Mill Hub's are plan 080's with "cells". Neither leads with
+     the material any more, which is what plan 080 changed. */
+  const CARD = {
+    print: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
+    mill: "Tell us what you need made, how many and how soon. We show you the cells that fit best, up to three. Pick one and your request goes straight to it.",
+  };
   for (const [hub, key, origin, site] of [["3D Print Hub", "print", PRINT, "site"], ["Mill Hub", "mill", MILL, "cell"]]) {
     await openFindForm(page, `${origin}/find.html`);
     await step(`${hub}: the two boxes come first, nothing chosen, each with its one picture and its name`, async () => {
@@ -2237,7 +2429,9 @@ async function walkFindDevice() {
     });
     await step(`${hub}: the landing card says what the find form now asks`, async () => {
       await page.goto(`${origin}/`);
-      return has(await page.textContent("body"), `Tell us what you need made, how many and how soon. We show you the ${site}s that fit best, up to three. Pick one and your request goes straight to it.`, "the card");
+      const card = (await page.textContent('.hero-choice a[href="find.html"] p')).trim();
+      eq(card, CARD[key], "the card");
+      return eq(/\bmaterial\b/i.test(card), false, "the card leads with the material");
     });
   }
 
@@ -2465,6 +2659,13 @@ async function walkOfferCommit() {
       has(panel, "invoiced in pounds", "the currency");
       return has(panel, "covers hosting on both the 3D Print Hub and the Mill Hub", "one fee, both hubs");
     });
+    await step("a lab that found the form by itself, on a worker that says nothing of how to pay, reads the form as it was", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year", "Monthly: £100 a month"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
+      has(await page.textContent("#hostAppBody"), "nothing appears until we have approved it", "the intro line");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
+    });
     await step("the Site name says it is shown to seekers who have accepted the Seeker Agreement", async () =>
       has(await page.textContent("#listingForm"), "shown to seekers who have accepted the Seeker Agreement", "the name line"));
     await step("a first listing shows the Host Agreement with Download a copy and the tick", async () => {
@@ -2676,6 +2877,319 @@ async function walkOfferCommit() {
       return eq(await page.isChecked('#hostMembership input[name="billing"][value="annual"]'), true, "Yearly is chosen");
     });
     clean(world, errors, "the listing sent back for changes");
+    await context.close();
+  }
+
+  // 8. a lab NexPoint invited (Will, 3 December 2026)
+  /* Its account was made for it, so its first listing goes live and is
+     invoiced when it is sent, with no review wait. The worker says which lab
+     that is (`invited`), how each choice is paid (`pay_methods`), and on the
+     send that it has gone live (`auto_approve`) and how to pay (`pay`). The
+     form then turns into the pay step (Will, 7 December 2026): no waiting
+     words, one button to the card page for a monthly lab; for a yearly one
+     (8 December 2026) no bank details, only that its invoice is being
+     emailed. The page asks every 10 seconds, for 5 minutes, whether the
+     listing is live and, on a visit with no send behind it, how to pay. */
+  area = "Offering capacity: a lab NexPoint invited goes live and pays";
+  const PAY_METHODS = { annual: "bank", monthly: "card" };
+  const MINE_INVITED = { ...MINE_NONE, invited: true, going_live: false, membership: { ...MINE_NONE.membership, pay_methods: PAY_METHODS } };
+  const SENT_REV = { ...LIVE_REV, id: 1, revision_no: 1, status: "pending", billing_period: "monthly" };
+  const MINE_GOING = { ...MINE_INVITED, listing: { id: "listing-1", hub: "print", status: "pending" }, pending: SENT_REV, status: "pending",
+    going_live: true, host_terms_accepted_version_id: 12 };
+  const MINE_NOW_LIVE = { ...MINE_LIVE, invited: true, going_live: false, membership: { billed: true, period: "monthly", rate: 100, pay_methods: PAY_METHODS } };
+  const CARD_URL = "https://buy.stripe.com/test_walk?client_reference_id=org-41";
+  const SENT_LINE = "Thank you. Your listing goes live on the 3D Print Hub straight away.";
+  const LIVE_LINE = "Thank you. Your listing is live on the 3D Print Hub.";
+  const EMAILED = "Your invoice for £1,000 is being emailed to you. You can also pay it from your account page: choose View invoice and pay.";
+  const invoiceOf = (pay) => ({ number: "INV-0042", pay });
+  const asked = (world) => apiCalls(world, "GET /listings/mine").length;
+  /* The page's own clock, so the walk moves the 10 seconds and the 5 minutes. */
+  const openInvited = async (mine) => {
+    const world = newWorld({ user: USER });
+    world.api["GET /listings/mine"] = () => [200, mine];
+    const { context, page, errors } = await visit(world);
+    await page.clock.install();
+    await page.goto(`${PRINT}/offer.html`);
+    await page.waitForSelector("body[data-np-open]");
+    return { world, context, page, errors };
+  };
+  const heading = async (page) => (await page.textContent("#goingLiveHead")).trim();
+  const note = async (page) => (await page.textContent("#goingLiveNote")).trim();
+  /* WALK_SHOTS: a picture of the panel as it stands, for reading by eye. */
+  const snap = async (page, name) => {
+    if (!SHOTS) return;
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    await page.screenshot({ path: join(SHOTS, `invited-${name}.png`) });
+  };
+  /* One ask of the page: time moves 10 seconds and the answer lands. */
+  const oneAsk = async (world, page) => {
+    const before = asked(world);
+    await page.clock.runFor(10000);
+    await until(() => asked(world) > before, "the page asking whether the listing is live");
+    await settled(page);
+  };
+
+  // 8a. monthly, by card: sent, going live, then live
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    await step("an invited lab reads how each choice is paid, that the listing goes live when sent, and Send your listing and go live", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by card"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.", "the line under the choices");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.", "the intro line");
+      eq(text.includes("your first invoice is raised"), false, "the old words about the invoice being raised");
+      eq(text.includes("nothing appears until we have approved it"), false, "the review line");
+      eq(text.includes("Nothing is charged until we approve"), false, "the old line under the choices");
+      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines.", "the line under the heading leaves out the review");
+      eq(await page.evaluate(() => {
+        const box = document.getElementById("hostMembership").getBoundingClientRect();
+        return [...document.querySelectorAll("#hostMembership .pick")].every((p) => p.getBoundingClientRect().right <= box.right);
+      }), true, "the two choices stay inside the membership panel");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing and go live", "the button");
+    });
+    await step("sending it turns the form into the pay step: Pay your first invoice, the one card button and the way to the account page", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "card", card_url: CARD_URL } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="monthly"] + span');
+      /* From here time moves only when the walk moves it. */
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await until(() => posted(world).length > 0, "the POST");
+      eq(posted(world)[0].body.billing_period, "monthly", "the period sent");
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await note(page), SENT_LINE, "the line under it");
+      const text = await page.textContent("#goingLive");
+      for (const gone of ["going live", "This page will say", "on its way", "approved"]) eq(text.includes(gone), false, `the waiting words "${gone}"`);
+      has(text, "How to pay", "the heading over the way to pay");
+      eq(text.includes("Nothing is listed until we have checked it"), false, "the review thank-you");
+      has(text, "Your membership is £100 a month, paid by card.", "how it is paid");
+      const card = page.locator("#goingLivePay a");
+      eq(await card.count(), 1, "links in How to pay");
+      eq((await card.textContent()).trim(), "Set up your monthly card payment", "the card button");
+      eq(await card.getAttribute("id"), "goingLiveCard", "the card button's id");
+      eq(await card.getAttribute("href"), CARD_URL, "where it goes");
+      eq(await card.getAttribute("target"), null, "it opens in this tab, so no pay step is left open behind the card page");
+      eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe.", "the quiet line under the button");
+      eq(await page.evaluate(() => {
+        const b = document.getElementById("goingLiveCard").getBoundingClientRect(), n = document.getElementById("goingLiveCardNote").getBoundingClientRect();
+        return n.top >= b.bottom;
+      }), true, "the quiet line sits under the button");
+      eq(text.split("Stripe").length - 1, 1, "times the panel names who takes the card");
+      eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+      eq(await page.evaluate(() => {
+        const head = document.querySelector("header").getBoundingClientRect();
+        return document.querySelector("#goingLive .ok").getBoundingClientRect().top >= head.bottom;
+      }), true, "the tick sits clear of the page's bar after the send");
+      eq(await page.evaluate(() => {
+        const card = document.getElementById("goingLivePay").getBoundingClientRect();
+        const pay = document.getElementById("goingLiveCard").getBoundingClientRect();
+        const acct = document.getElementById("goingLiveAccount").getBoundingClientRect();
+        return Math.abs(acct.left - card.left) <= 1 && Math.abs(acct.right - card.right) <= 1 && pay.left > card.left && pay.right < card.right;
+      }), true, "the account button is the How to pay card's width and the card button sits inside it");
+      await snap(page, "card-going");
+      return eq(await page.getAttribute("#goingLiveAccount", "href"), "https://nexpoint.co.uk/hub/account/", "where the account button goes");
+    });
+    await step("ten seconds on it asks once, for the listing and its invoice, and the pay step stands as it was", async () => {
+      const before = asked(world);
+      await oneAsk(world, page);
+      eq(asked(world), before + 1, "asks in ten seconds");
+      eq(apiCalls(world, "GET /listings/mine").pop().query, { hub: "print", invoice: "1" }, "what it asks for");
+      eq(await note(page), SENT_LINE, "the line under the heading");
+      return eq(await heading(page), "Pay your first invoice", "the heading");
+    });
+    await step("when the listing is live the line says so, the heading and the card button stay, and the page stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await page.locator("#goingLivePay a").count(), 1, "the card button is still there");
+      await snap(page, "card-live");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live");
+    });
+    clean(world, errors, "the invited lab's monthly send");
+    await context.close();
+  }
+
+  // 8b. yearly, by bank transfer (Will, 8 December 2026): no bank details and
+  // no reference, only that the invoice is being emailed; then the five minutes
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    await step("a yearly send says the invoice is being emailed, with no bank details and no reference", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="annual"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await until(() => posted(world).length > 0, "the POST");
+      eq(posted(world)[0].body.billing_period, "annual", "the period sent");
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq(await note(page), SENT_LINE, "the line under it");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
+      const how = await page.textContent("#goingLivePay");
+      for (const gone of ["bank transfer", "Reference", "Sort code", "Account number", ...Object.values(SIGN_BANK_GBP)]) {
+        eq(how.includes(gone), false, `How to pay names "${gone}"`);
+      }
+      eq(await page.locator("#goingLiveBank, #goingLiveRef").count(), 0, "the account and the reference");
+      eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      await snap(page, "bank-going");
+      return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+    });
+    await step("after five minutes of asking every ten seconds with no live listing it stops and keeps the same words", async () => {
+      const before = asked(world);
+      for (let i = 0; i < 30; i += 1) {
+        eq(await note(page), SENT_LINE, `the line under the heading before ask ${i + 1}`);
+        await oneAsk(world, page);
+      }
+      await page.waitForSelector('#goingLiveNote:text-is("This is taking longer than usual. We will email you as soon as it is live.")');
+      eq(asked(world), before + 30, "asks in five minutes");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before + 30, "asks after the five minutes");
+    });
+    clean(world, errors, "the invited lab's yearly send");
+    await context.close();
+  }
+
+  // 8b2. yearly: the listing goes live, whether or not the invoice has its number
+  {
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+      auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+    world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+    await fillFirst(page);
+    await page.click('#hostMembership input[value="annual"] + span');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#goingLive");
+    await step("a listing that goes live says so, keeps the same words and stops asking: there is no number to wait for", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: null }];
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      eq((await page.textContent("#goingLiveEmailed")).trim(), EMAILED, "what the lab is told");
+      eq(await page.locator("#goingLiveRef").count(), 0, "the reference");
+      await snap(page, "bank-live");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live");
+    });
+    clean(world, errors, "the invited lab's yearly send, then live");
+    await context.close();
+  }
+
+  // 8c. back on the page while it is being made live
+  {
+    const { world, context, page, errors } = await openInvited(MINE_GOING);
+    await step("an invited lab back on the page before the listing is live reads the pay step, never Under review", async () => {
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      const text = await page.textContent("#hostAppBody");
+      eq(text.includes("Under review"), false, "Under review");
+      has(text, "Your first invoice will show here in about a minute, with how to pay it.", "where the way to pay will be");
+      has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
+      eq(await page.locator("#goingLivePay").count(), 0, "a How to pay block with nothing to put in it");
+      return eq(await page.locator("#listingLockNotice").count(), 0, "the lock notice");
+    });
+    await step("once the invoice has its number the way to pay is drawn in, here the card button, and the listing going live ends the asking", async () => {
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector("#goingLiveCard");
+      eq(await page.getAttribute("#goingLiveCard", "href"), CARD_URL, "where the card button goes");
+      eq(await page.locator("#goingLiveSoon").count(), 0, "the line that said the invoice would show");
+      eq(await page.getAttribute("#goingLiveAccount", "class"), "btn btn-outline", "the account button steps back for the card button");
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, invoice: invoiceOf({ method: "card", card_url: CARD_URL }) }];
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live and the invoice is shown");
+    });
+    clean(world, errors, "the invited lab's return");
+    await context.close();
+  }
+
+  // 8d. a card address that is not the card payment page's, and monthly by bank transfer
+  {
+    const { world, context, page, errors } = await openInvited({ ...MINE_NONE, membership: { ...MINE_NONE.membership, pay_methods: { annual: "bank", monthly: "bank" } } });
+    await page.waitForSelector("#listingForm");
+    await step("with no card link set up, monthly reads paid by bank transfer, and a lab that was not invited still sends for review", async () => {
+      eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
+        ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by bank transfer"], "the two choices");
+      has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
+      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.", "the line under the heading keeps the review");
+      return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
+    });
+    await step("a card address on another site draws no link, and names nobody", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "card", card_url: "https://buy.stripe.com.elsewhere.example/subscribe" } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="monthly"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await page.waitForSelector("#goingLive");
+      eq(await page.locator("#goingLivePay a").count(), 0, "links in How to pay");
+      eq((await page.textContent("#goingLivePay")).includes("Stripe"), false, "the quiet line, with no button to sit under");
+      return has(await page.textContent("#goingLivePay"), "Open your account page and choose View invoice and pay.", "the line in its place");
+    });
+    clean(world, errors, "the send with a card address that is not the card payment page's");
+    await context.close();
+  }
+
+  // 8e. the automatic approval refused: the listing waits for a person after all
+  {
+    /* The worker sets going_live as soon as the send is answered, so an
+       answer without it, for a listing that is not live, is real. The page
+       must not sit on "going live" and then promise an email saying so. */
+    const { world, context, page, errors } = await openInvited(MINE_INVITED);
+    await page.waitForSelector("#listingForm");
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+      auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "" } }];
+    world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+    await fillFirst(page);
+    await page.click('#hostMembership input[value="annual"] + span');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#goingLive");
+    await step("while the worker still says going live, the pay step stays", async () => {
+      await oneAsk(world, page);
+      return eq(await heading(page), "Pay your first invoice", "the heading");
+    });
+    await step("when the answer no longer says going live and the listing is not live, the page becomes the ordinary Under review face and stops asking", async () => {
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, going_live: false }];
+      await oneAsk(world, page);
+      await page.waitForSelector("#listingLockNotice");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "Under review. NexPoint checks every listing personally; you can edit again once it is approved.", "the lock line");
+      has(text, "What you sent us", "the record of what was sent"); has(text, "1 Works Road", "the address");
+      eq(await page.locator("#goingLive").count(), 0, "the pay step");
+      eq(text.includes("Pay your first invoice"), false, "Pay your first invoice");
+      eq(text.includes("is live"), false, "a word that the listing is live");
+      eq(text.includes("We will email you as soon as it is live"), false, "the promise of an email saying it is live");
+      eq(await page.locator("#goingLiveBank").count(), 0, "the account to pay, with nothing yet to pay");
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after the face changed");
+    });
+    clean(world, errors, "the automatic approval refused");
     await context.close();
   }
 }
@@ -3033,7 +3547,7 @@ async function walkAccount() {
         await page.waitForSelector("#profile .acct-notice");
         eq((await page.textContent("#profile .acct-notice")).trim(), PAUSED, "the notice");
         eq(await page.getAttribute("#profile .acct-notice a", "href"), "mailto:hello@nexpoint.co.uk", "the address is a link");
-        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "Pay the invoice buttons");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
         eq((await page.textContent("#profile")).includes("we will put it back"), false, "the old advice");
         await notShown(page);
       });
@@ -3045,12 +3559,13 @@ async function walkAccount() {
       world.summary.org.sub_status = "hidden";
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("a host hidden for an unpaid membership invoice reads the invoice, and Pay the invoice goes to the link the worker sent", async () => {
+      await step("a host hidden for an unpaid membership invoice reads the red notice, and View invoice and pay goes to the link the worker sent", async () => {
         await page.waitForSelector("#profile .acct-notice");
         eq((await page.textContent("#profile .acct-notice")).trim(),
           "Your listing is hidden from the hubs because membership invoice INV-0042 for £1,000 is unpaid. Nothing has been deleted, and your listing comes back once the payment reaches us.", "the notice");
-        const pay = page.locator("#profile a", { hasText: "Pay the invoice" });
-        eq(await pay.count(), 1, "Pay the invoice buttons");
+        const pay = page.locator("#profile a", { hasText: "View invoice and pay" });
+        eq(await pay.count(), 1, "View invoice and pay buttons");
+        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "buttons with the old label");
         eq(await pay.getAttribute("href"), payUrl, "where the button goes");
         eq(await pay.getAttribute("target"), "_blank", "the button opens a new tab");
         has(await page.textContent("#profile"), "Paid already? A payment can take a few working days to reach us.", "the line under the button");
@@ -3068,10 +3583,10 @@ async function walkAccount() {
       world.summary.org.sub_status = "hidden";
       const { context, page, errors } = await visit(world);
       await page.goto(`${APEX}/hub/account/`);
-      await step("a pay link on another address draws no Pay the invoice button", async () => {
+      await step("a pay link on another address draws no View invoice and pay button", async () => {
         await page.waitForSelector("#profile .acct-notice");
         has(await page.textContent("#profile .acct-notice"), "membership invoice INV-0042 for £1,000 is unpaid", "the notice");
-        eq(await page.locator("#profile a", { hasText: "Pay the invoice" }).count(), 0, "Pay the invoice buttons");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
       });
       clean(world, errors, "the unpaid host's page with a pay link elsewhere");
       await context.close();
@@ -3101,6 +3616,115 @@ async function walkAccount() {
         eq(await page.locator("#profile .acct-dot.is-live").count(), 1, "green dots");
       });
       clean(world, errors, "the live host's page");
+      await context.close();
+    }
+    // An invoice that is simply due (Will, 7 December 2026): one button,
+    // "View invoice and pay", for every host, and nothing beside it. How the
+    // invoice is paid, the account to pay and the reference are on the
+    // invoice's own page, which the button opens.
+    const NOT_SAID = ["is due by", "was due on", "waiting to be paid", "Paid monthly by card", "by bank transfer", "Stripe",
+      "Sort code", "Account number", "payment reference", "Paid already?", "INV-0042", "£100", "£1,000"];
+    const oneButton = async (page) => {
+      await page.waitForSelector("#profile .acct-list");
+      const pay = page.locator("#profile a", { hasText: "View invoice and pay" });
+      eq(await pay.count(), 1, "View invoice and pay buttons");
+      eq((await pay.textContent()).trim(), "View invoice and pay", "the button's words");
+      eq(await pay.getAttribute("href"), payUrl, "where the button goes");
+      eq(await pay.getAttribute("target"), "_blank", "the button opens a new tab");
+      const text = await page.textContent("#profile");
+      for (const gone of NOT_SAID) eq(text.includes(gone), false, `"${gone}" beside the button`);
+      for (const old of ["Pay the invoice", "View the invoice and pay"]) eq(await page.locator("#profile a", { hasText: old }).count(), 0, `buttons reading ${old}`);
+      eq(await page.locator("#profile .acct-notice").count(), 0, "red notices for an invoice that is only due");
+      eq(await page.locator("#profile dl.lread").count(), 0, "bank accounts on the account page");
+      eq(await page.locator('#profile a[href*="stripe"]').count(), 0, "links to the card payment page on the account page");
+      has(await page.textContent("#profile .acct-list"), "Live since 1 Oct 2026", "the listing row");
+    };
+    {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
+        due_on: "2099-12-01", period: "monthly", pay: { method: "card", card_url: "https://buy.stripe.com/test_walk?client_reference_id=org-41" } } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a live host with a monthly invoice due reads one button, View invoice and pay, and nothing about how it is paid", () => oneButton(page));
+      clean(world, errors, "the host paying monthly by card");
+      await context.close();
+    }
+    {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice,
+        due_on: "2099-12-01", period: "annual", pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "INV-0042" } } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a live host with a yearly invoice due reads the same one button, with no account to pay and no reference", () => oneButton(page));
+      clean(world, errors, "the host paying yearly by bank transfer");
+      await context.close();
+    }
+    {
+      // Overdue but not yet hidden: still only the button.
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, due_on: "2026-11-18", period: "annual" } });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a live host whose invoice is past its date reads the same one button until the listing is hidden", () => oneButton(page));
+      clean(world, errors, "the host with an invoice past its date");
+      await context.close();
+    }
+    // Back from the card page (Will, 7 December 2026: a lab that has paid
+    // is not offered the button again). The card page returns the lab with
+    // ?paid=card, a moment before the worker has heard of the payment.
+    const JUST_PAID = "Thank you. Your card payment is being recorded, which can take a minute.";
+    const summaries = (world) => apiCalls(world, "GET /account/summary").length;
+    const backFromCard = async () => {
+      const world = hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { membership_invoice: { ...invoice, amount_text: "£100",
+        due_on: "2099-12-01", period: "monthly" } });
+      const { context, page, errors } = await visit(world);
+      await page.clock.install();
+      await page.goto(`${APEX}/hub/account/?paid=card`);
+      await page.waitForSelector("#acctJustPaid");
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      return { world, context, page, errors };
+    };
+    const askAgain = async (world, page) => {
+      const before = summaries(world);
+      await page.clock.runFor(5000);
+      await until(() => summaries(world) > before, "the page asking whether the invoice is still owed");
+      await settled(page);
+    };
+    {
+      const { world, context, page, errors } = await backFromCard();
+      await step("a lab just back from the card page is thanked and not offered the button, and the line goes once the worker has the payment", async () => {
+        eq((await page.textContent("#acctJustPaid")).trim(), JUST_PAID, "the line");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
+        await askAgain(world, page);
+        eq(await page.locator("#acctJustPaid").count(), 1, "the line while the invoice is still owed");
+        world.summary.membership_invoice = null;
+        await askAgain(world, page);
+        await page.clock.runFor(100);
+        await page.waitForSelector("#acctJustPaid", { state: "detached" });
+        await page.waitForSelector("#profile .acct-list");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons once it is paid");
+        has(await page.textContent("#profile .acct-list"), "Live since 1 Oct 2026", "the listing row");
+        const before = summaries(world);
+        await page.clock.runFor(60000);
+        await settled(page);
+        return eq(summaries(world), before, "asks after the payment is in");
+      });
+      clean(world, errors, "the host back from the card page");
+      await context.close();
+    }
+    {
+      const { world, context, page, errors } = await backFromCard();
+      await step("when no payment is heard of within a minute the button comes back, so an invoice that is owed can still be paid", async () => {
+        for (let i = 0; i < 12; i += 1) {
+          eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, `View invoice and pay buttons before ask ${i + 1}`);
+          await askAgain(world, page);
+        }
+        await page.clock.runFor(100);
+        await page.waitForSelector("#profile a:has-text('View invoice and pay')");
+        eq(await page.locator("#acctJustPaid").count(), 0, "the thank-you line");
+        const before = summaries(world);
+        await page.clock.runFor(60000);
+        await settled(page);
+        return eq(summaries(world), before, "asks after the minute");
+      });
+      clean(world, errors, "the host back from the card page with no payment heard of");
       await context.close();
     }
   }
@@ -3653,6 +4277,159 @@ async function walkAccountDevice() {
   await context.close();
 }
 
+// ================================================================ the board's Coming soon sign (1 December 2026)
+/* Will, 1 December 2026: the board is not ready, so a visitor sees Coming soon,
+   signed in or not; the doors on the home page and the Global Portal say so and
+   link nowhere; no hub page's bars or footer name it. Will and Chris open it on
+   a private link, held on the page only as a hash, so the walk sees a wrong
+   secret leave the sign up and ?preview=off take the remembered link away. */
+async function walkBoardSoon() {
+  area = "The Opportunities Board's Coming soon sign";
+  const soonShown = (page) => page.evaluate(() => ({
+    mode: document.documentElement.getAttribute("data-board"),
+    soon: !!document.querySelector(".board-soon") && getComputedStyle(document.querySelector(".board-soon")).display !== "none",
+    board: getComputedStyle(document.getElementById("briefs")).display !== "none",
+    hero: getComputedStyle(document.querySelector("section.hero:not(.board-soon)")).display !== "none",
+  }));
+  for (const [who, over] of [["a stranger", {}], ["a signed-in account", { user: USER }]]) {
+    const world = newWorld(Object.assign({ boardSoon: true }, over));
+    world.api["GET /opportunities/briefs"] = () => [200, { ok: true, briefs: [] }];
+    const { context, page, errors } = await visit(world);
+    await step(`${who} stays on the board's address and sees Coming soon, not the board`, async () => {
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      await settled(page);
+      eq(new URL(page.url()).origin, OPPS, "the address");
+      eq(await soonShown(page), { mode: "soon", soon: true, board: false, hero: false }, "what shows");
+      has(await page.textContent(".board-soon h1"), "The Opportunities Board opens soon.", "the heading");
+      eq(await page.$$eval(".board-soon .hero-ctas a", (els) => els.map((a) => [a.textContent.trim(), a.getAttribute("href")])), [
+        ["Enter the 3D Print Hub", "https://printhub.nexpoint.co.uk/"], ["Enter the Mill Hub", "https://millhub.nexpoint.co.uk/"],
+        ["Back to the Global Portal", "https://nexpoint.co.uk/hub/"]], "the ways on");
+      eq(await page.evaluate(() => [...document.querySelectorAll("header a, .hub-switch a, footer a")]
+        .filter((a) => a.offsetParent !== null && /Opportunities/.test(a.textContent)).map((a) => a.textContent.trim())), [], "the board's own links shown");
+    });
+    await step(`${who}: the sign reads nothing from the API but who is signed in`, async () =>
+      eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))].filter((k) => k !== "GET /auth/me"), [], "other API calls"));
+    clean(world, errors, `the sign, for ${who}`);
+    await context.close();
+  }
+  {
+    const world = newWorld({ boardSoon: true });
+    const { context, page, errors } = await visit(world);
+    await step("a wrong secret on the private link leaves the sign up", async () => {
+      await page.goto(`${OPPS}/?preview=not-the-secret`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForTimeout(300);
+      eq((await soonShown(page)).mode, "soon", "the mode");
+      eq(await page.evaluate(() => localStorage.getItem("np-board-preview")), null, "remembered");
+    });
+    await step("a browser that holds the link sees the board, as a stranger it is locked, and ?preview=off forgets it", async () => {
+      await page.evaluate(() => localStorage.setItem("np-board-preview", "1"));
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      eq(await soonShown(page), { mode: "open", soon: false, board: true, hero: true }, "what shows");
+      eq(await page.isVisible("#wall"), true, "the board's own sign-in panel");
+      await page.goto(`${OPPS}/?preview=off`);
+      await page.waitForURL(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      eq((await soonShown(page)).mode, "soon", "the mode after off");
+      eq(await page.evaluate(() => localStorage.getItem("np-board-preview")), null, "remembered after off");
+    });
+    clean(world, errors, "the private link");
+    await context.close();
+  }
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    for (const [where, url] of [["the home page", `${APEX}/`], ["the Global Portal", `${APEX}/hub/`]]) {
+      await step(`${where}: the board's door says Coming soon and links nowhere`, async () => {
+        await page.goto(url);
+        const door = await page.evaluate(() => {
+          const h = [...document.querySelectorAll(".door h3")].find((e) => e.textContent.trim() === "Opportunities Board");
+          const d = h && h.closest(".door");
+          return d && { tag: d.tagName, soon: d.classList.contains("door--soon"), status: d.querySelector(".door__media span").textContent.trim(), links: d.querySelectorAll("a").length };
+        });
+        eq(door, { tag: "DIV", soon: true, status: "Coming soon", links: 0 }, "the door");
+        eq(await page.$$eval('a[href^="https://opportunities.nexpoint.co.uk"]', (els) => els.length), 0, "links to the board");
+      });
+    }
+    clean(world, errors, "the two doors");
+    await context.close();
+  }
+  /* Will, 1 December 2026: the four doors on the home page are the Global
+     Portal's, word for word and to the same places, and both Coming soon doors
+     carry a button and are not links (the home page's Education door used to
+     send its visitor to the Global Portal). */
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    const doors = async (url) => {
+      await page.goto(url);
+      return page.$$eval(".doors .door", (els) => els.map((d) => ({
+        tag: d.tagName, href: d.getAttribute("href"), title: d.querySelector("h3").textContent.trim(),
+        words: [...d.querySelectorAll(".door__body > p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()),
+        status: d.querySelector(".door__media span").textContent.trim(),
+        action: ((d.querySelector(".go") || d.querySelector("button")) || { textContent: "" }).textContent.replace(/arrow_forward/, "").trim(),
+      })));
+    };
+    await step("the home page's four doors are the Global Portal's: the same words, buttons and places", async () => {
+      const portal = await doors(`${APEX}/hub/`);
+      const home = await doors(`${APEX}/`);
+      eq(portal.map((d) => [d.title, d.tag, d.href, d.status, d.action]), [
+        ["3D Print Hub", "A", "https://printhub.nexpoint.co.uk/", "Live", "Explore the 3D Print Hub"],
+        ["Mill Hub", "A", "https://millhub.nexpoint.co.uk/", "Live", "Explore the Mill Hub"],
+        ["Opportunities Board", "DIV", null, "Coming soon", "Register your interest"],
+        ["Education", "DIV", null, "Coming soon", "Put me on the list"]], "the portal's doors");
+      eq(home, portal, "the home page's doors");
+    });
+    const sends = [
+      ["the home page", `${APEX}/`, "Register your interest", { name: "#lName", company: "#lCompany", email: "#lEmail", notes: "#lNotes" }, "#listContent", "Thank you, we have it."],
+      ["the home page", `${APEX}/`, "Put me on the list", { name: "#lName", email: "#lEmail" }, "#listContent", "You\u2019re on the list."],
+      ["the Global Portal", `${APEX}/hub/`, "Register your interest", { name: "#bName", company: "#bCompany", email: "#bEmail", notes: "#bNotes" }, "#introContent", "Thank you, we have it."],
+    ];
+    for (const [where, url, button, f, box, done] of sends) {
+      await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
+        await page.goto(url);
+        await portalDoorsUp(page);
+        /* on a wide screen a door opens when it is pointed at or reached with the keyboard (home
+           page draft of 7 December 2026). The keyboard's way is the steady one here: a click
+           scrolls the page, and a door that slides out from under the pointer shuts again. */
+        await page.focus(`.doors button:has-text("${button}")`);
+        await page.click(`.doors button:has-text("${button}")`);
+        await page.waitForSelector(`${box} form`);
+        await trapUnreachable(page.locator(`${box} [name="np_check"]`));
+        await page.fill(f.name, "Walk Tester");
+        if (f.company) await page.fill(f.company, "ZZ Walk Test Ltd");
+        await page.fill(f.email, "walk@example.com");
+        if (f.notes) await page.fill(f.notes, "A scanning app");
+        await page.click(`${box} button[type=submit]`);
+        await page.waitForFunction(([b, t]) => (document.querySelector(b) || {}).textContent.includes(t), [box, done]);
+        const b = apiCalls(world, "POST /requests").pop().body;
+        if (button === "Put me on the list")
+          eq([b.hub, b.side, b.contact_name, b.email, b.company, b.brief_ref, b.company_url], ["education", "join_list", "Walk Tester", "walk@example.com", "", "", ""], "the request body");
+        else
+          eq([b.hub, b.side, b.contact_name, b.company, b.email, b.brief_ref, b.payload, b.company_url],
+            ["opportunities", "request_intro", "Walk Tester", "ZZ Walk Test Ltd", "walk@example.com", "", { source: "Opportunities Board interest", notes: "A scanning app" }, ""], "the request body");
+      });
+    }
+    await step("the home page: a refused request says so and gives the button back", async () => {
+      world.api["POST /requests"] = () => [500, { error: "server_error" }];
+      await page.goto(`${APEX}/`);
+      await page.focus('.doors button:has-text("Put me on the list")');
+      await page.click('.doors button:has-text("Put me on the list")');
+      await page.fill("#lName", "Walk Tester");
+      await page.fill("#lEmail", "walk@example.com");
+      await page.click("#listContent button[type=submit]");
+      await page.waitForSelector("#listContent .list-error");
+      has(await page.textContent("#listContent .list-error"), "That did not go through.", "the failure line");
+      eq(await page.isDisabled("#listContent button[type=submit]"), false, "the button is disabled");
+      delete world.api["POST /requests"];
+    });
+    clean(world, errors, "the Coming soon doors' buttons");
+    await context.close();
+  }
+}
+
 // ================================================================ the Opportunities Board (plan 070)
 /* The three documents, each with words of its own, so a page drawing the wrong
    one is seen. The ids are the worker's check: what a tick sends is what it read. */
@@ -4006,6 +4783,118 @@ async function walkAccountBoard() {
    once by the account: a dated copy beside every tick, nothing in front of an
    account already holding the version, and nobody asked to confirm an order.
    The numbers in the steps are the plan's test numbers. */
+/* Terms Version 3 (Chris's briefing, 3 December 2026): the Host and Seeker acceptance screens
+   show four points with the version beside them and a link to the full text and its PDF, not
+   the whole document in a scrolling box. A version with no points written for it (2.0 in the
+   part above) still gets the whole document, so a new version is never shown under old points. */
+async function walkTermsSummary() {
+  area = "Terms Version 3: the four points";
+  const V3 = "3";
+  const docTerms3 = (w, req) => (TERMS_ID[req.query.layer]
+    ? [200, { ok: true, id: TERMS_ID[req.query.layer], layer: req.query.layer, version: V3, effective_at: "2026-12-08",
+      title: "Walk", body_md: docBody(req.query.layer) }]
+    : [422, { error: "unknown layer" }]);
+  const state3 = (over = {}) => Object.assign({
+    platform: HELD(TERMS_ID.platform, V3), host: { id: TERMS_ID.host, version: V3, accepted: false },
+    seeker: { id: TERMS_ID.seeker, version: V3, accepted: false } }, over);
+  const world3 = (over) => {
+    const w = newWorld(Object.assign({ user: USER, terms: state3() }, over));
+    w.api["GET /terms/current"] = docTerms3;
+    w.api["POST /listings/search"] = () => [200, { ok: true, search_id: 77, matches: MATCHES, no_match: false,
+      seeker_point: { lat: 53.8, lng: -1.55 }, region: "uk", region_unknown: false }];
+    w.api["GET /opportunities/briefs"] = () => [200, { ok: true, briefs: BRIEFS }];
+    return w;
+  };
+  const points = async (page, box, layer, name, first) => {
+    await page.waitForSelector(`${box} [data-np-terms-summary="${layer}"]`);
+    const text = await page.textContent(box);
+    has(text, `The ${name} in short`, "the heading");
+    has(text, "Version 3", "the version beside the points");
+    has(text, first, "the first point");
+    eq(await page.locator(`${box} [data-np-terms-summary="${layer}"] ol li`).count(), 4, "points");
+    eq(await page.locator(`${box} .terms-scroll`).count(), 0, "a scrolling box");
+    eq(text.includes(DOC_WORDS[layer]), false, "the whole document on screen");
+    has(text, `These points are a summary. What you accept is the full ${name}`, "the summary line");
+    eq(await page.getAttribute(`${box} .np-terms-summary-note a[target=_blank]`, "href"),
+      `https://nexpoint.co.uk/hub/terms/#${layer}`, "Read the full text");
+    has(await page.textContent(`${box} .np-terms-summary-note a[target=_blank]`), `Read the full ${name}`, "the link's words");
+    eq(await page.getAttribute(`${box} a.np-terms-dl`, "href"), `https://api.nexpoint.co.uk/terms/${layer}/3.pdf`, "Download a copy");
+    has(text, `I accept the ${name}, version 3`, "the tick");
+    if (SHOTS) {
+      await page.evaluate(() => document.fonts && document.fonts.ready);
+      await page.locator(box).first().evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await page.locator(box).first().screenshot({ path: join(SHOTS, `v3-points-${layer}-${box.replace(/[^a-z]/gi, "")}.png`) });
+    }
+  };
+
+  {
+    const world = world3();
+    const { context, page, errors } = await visit(world);
+    await step("the find form: the Seeker Agreement as four points and a link to the full text, and the tick still searches", async () => {
+      await page.goto(`${PRINT}/find.html`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForSelector("#findForm");
+      await page.click(deviceBox("rigid"));
+      await page.fill("#fQuantity", "200");
+      await page.click("#findSubmit");
+      await page.waitForSelector("#stepTerms:not([hidden]) #searchTick");
+      await points(page, "#stepTerms", "seeker", "Seeker Agreement", "It costs you nothing.");
+      has(await page.textContent("#stepTerms"), "Keep to the rules.", "the fourth point");
+      await page.check("#searchTick");
+      await page.click("#searchAccept");
+      await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");
+      eq(apiCalls(world, "POST /listings/search")[0].body.terms_version_id, TERMS_ID.seeker, "the version sent");
+    });
+    clean(world, errors, "the find form on Version 3");
+    await context.close();
+  }
+  {
+    const world = world3();
+    const { context, page, errors } = await visit(world);
+    await step("the board: a request on a SEEKING card draws the Host Agreement as four points (the shared block)", async () => {
+      await page.goto(`${OPPS}/`);
+      await page.waitForSelector("body[data-np-open]");
+      await page.waitForFunction(() => document.querySelectorAll("#grid .op").length === 5, null, { timeout: 8000 });
+      await page.click('#grid .op[data-ref="BRIEF NX-2625"]');
+      await page.click('#briefContent [data-id="nx-2625"]');
+      await points(page, "[data-np-terms]", "host", "Host Agreement", "What it costs.");
+      has(await page.textContent("[data-np-terms]"), "Where the risk sits.", "the fourth point");
+    });
+    clean(world, errors, "the board on Version 3");
+    await context.close();
+  }
+  {
+    const world = world3();
+    world.api["GET /listings/mine"] = () => [200, { ok: true, listing: { id: "listing-1", hub: "print", status: "live" },
+      live: { id: 2, listing_id: "listing-1", revision_no: 2, status: "approved", address_line: "1 Works Road", town: "Leeds",
+        postcode: "LS1 1AA", country: "United Kingdom", lat: 53.8, lng: -1.55, geocoded_at: "2026-10-01T09:00:00Z", ships_to: ["uk"],
+        services: [], quality_notes: "ISO 13485", billing_period: "annual", attributes: {}, materials_all: ["pa12_nylon12"],
+        processes_all: ["mjf"], min_lead_time_days: 5, submitted_at: "2026-10-01T09:00:00Z",
+        machines: [{ revision_id: 2, position: 0, name: "HP MJF 5200", materials: ["pa12_nylon12"], count: 2, lead_time_days: 5,
+          notes: null, attributes: { monthly_capacity: 400 } }] },
+      pending: null, status: "live", host_terms_accepted_version_id: null,
+      membership: { billed: true, period: "annual", rate: 1000 }, pending_changes: [] }];
+    world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 3, live_revision_id: 3, revision_no: 3,
+      status: "live", geocoded: true, live_now: [{ field: "lead_time_days", machine: "HP MJF 5200", before: 5, after: 4, review: false }], waiting: [] }];
+    const { context, page, errors } = await visit(world);
+    await step("the listing form: the Host Agreement as four points, and the tick sends the version", async () => {
+      await page.goto(`${PRINT}/offer.html`);
+      await page.waitForSelector("#listingForm");
+      await page.waitForSelector("#hostTermsBlock #hostTick");
+      await points(page, "#hostTermsBlock", "host", "Host Agreement", "What it costs.");
+      has(await page.textContent("#hostTermsBlock"), "A subscription of £1,000 a year or £100 a month", "the figures, to a signed-in host");
+      await page.fill("#m-1-lead", "4");
+      await page.check("#hostTick");
+      await page.click("#listingSubmit");
+      await until(() => apiCalls(world, "POST /listings").length === 1, "the save");
+      eq(apiCalls(world, "POST /listings")[0].body.terms_version_id, TERMS_ID.host, "the version");
+    });
+    clean(world, errors, "the listing form on Version 3");
+    await context.close();
+  }
+}
+
 async function walkTerms() {
   area = "Terms 2.0 (plan 078)";
   const SEARCH_OK = () => [200, { ok: true, search_id: 77, matches: MATCHES, no_match: false,
@@ -4340,11 +5229,13 @@ async function walkTerms() {
       eq(await page.locator('script[src*="jsdelivr"], script[src*="supabase"]').count(), 0, "outside script tags");
       const key = `sb-${DB_HOST.split(".")[0]}-auth-token`;
       await page.evaluate((k) => localStorage.setItem(k, "{}"), key);
+      /* While the Coming soon sign is up (1 December 2026) the wall is down, so
+         signing out reloads the board, locked, instead of moving to the door.
+         When the sign comes down, put back the wait for the door at APEX/hub/. */
+      const reloaded = page.waitForEvent("load");
       await page.click('#memberStrip button[onclick="signOut()"]');
-      /* The wall's move to the door and the page's own reload both start here, so the
-         address is watched rather than one navigation waited for. */
-      await until(() => { try { const u = new URL(page.url()); return u.origin === APEX && u.pathname === "/hub/"; } catch (e) { return false; } },
-        "the door after signing out", 8000);
+      await reloaded;
+      eq(new URL(page.url()).origin, OPPS, "still on the board after signing out");
       eq(apiCalls(world, "POST /auth/logout").length, 1, "sign-outs sent to the hub account");
       await page.goto(`${OPPS}/assets/nexpoint-logo.png`);
       return eq(await page.evaluate((k) => localStorage.getItem(k), key), null, "the old session's key");
@@ -4901,20 +5792,26 @@ async function walkHomepage() {
   };
   await step("the globe stands over the film until the visitor scrolls, then gives way, and comes back at the top", async () => {
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(900);
+    // 30 November 2026: the globe swells into place on load (1.2 s); it is measured once it has landed
+    await page.waitForTimeout(1500);
     const got = await page.evaluate(() => {
       const v = document.getElementById("heroFilm"), stage = document.querySelector(".hero-reveal .globe-stage");
       const box = document.querySelector(".hero-reveal").getBoundingClientRect(), g = stage.getBoundingClientRect();
-      // 9 November 2026 (Will): the Global Portal's globe, a round disc at the film box's height (at most
-      // 520px), centred on it; it no longer stands taller than the box
-      const want = Math.min(Math.round(box.height), 520);
-      return { globeFillsItsBox: Math.abs(g.width - g.height) <= 1 && Math.abs(Math.round(g.height) - want) <= 1 && g.width > 300 &&
-          Math.abs((g.left + g.width / 2) - (box.left + box.width / 2)) <= 1,
+      // 9 November 2026 (Will): the Global Portal's globe, a round disc centred on the film box.
+      // 30 November 2026 (Will: "too small on the main page"): it stands taller than the film it
+      // covers, 146% of the box's height, at most 640px and never taller than the screen below the
+      // header; it is centred on the box both ways and stays clear of the header
+      const want = Math.min(box.height * 1.46, 640, window.innerHeight - 132);
+      const nav = document.querySelector("header.navbar").getBoundingClientRect();
+      return { globeFillsItsBox: Math.abs(g.width - g.height) <= 1 && Math.abs(g.height - want) <= 1.5 && g.width > 400 &&
+          Math.abs((g.left + g.width / 2) - (box.left + box.width / 2)) <= 1 &&
+          Math.abs((g.top + g.height / 2) - (box.top + box.height / 2)) <= 1 &&
+          g.top >= nav.bottom && g.bottom <= window.innerHeight && g.right <= window.innerWidth,
         globeStays: !stage.classList.contains("is-gone") && getComputedStyle(stage).visibility !== "hidden",
         films: document.querySelectorAll("video").length, sections: document.querySelectorAll("section#film").length, controls: v.controls };
     });
     eq([got.globeFillsItsBox, got.globeStays, got.films, got.sections, got.controls], [true, true, 1, 0, false],
-      "the globe fills its box, still there with no scroll, films on the page, a film section, controls before play");
+      "the globe at its size and centred on the film box, still there with no scroll, films on the page, a film section, controls before play");
     eq(await scrollUntil(() => document.querySelector(".hero-reveal .globe-stage").classList.contains("is-gone") &&
       document.querySelector(".hero-reveal .hero-film").classList.contains("is-live")), true, "the globe gone and the film in, on the way down");
     const after = await page.evaluate(() => {
@@ -4984,6 +5881,99 @@ async function walkHomepage() {
   });
   clean(holder, third.errors, "the homepage, signed in");
   await third.context.close();
+}
+
+// ================================================================ nothing slides on load (1 December 2026)
+/* Will saw the header's links and Talk to the desk slide sideways as the home
+   page and the Global Portal loaded for a signed-in visitor: the account slot
+   held the signed-out controls while the account check ran, at a different
+   width from the chip that replaced them. Anything drawn twice like that, a
+   guess first and the answer later, moves what sits beside it. This part loads
+   each way in with the account check answering late, as the live one does,
+   and watches every frame: once something in the header, or the page's
+   headline, is on screen, it must not move. Positions are read from the
+   layout (the offset chain), not the screen, so an entrance animation that
+   slides by transform is not a move; a page hidden behind its wall is not
+   watched until it opens. A signed-in visitor's very first load in a browser
+   may still slide, before the chip's label is remembered; every later load
+   must not. */
+const STEADY_WATCH = () => {
+  window.__npMoves = [];
+  const seen = new Map();
+  const at = (el) => { let x = 0, y = 0, e = el; while (e) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return [x, y]; };
+  const watched = () => {
+    const header = document.querySelector("header");
+    const els = header ? [...header.querySelectorAll("a, button")].filter((e) => !e.closest("[data-np-account-slot]")) : [];
+    const h1 = document.querySelector("h1");
+    return els.concat(h1 ? [h1] : []);
+  };
+  const shown = (el) => el.offsetParent !== null && el.offsetWidth > 0 && getComputedStyle(el).visibility !== "hidden";
+  const frame = () => {
+    if (document.body && getComputedStyle(document.body).visibility !== "hidden") {
+      watched().forEach((el, i) => {
+        if (!shown(el)) return;
+        const key = i + " " + (el.tagName === "H1" ? "the headline" : JSON.stringify((el.textContent || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30)));
+        const [x, y] = at(el);
+        const was = seen.get(key);
+        if (!was) { seen.set(key, [x, y]); return; }
+        if (Math.abs(was[0] - x) > 1 || Math.abs(was[1] - y) > 1) {
+          window.__npMoves.push(`${key} moved from ${was[0]},${was[1]} to ${x},${y}`);
+          seen.set(key, [x, y]);
+        }
+      });
+    }
+    if (performance.now() < 6000) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+};
+const STEADY_PAGES = [
+  ["the home page", `${APEX}/`, false], ["the Global Portal", `${APEX}/hub/`, false],
+  ["the 3D Print Hub", `${PRINT}/`, true], ["the Mill Hub", `${MILL}/`, true], ["the Opportunities Board", `${OPPS}/`, false],
+];
+/* The third field is whether a stranger is sent to the door before seeing the page. The
+   Opportunities Board is open to strangers while its Coming soon sign is up (1 December
+   2026); with its wall back, a stranger's load is the door's, which is watched anyway. */
+async function steadyLoad(page) {
+  await page.waitForFunction(() => performance.now() > 3000 && !document.body.hasAttribute("data-np-checking"), null, { timeout: 8000 });
+  return page.evaluate(() => window.__npMoves || []);
+}
+async function walkSteady() {
+  area = "Nothing slides as a page loads";
+  for (const [name, url, walled] of STEADY_PAGES) {
+    if (!walled) {
+      const world = newWorld({ meDelay: 700 });
+      const { context, page, errors } = await visit(world);
+      await context.addInitScript(STEADY_WATCH);
+      await step(`${name}, for a stranger: nothing in the header or the headline moves`, async () => {
+        await page.goto(url);
+        const moves = await steadyLoad(page);
+        if (moves.length) throw new Error(moves.slice(0, 3).join("; "));
+      });
+      clean(world, errors, `${name} (a stranger, watched for slides)`);
+      await context.close();
+    }
+    const world = newWorld({ user: USER, meDelay: 700 });
+    const { context, page, errors } = await visit(world);
+    await context.addInitScript(STEADY_WATCH);
+    await step(`${name}, signed in, on a later visit: nothing in the header or the headline moves`, async () => {
+      await page.goto(url);
+      await page.waitForSelector(".np-chip");
+      eq(await page.evaluate(() => localStorage.getItem("np_chip")), USER.name, "the chip's label remembered");
+      await page.reload();
+      await page.waitForSelector(".np-chip");
+      const moves = await steadyLoad(page);
+      if (moves.length) throw new Error(moves.slice(0, 3).join("; "));
+    });
+    if (name === "the Global Portal") {
+      await step("signing out forgets the chip's label, so the next load draws no stale name", async () => {
+        await page.click(".np-chip__out");
+        await page.waitForSelector("[data-np-account-slot] [data-np-signin]");
+        eq(await page.evaluate(() => localStorage.getItem("np_chip")), null, "the remembered label after sign-out");
+      });
+    }
+    clean(world, errors, `${name} (signed in, watched for slides)`);
+    await context.close();
+  }
 }
 
 async function walkLandings() {
@@ -6576,9 +7566,11 @@ async function walkMovedPages() {
   }
 }
 
-/* The Consultancy agreements page (plan 086): the rail's ninth item, it makes,
-   revokes and reissues links through the worker, asking in place, never in a
-   pop-up, and writes to no table. Before the admin sync carries it, the old
+/* The Consultancy agreements page (plan 086): it sits in the rail directly
+   under Pipelines (the rail's source says so, and the rail has grown since:
+   Projects came in second on 10 November 2026, plan 091, so the walk checks
+   the place and not a count), it makes, revokes and reissues links through
+   the worker, asking in place, never in a pop-up, and writes to no table. Before the admin sync carries it, the old
    page stands and the checks wait. */
 async function walkConsultancy() {
   area = "The Consultancy agreements page (plan 086)";
@@ -6605,9 +7597,11 @@ async function walkConsultancy() {
   const { context, page, errors } = await visit(world, { seedAdmin: true });
   await page.goto(`${APEX}/admin/consultancy.html?slug=zz-walk-new&client=ZZ%20Walk%20New%20Ltd`);
   await page.waitForSelector("#link-1");
-  await step("the rail lights Consultancy, its ninth item, and a page opened directly has no Back", async () => {
+  await step("the rail lights Consultancy, directly under Pipelines, and a page opened directly has no Back", async () => {
     eq(await page.getAttribute('.rail a[aria-current="page"]', "href"), "consultancy.html", "the current section");
-    eq(await page.locator(".rail > .nav a").count(), 9, "the rail's sections");
+    const rail = await page.$$eval(".rail > .nav a", (els) => els.map((a) => a.getAttribute("href")));
+    eq(rail.filter((h) => h === "consultancy.html").length, 1, "Consultancy's items in the rail");
+    eq(rail[rail.indexOf("consultancy.html") - 1], "pipelines.html", "the item above Consultancy");
     eq(await page.isVisible("#back"), false, "Back");
   });
   await step("each state shows its word, paid and revoked folded away", async () => {
@@ -7882,7 +8876,7 @@ const started = Date.now();
 /* A part that cannot get going (the page it starts on is broken) is one
    failed check with the reason, and the parts after it still run. */
 const parts = []
-  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
+  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkJoinSignedIn, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
   .concat(ONLY !== "public" ? [walkAdminDoor, walkBoards, walkMovedPages, walkInboxAndSystem, walkReviewedBoards, walkOrganisationsNames, walkProspectsCrm, walkBoardAdmin, walkSavesFirst] : []);
 /* The requests that never answer walk straight after the door's own waits. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkDoorReturn) + 1, 0, walkWaits);
@@ -7891,6 +8885,10 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkPeopl
 /* The Opportunities Board (plan 070) walks straight after the signed-in pages, and its
    account-page answers straight after the hub answers. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkBoard);
+/* Nothing slides as a page loads (1 December 2026) walks straight after the signed-in pages. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkSteady);
+/* The board's Coming soon sign (1 December 2026) walks straight after the wall. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkWall) + 1, 0, walkBoardSoon);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountBoard);
 /* Closing and reopening the account (plan 069) walks straight after the settings page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkPeople) + 1, 0, walkClose);
@@ -7904,11 +8902,12 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, wa
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountBoard) + 1, 0, walkTerms);
 /* The account page on the worker's months and the declaration page (plan 106) walk straight after the terms. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkTermsSummary);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkPlan106);
 /* The Consultancy agreements page (plan 086) walks straight after the Inbox and System. */
 if (ONLY !== "public") parts.splice(parts.indexOf(walkInboxAndSystem) + 1, 0, walkConsultancy);
 if (ONLY === "sign") parts.splice(0, parts.length, walkSign);
-if (ONLY === "terms") parts.splice(0, parts.length, walkTerms);
+if (ONLY === "terms") parts.splice(0, parts.length, walkTerms, walkTermsSummary);
 if (process.env.WALK_PARTS) {
   const named = process.env.WALK_PARTS.split(",").map((n) => n.trim()).filter(Boolean);
   const unknown = named.filter((n) => !parts.some((p) => p.name === n));

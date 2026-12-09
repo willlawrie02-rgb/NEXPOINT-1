@@ -6,6 +6,13 @@
    page has five faces (signed out, unconfirmed, none, pending, live) and a
    sixth for a declined one.
 
+   One exception (Will, 3 December 2026): a lab NexPoint invited, whose
+   account was made for it, sends its first listing and it goes live and is
+   invoiced at once, with no review wait. The worker says which lab that is
+   (`invited` on GET /listings/mine) and what happened to the send
+   (`auto_approve` and `pay` on the POST's answer); a worker from before that
+   day sends neither, and the page is then exactly what it was.
+
    Started by portal.js's np:modules boot, like every other page module.
 
    Degrading: when GET /listings/mine answers 404 the marketplace routes are
@@ -155,7 +162,7 @@
   }
   function renderSignedOut() {
     body().innerHTML =
-      '<p class="body">Sign in or create your hub account to list your site. NexPoint checks every listing personally, and nothing is listed until we have approved it.</p>' +
+      '<p class="body">Sign in or create your hub account to list your site. NexPoint reviews every host before its listing goes live.</p>' +
       '<div class="modal-actions">' +
       '<button class="btn btn-primary" type="button" data-l-signin>Sign in</button>' +
       '<button class="btn btn-outline" type="button" data-l-join>Create your hub account</button>' +
@@ -210,6 +217,196 @@
       '<div class="modal-actions" style="justify-content:center">' +
       '<a class="btn btn-outline" href="' + ACCOUNT_URL + '">Go to your account</a></div>' +
       '</div>';
+  }
+
+  /* ── an invited lab's first listing (Will, 3 December 2026) ──────────
+     NexPoint made the account, so NexPoint has already reviewed the host:
+     the first listing goes live when it is sent and the first invoice is
+     raised with it. A billed site has listed before, so this is never its
+     first. Read off the worker's own answer, never guessed: with no
+     `invited` the form is the ordinary one. */
+  const HUB_NAME = HUB === 'mill' ? 'the Mill Hub' : 'the 3D Print Hub';
+  const LIVE_POLL_MS = 10000;
+  const LIVE_POLLS = 30;   /* every 10 seconds for 5 minutes */
+  let lastPay = null;      /* the `pay` of the send answered in this page's life */
+  let liveWatch = 0;
+
+  function invitedFirst(d) {
+    const m = (d && d.membership) || null;
+    return !!(d && d.invited === true && !d.live && !(m && m.billed));
+  }
+  function goingLive(d) { return !!(d && d.going_live === true && !d.live); }
+
+  /* The page's own line under the heading says NexPoint reviews every host
+     before its listing goes live. For an invited lab's first listing that
+     is not so (Will, 9 December 2026, from the walk with a pretend lab), so
+     the sentence is left out while that is the face, and put back for every
+     other. The line is the offer page's `[data-review-line]`; a page from
+     before this has none, and nothing changes. */
+  let reviewLineText = null;
+  function setReviewLine(invited) {
+    const el = document.querySelector('[data-review-line]');
+    if (!el) return;
+    if (reviewLineText === null) reviewLineText = el.textContent;
+    el.textContent = invited
+      ? reviewLineText.replace(/\s*NexPoint reviews every host before its listing goes live\./, '')
+      : reviewLineText;
+  }
+
+  /* The card link is the only address this page takes from an answer and
+     makes a link of, so it is held to the payment pages of the firm that
+     takes the cards (Will, 4 December 2026: monthly is paid by card). It may
+     carry ?client_reference_id=... after the path. */
+  function cardUrl(pay) {
+    const url = pay && typeof pay.card_url === 'string' ? pay.card_url : '';
+    return url.indexOf('https://buy.stripe.com/') === 0 ? url : '';
+  }
+  /* One card, so the way to pay reads as one thing: its title, a line, then
+     the button or the account, all on the card's left edge (Will, 3 December
+     2026: the first cut, a loose left block under centred words, "looks
+     extremely messy"). Styled here, not in portal.css: the offer pages link
+     that sheet with no version, so a new rule there could be four hours late. */
+  const PAY_CARD = 'max-width:440px;margin:24px auto 0;padding:22px 24px 24px;text-align:left;' +
+    'background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-lg)';
+  const PAY_TITLE = 'font:600 17px/1.3 var(--font-display);color:#0E1626;margin:0 0 8px';
+  const PAY_LINE = 'max-width:none;margin:0;font-size:15px;line-height:1.55';
+  const WIDE_BTN = 'display:flex;justify-content:center;width:100%;box-sizing:border-box;white-space:normal;text-align:center';
+  /* What the lab pays, when the page knows which membership it chose. */
+  function amountOf(period) {
+    return period === 'monthly' ? '£100' : period === 'annual' ? '£1,000' : '';
+  }
+  /* A lab paying by bank transfer cannot pay before its invoice exists
+     (Will, 8 December 2026), so the step shows no bank details and no
+     reference: the invoice is emailed to it with a "View invoice and pay"
+     button, the same page its account page's button opens. */
+  function bankLine(sum) {
+    return 'Your invoice' + (sum ? ' for ' + sum : '') + ' is being emailed to you. ' +
+      'You can also pay it from your account page: choose View invoice and pay.';
+  }
+  function payHtml(pay, period) {
+    if (!pay || typeof pay !== 'object') return '';
+    const line = (s, top) => '<p style="' + PAY_LINE + (top ? ';margin-top:' + top : '') + '">' + s + '</p>';
+    const sum = amountOf(period);
+    if (pay.method === 'card') {
+      const url = cardUrl(pay);
+      return line('Your membership is £100 a month, paid by card.') +
+        (url
+          /* The same tab: the card page sends the lab on to its account
+             page, so no pay step is left open behind it to pay from twice. */
+          ? '<a class="btn btn-primary" id="goingLiveCard" style="' + WIDE_BTN + ';margin-top:16px" href="' + esc(url) +
+            '" rel="noopener">Set up your monthly card payment</a>' +
+            /* the one place the page names who takes the card, said quietly */
+            '<p id="goingLiveCardNote" style="' + PAY_LINE + ';margin-top:10px;font-size:12.5px;line-height:1.5">' +
+            'Card payments are taken securely by Stripe.</p>'
+          : line('Open your account page and choose View invoice and pay.', '8px'));
+    }
+    if (pay.method === 'bank') return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">' + esc(bankLine(sum)) + '</p>';
+    return '';
+  }
+  function payCard(pay, period) {
+    const how = payHtml(pay, period);
+    return how ? '<div id="goingLivePay" style="' + PAY_CARD + '"><div style="' + PAY_TITLE + '">How to pay</div>' + how + '</div>' : '';
+  }
+
+  /* The pay step (Will, 7 December 2026): what an invited lab's form turns
+     into the moment it is sent, and what any visit shows while the listing
+     is being made live. No waiting words: monthly, the lab pays here by one
+     button to the card page; yearly, it is told its invoice is being emailed
+     (8 December 2026). The line under the heading is the only other thing
+     that changes, in a box it already has. Centred words, then the card,
+     then one button the card's own width. `fromSend` brings the top of the
+     panel under the page's bar: the form was long, and the send button sat
+     at its foot. */
+  const SENT_LINE = 'Thank you. Your listing goes live on ' + HUB_NAME + ' straight away.';
+  const LIVE_LINE = 'Thank you. Your listing is live on ' + HUB_NAME + '.';
+  function renderGoingLive(pay, rev, fromSend, period) {
+    const how = payCard(pay, period);
+    const hasCard = !!(pay && pay.method === 'card' && cardUrl(pay));
+    body().innerHTML =
+      '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
+      '<div class="ok">' + TICK_SVG + '</div>' +
+      '<div aria-live="polite"><h2 id="goingLiveHead">Pay your first invoice</h2></div>' +
+      '<p id="goingLiveNote" role="status">' + esc(SENT_LINE) + '</p>' +
+      '<div id="goingLivePaySlot">' + (how ||
+        '<p id="goingLiveSoon" style="margin-top:6px">Your first invoice will show here in about a minute, with how to pay it.</p>') +
+      '</div>' +
+      '<div style="max-width:440px;margin:16px auto 0">' +
+      '<a class="btn ' + (hasCard ? 'btn-outline' : 'btn-primary') +
+      '" id="goingLiveAccount" style="' + WIDE_BTN + '" href="' + ACCOUNT_URL + '">Open your account page</a></div>' +
+      '</div>' +
+      (rev ? '<div class="lsec"><div class="lsec__h">What you sent us</div>' + revisionSummary(rev) + '</div>' : '');
+    if (fromSend) {
+      const top = body().closest('.panel') || body();
+      top.style.scrollMarginTop = '96px';
+      /* At once: the page scrolls smoothly by default, and a slow glide up a
+         long form would show the panel half under the bar on the way. */
+      if (top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    watchLive(period);
+  }
+
+  /* The invoice as the worker now has it, drawn into the pay step on a
+     visit that had no send behind it. True once there is nothing more to
+     wait for. */
+  function showInvoice(inv, period) {
+    const pay = inv && inv.pay && typeof inv.pay === 'object' ? inv.pay : null;
+    if (!pay) return false;
+    lastPay = pay;
+    if (el('goingLivePay')) return true;   /* drawn already: nothing in it changes */
+    const slot = el('goingLivePaySlot');
+    const how = payCard(pay, period);
+    if (!slot || !how) return false;
+    slot.innerHTML = how;
+    if (pay.method === 'card' && cardUrl(pay) && el('goingLiveAccount')) {
+      el('goingLiveAccount').className = 'btn btn-outline';
+    }
+    return true;
+  }
+
+  /* Ask every 10 seconds, for 5 minutes, whether the listing is live and
+     whether its invoice has a number yet. A watch ends when the face it was
+     started for has gone or been redrawn, or when the listing is live and
+     the invoice is shown. The worker sets `going_live` as soon as the send
+     is answered, so an answer without it, for a listing that is not live,
+     is real: the automatic approval was refused and the listing waits for a
+     person like any other. The page is then drawn again from that answer,
+     by the ordinary route, and never says the listing is live. */
+  function watchLive(period) {
+    const run = ++liveWatch;
+    let left = LIVE_POLLS;
+    let live = false;
+    let shown = !!el('goingLivePay');
+    const mineStill = () => run === liveWatch && !!el('goingLiveHead');
+    const tick = async () => {
+      if (!mineStill()) return;
+      left -= 1;
+      const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB) + '&invoice=1');
+      if (!mineStill()) return;
+      const answered = !!d && !d.error;
+      if (answered && !shown) shown = showInvoice(d.invoice, period || (d.membership && d.membership.period) || '');
+      if (answered && !live && (d.status === 'live' || d.live)) {
+        live = true;
+        if (el('goingLiveNote')) el('goingLiveNote').textContent = LIVE_LINE;
+      }
+      if (live && shown) return;
+      if (answered && !live && d.going_live !== true) {
+        liveWatch += 1;
+        lastPay = null;
+        route(d);
+        return;
+      }
+      if (left <= 0) {
+        if (!live && el('goingLiveNote')) {
+          el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
+        }
+        if (!shown) {
+          if (el('goingLiveSoon')) el('goingLiveSoon').textContent = 'Your first invoice is on your account page, with how to pay it.';
+        }
+        return;
+      }
+      setTimeout(tick, LIVE_POLL_MS);
+    };
+    setTimeout(tick, LIVE_POLL_MS);
   }
 
   /* An edit's answer (plan 068, D6): what went live on save and what waits
@@ -335,6 +532,9 @@
   }
 
   function renderPending(d) {
+    /* An invited lab's first listing, sent and being made live, is not
+       "under review" (3 December 2026). */
+    if (goingLive(d)) { renderGoingLive(lastPay, d.pending || null, false, (d.membership && d.membership.period) || ''); return; }
     const liveBlock = d.live
       ? '<div class="lsec"><div class="lsec__h">Live now</div>' + revisionSummary(d.live) + '</div>'
       : '';
@@ -452,10 +652,15 @@
       '<span>' + esc(label) + '</span></label>';
   }
 
-  function pickRadio(name, value, label, on) {
-    return '<label class="pick' + (on ? ' is-on' : '') + '">' +
+  /* `tail` is a second part of the label that may drop to a line of its own
+     (how a membership choice is paid, 3 December 2026): the membership panel
+     is a narrow column, and its pills do not wrap by themselves. The style
+     rides here, not in portal.css, which a browser may hold for hours. */
+  function pickRadio(name, value, label, on, tail) {
+    return '<label class="pick' + (on ? ' is-on' : '') + '"' +
+      (tail ? ' style="white-space:normal;line-height:1.35;border-radius:16px"' : '') + '>' +
       '<input type="radio" name="' + esc(name) + '" value="' + esc(value) + '"' + (on ? ' checked' : '') + '>' +
-      '<span>' + esc(label) + '</span></label>';
+      '<span>' + esc(label) + (tail ? ', <span style="white-space:nowrap">' + esc(tail) + '</span>' : '') + '</span></label>';
   }
   /* The membership panel (D4, register 20 Oct 2026; Host Agreement 1.3 §3:
      "you choose yearly or monthly on the listing form"; invoiced in pounds
@@ -482,13 +687,21 @@
         '3D Print Hub and the Mill Hub, so there is nothing more to choose.</p>';
     }
     const chosen = (d && d.prefill && d.prefill.billing_period) || '';
+    /* How each choice is paid (Will, 3 December 2026), in the worker's own
+       words for it: yearly by bank transfer, monthly by card, or by bank
+       transfer too while there is no card link. A worker that sends no
+       `pay_methods` gets the labels as they were. */
+    const pm = m && m.pay_methods && typeof m.pay_methods === 'object' ? m.pay_methods : null;
+    const paidBy = (way) => (way === 'card' ? 'paid by card' : way === 'bank' ? 'paid by bank transfer' : '');
     return '<div class="lsec__h">Hosting membership</div>' +
       '<p class="body"><strong>£1,000 a year, or £100 a month</strong>, invoiced in pounds whatever your country. ' +
       'One membership covers hosting on both the 3D Print Hub and the Mill Hub.</p>' +
       '<div class="lgroup" role="radiogroup" aria-label="Billing period">' +
-      pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual') +
-      pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly') +
-      '</div><span class="np-hint">Choose one. Nothing is charged until we approve your listing.</span>';
+      pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual', pm ? paidBy(pm.annual) : '') +
+      pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly', pm ? paidBy(pm.monthly) : '') +
+      '</div><span class="np-hint">' + (invitedFirst(d)
+        ? 'Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.'
+        : 'Choose one. Nothing is charged until we approve your listing.') + '</span>';
   }
   /* The base service is fixed (Will, 6 Oct): every host prints or mills, so
      the first chip is a statement, not a choice. */
@@ -609,6 +822,7 @@
     termsRequired = !d.host_terms_accepted_version_id;
     const editing = !!live;
     editingLive = editing;
+    const invited = !editing && invitedFirst(d);
     const listingDefs = (vocab && vocab.attributes && vocab.attributes.listing) || [];
     const regions = (vocab && vocab.regions) || [];
     const services = (vocab && vocab.services) || [];
@@ -621,14 +835,17 @@
     const extraRegions = chosenRegions.filter((t) => regionTerms.indexOf(t) === -1);
 
     body().innerHTML =
-      '<p class="body" style="margin-bottom:20px">Listing <strong>' + esc(u.company || 'your site') + '</strong>' +
-      (u.email ? ' (' + esc(u.email) + ')' : '') + '. ' +
+      /* The note opens on the site's name alone (Will, 4 December 2026): no
+         "Listing", and no email address, which the lab knows and the bar shows. */
+      '<p class="body lform-intro"><strong>' + esc(u.company || 'Your site') + '</strong>, ' +
       (editing
         /* D6 (plan 068; Host Agreement 1.3 §2), with P1: a mixed save waits in full. */
-        ? 'Your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
+        ? 'your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
-        : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
+        : invited
+          ? 'NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.'
+          : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
       '</p>' +
       '<form id="listingForm" novalidate>' +
 
@@ -636,10 +853,10 @@
       /* Not an input, so not a `for`: the site name is read off the account
          and shown, and a label pointing at a paragraph labels nothing. The
          hint is in the Host Agreement's words (§2). */
-      '<div class="field full"><label>Site name' +
+      '<div class="field full"><label>Site name</label>' +
+      '<p class="body lform-fixed" id="siteName">' + esc(u.company || 'Your site') + '</p>' +
       '<span class="np-hint">Taken from your hub account, and shown to seekers who have accepted the Seeker Agreement; ' +
-      'your contact details are released only when you accept an introduction.</span></label>' +
-      '<p class="body" id="siteName" style="margin:0">' + esc(u.company || 'Your site') + '</p></div>' +
+      'your contact details are released only when you accept an introduction.</span></div>' +
       '<div class="field full"><label for="siteAddress1">Business address</label>' +
       '<input id="siteAddress1" value="' + esc((rev && rev.address_line) || '') + '"></div>' +
       '<div class="field full"><label for="siteAddress2">Address line 2 (optional)</label>' +
@@ -699,7 +916,7 @@
       '</div>' +
       '<p class="np-sign-error" id="listingErr" style="display:none"></p>' +
       '<div class="modal-actions"><button class="btn btn-primary" type="submit" id="listingSubmit">' +
-      (editing ? 'Save changes' : 'Submit your listing for review') + '</button></div>' +
+      (editing ? 'Save changes' : invited ? 'Send your listing and go live' : 'Send your listing for review') + '</button></div>' +
       '</form>';
 
     TA.siteCountry = NPTypeahead.attach(el('siteCountry'), {
@@ -810,12 +1027,20 @@
     termsRequired = true;
     settledRow(false);
     el('hostTermsBlock').innerHTML =
-      '<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>' +
+      hostTermsBody(d) +
       '<label class="np-terms-tick"><input type="checkbox" id="hostTick"> <span>' +
       'I accept the Host Agreement, version ' + esc(d.version) + '</span></label>';
   }
   const TERMS_PAGE = 'https://nexpoint.co.uk/hub/terms/#host';
+  /* The Host Agreement's four points and a link to the full text (Terms Version 3), from the
+     account module; the whole document in its box when that module is an older copy or has
+     no points for this version. */
+  function hostTermsBody(d) {
+    const summary = window.NPAccount && typeof NPAccount.termsSummary === 'function'
+      ? NPAccount.termsSummary('host', d) : '';
+    return summary || ('<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
+      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>');
+  }
   function hostDownload(version) {
     const base = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.nexpoint.co.uk';
     return '<a class="np-terms-dl" href="' + esc(base + '/terms/host/' + encodeURIComponent(version) + '.pdf') + '" download>Download a copy</a>';
@@ -1064,7 +1289,13 @@
       /* An edit's answer carries what went live and what waits (plan 068);
          a first listing, or an older worker, gets the thank-you. */
       if (editingLive && (Array.isArray(d.live_now) || Array.isArray(d.waiting))) renderSaved(d);
-      else renderSuccess();
+      /* An invited lab's first listing (3 December 2026): live and invoiced
+         on the send, so the page says so and how the invoice is paid. */
+      else if (d.auto_approve === true) {
+        setReviewLine(true);
+        lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
+        renderGoingLive(lastPay, null, true, payload.billing_period || '');
+      } else renderSuccess();
       return;
     }
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = orig; }
@@ -1151,8 +1382,7 @@
       return;
     }
     legacyTermsId = d.id;
-    el('hostTermsBlock').innerHTML = '<div class="terms-scroll">' + NP.markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + hostDownload(d.version) + '</p>' +
+    el('hostTermsBlock').innerHTML = hostTermsBody(d) +
       '<label class="np-terms-tick"><input type="checkbox" id="hostTick" required> <span>I accept the Host Agreement, version ' +
       esc(d.version) + '</span></label>';
     if (btn) btn.disabled = false;
@@ -1200,7 +1430,7 @@
       monthly_capacity: val('hostCapacity'), lead_times: val('hostLeadTimes'),
       countries_served: val('hostCountries'), notes: val('hostNotes'),
     };
-    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Submitting…';
+    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     const d = await postJson('/host/apply', { hub: HUB, profile: profile, terms_version_id: legacyTermsId });
     if (d && d.ok) { legacyStatus('pending'); return; }
     btn.disabled = false; btn.textContent = orig;
@@ -1250,10 +1480,19 @@
       return;
     }
     if (!d) { renderLoadFailed(); return; }
+    route(d);
+  }
 
+  /* The face for one answer of GET /listings/mine. The load ends here, and
+     so does a watch on a listing that turned out not to be going live. */
+  function route(d) {
     mine = d;
     resetPanelState();
+    setReviewLine(invitedFirst(d) || goingLive(d));
     const status = d.status || 'none';
+    /* Sent by an invited lab and being made live: its own face, whatever
+       status the listing is passing through (3 December 2026). */
+    if (goingLive(d)) { renderPending(d); return; }
     if (status === 'pending' || status === 'live_pending_edit') {
       if (d.pending) { renderPending(d); return; }
       /* a pending status with no revision behind it is a shell: let them fill it in */

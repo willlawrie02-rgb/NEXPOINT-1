@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,check_circle,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
 <!-- The shared sheet and script are asked for by version on this page (13 Oct
      2026): browsers then kept them for four hours and the page for ten
      minutes, so a visitor who had been here earlier got the new hero with the
@@ -33,9 +33,9 @@
      those files change in the same PR (check/sweep.mjs holds the two in
      step, and holds hub-account.js and vocab.js to one version each across
      every page that asks for them). -->
-<link rel="stylesheet" href="assets/portal.css?v=20261118-104">
+<link rel="stylesheet" href="assets/portal.css?v=20261208-globe-lit-network">
 <link rel="stylesheet" href="../assets/film-tags.css?v=1">
-<script src="../assets/film-tags.js?v=1" defer></script>
+<script src="../assets/film-tags.js?v=2" defer></script>
 <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="assets/explainer.css">
 <!-- The globe-to-film reveal is switched on here, before the hero paints, so the
@@ -75,15 +75,37 @@
   html.np-swap-on .np-swap__hero { z-index: 2; transform: translate3d(0, calc(-33% * var(--np-h, 0)), 0); }
   html.np-swap-on .np-swap__hero [data-np-lift] { opacity: calc(1 - var(--np-e, 0)); transform: translate3d(0, calc(-1 * var(--np-rise, 0px) * var(--np-e, 0)), 0); }
   html.np-swap-on .np-swap__hero .hub-hero { padding: 0; }
-  /* the doors do not travel: they are already in place under the hero and only fade up
+  /* The hero sits above centre (Will, 2 December 2026: too much white space under the top
+     bar, with the home page as the example of the right space). --np-up is room held back
+     under the hero, so the hero rises by half of it; the script's lift() sets it, and never
+     by more than leaves 12px over the hero. The globe is centred on the film, so it gives
+     up the same room and never reaches past the top of the stage. */
+  html.np-swap-on .np-swap__hero { padding-bottom: var(--np-up, 0px); }
+  html.np-swap-on.np-reveal .hub-hero .hero-globe { height: min(125%, 560px, calc(100vh - 150px - var(--np-up, 0px))); height: min(125%, 560px, calc(100svh - 150px - var(--np-up, 0px))); }
+  /* without the peek (below) the doors do not travel: they are already in place under the hero and only fade up
      (--np-a, per piece), the heading first and then the four cards left to right, a beat apart */
   html.np-swap-on .np-swap__doors { z-index: 1; }
   html.np-swap-on .np-swap__doors [data-np-arrive] { opacity: var(--np-a, 0); }
+  /* The peek (Will, 9 December 2026: the white under the hero "needs to be filled ... maybe
+     just have the top hubs in view"). Where the screen has room under the hero for the doors'
+     heading and the top of the doors, the doors stand there from the start instead of fading
+     up later: they rise with the hero as one page (--np-dy, written by the script, keeps them
+     a set gap under it), then carry on up into their place as the hero dissolves, so the two
+     still never sit over each other. On a screen without that room the hero is centred and
+     the doors fade up as before. */
+  html.np-swap-on .np-swap__stage.is-peek .np-swap__doors { transform: translate3d(0, var(--np-dy, 0px), 0); }
+  html.np-swap-on .np-swap__stage.is-peek .np-swap__doors [data-np-arrive] { opacity: 1; }
+  html.np-swap-on .np-swap__stage.is-peek.is-swapping .np-swap__doors { will-change: transform; }
   html.np-swap-on .np-swap__stage.is-swapping .np-swap__hero,
   html.np-swap-on .np-swap__stage.is-swapping [data-np-lift] { will-change: transform, opacity; }
   html.np-swap-on .np-swap__stage.is-swapping [data-np-arrive] { will-change: opacity; }
   /* the doors, compact enough for one screen: the heading beside its lede, tighter cards */
   html.np-swap-on .np-swap__doors .section { padding: 0; }
+  /* the doors' heading starts where the hero's eyebrow starts, 54px under the top bar (Will,
+     8 December 2026, on the hero: "closer to the bar"), so the doors come up in the hero's
+     place; the room over them gives way first on a short screen, and the rest goes under */
+  html.np-swap-on .np-swap__doors { justify-content: flex-start; }
+  html.np-swap-on .np-swap__doors::before { content: ""; flex: 0 1 calc(54px + max(0px, (100vh - 1053px) / 2)); }
   html.np-swap-on .np-swap__doors .doors-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto; column-gap: clamp(32px, 4vw, 64px); margin-bottom: clamp(20px, 3.2vh, 36px); }
   html.np-swap-on .np-swap__doors .doors-head .eyebrow { grid-column: 1; grid-row: 1; align-self: start; margin-bottom: 14px; }
   html.np-swap-on .np-swap__doors .doors-head h2 { grid-column: 1; grid-row: 2; font-size: clamp(30px, 3.4vw, 50px); margin-bottom: 0; }
@@ -106,6 +128,7 @@
     html.np-swap-on .np-swap::after { display: none; }
     html.np-swap-on .np-swap__stage { position: static; height: auto; overflow: visible; }
     html.np-swap-on .np-swap__panel { position: static; display: block; opacity: 1; transform: none; will-change: auto; }
+    html.np-swap-on .np-swap__hero { padding-bottom: 0; }
     html.np-swap-on [data-np-lift], html.np-swap-on [data-np-arrive] { opacity: 1; transform: none; will-change: auto; }
     html.np-swap-on .np-swap__next { display: none; }
   }
@@ -115,6 +138,14 @@
   /* ─── Draft C, 14 October 2026: the home page's scale on this hub page. Inline on purpose:
        portal.css is fetched from the live site and cached for hours; this layer rides with
        the page. Palette, fonts and components are portal.css's own. ─── */
+  /* Less room over the hero on the stacked page too (Will, 2 December 2026); the stage sets
+     its own. --np-less is how much came off portal.css's own padding: beside the copy the
+     globe is centred on the film, so it gives up twice that and keeps its distance from the
+     top bar. */
+  .hub-hero { --np-less: calc(clamp(56px, 8vh, 96px) - clamp(40px, 5.5vh, 72px)); padding-top: clamp(40px, 5.5vh, 72px); }
+  @media (min-width: 961px) {
+    html.np-reveal:not(.np-swap-on) .hub-hero .hero-globe { height: min(125%, 560px, calc(100vh - 150px - 2 * var(--np-less))); height: min(125%, 560px, calc(100svh - 150px - 2 * var(--np-less))); }
+  }
   .hub-hero h1 { font: 800 clamp(40px, 5vw, 70px)/1.02 var(--font-display); letter-spacing: -.035em; max-width: 20ch; }
   .hub-hero .lede { font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; }
   .section h2, .post h2 { font: 700 clamp(34px, 4.2vw, 60px)/1.05 var(--font-display); letter-spacing: -.03em; max-width: 900px; }
@@ -186,6 +217,77 @@
   .doors--four .door .btn { margin-top: 20px; align-self: flex-start; }
   @media (max-width: 1100px) { .doors--four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .doors--four { grid-template-columns: minmax(0, 1fr); } }
+  /* ─── The doors open one at a time, as on the home page (Will, 8 December 2026) ───
+     The home page's rules (7 December 2026), with this page's names: on a wide screen the
+     four doors stand in one row, all the same size, each showing its picture and its name
+     with "See details". Pointing at a door, or reaching it with the keyboard, opens it: it
+     grows, its whole picture above and its words below it (Will, 9 December 2026: the
+     words had stood to the right and cut the picture down to a strip), and the other three
+     stand ajar. Below 1180px they are the cards they were. The row is 600px tall, as on the
+     home page; on the stage it gives way on a short screen (never under 400px) so the heading
+     and the row still fit one screen, and the pictures scale with it (--rowh). */
+  .door__tab { display: none; }
+  @media (min-width: 1180px) {
+    .doors--four.is-fan { --rowh: 600px; display: flex; gap: 12px; height: var(--rowh); --grow: 4.3; --openw: 700px; --fit: 1.34; }
+    html.np-swap-on .doors--four.is-fan { --rowh: max(400px, min(600px, calc(100vh - var(--np-head, 76px) - 300px))); --rowh: max(400px, min(600px, calc(100svh - var(--np-head, 76px) - 300px))); }
+    .doors--four.is-fan.has-open { --fit: 1; }
+    .doors--four.is-fan .door {
+      flex: 1 1 0; min-width: 0; display: block; cursor: pointer;
+      transition: flex-grow 600ms var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .doors--four.is-fan .door.is-open { flex-grow: var(--grow); }
+    .doors--four.is-fan div.door.is-open { cursor: auto; }
+    .doors--four.is-fan a.door:hover { transform: none; }
+    .doors--four.is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: bottom 600ms var(--ease); }
+    .doors--four.is-fan .door.is-open .door__media { bottom: var(--bodyh, 230px); }
+    .doors--four.is-fan .door--soon .door__media { background: #F6F7F9; }
+    /* the picture is never enlarged past its own size and never cut into. Open, it is shown
+       whole in the space above the words: the script just after the doors measures the words
+       and sets how big the picture can be (--open). Ajar, it sits smaller and higher so the
+       whole machine shows above the name. */
+    .doors--four.is-fan .door .door__media img,
+    .doors--four.is-fan a.door:hover .door__media img {
+      position: absolute; left: 50%; top: 50%;
+      width: auto; height: calc(var(--rowh) * 0.8); max-width: none; aspect-ratio: auto; object-fit: fill;
+      transform: translate(-50%, -55%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
+      transition: transform 600ms var(--ease), filter 400ms var(--ease);
+    }
+    .doors--four.is-fan .door.is-open .door__media img,
+    .doors--four.is-fan a.door.is-open:hover .door__media img { transform: translate(-50%, -50%) scale(var(--open, 1)); }
+    .doors--four.is-fan .door__tab {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 10px;
+      padding: 120px 16px 20px;
+      background: linear-gradient(to top, #FFFFFF 24%, rgba(255, 255, 255, 0) 44%);
+      font: 700 clamp(15px, 1.25vw, 18px)/1.2 var(--font-display); letter-spacing: -0.02em; color: #0E1626;
+      transition: opacity 300ms var(--ease), visibility 0s;
+    }
+    .doors--four.is-fan .door__hint { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 var(--font-body); letter-spacing: 0; color: var(--blue); }
+    .doors--four.is-fan .door__hint .material-symbols-outlined { font-size: 16px; }
+    .doors--four.is-fan .door.is-open .door__tab { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s linear 300ms; }
+    /* the words keep the open door's width from the start, so they never reflow as it grows */
+    .doors--four.is-fan .door__body {
+      position: absolute; bottom: 0; left: 0; width: var(--openw);
+      padding: 16px 32px 26px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 250ms var(--ease);
+    }
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door__body { padding: 16px 32px 26px; }
+    .doors--four.is-fan .door .go,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door .go { margin-top: 14px; padding-top: 0; border-top: 0; }
+    .doors--four.is-fan .door .btn,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door .btn { margin-top: 16px; }
+    .doors--four.is-fan .door.is-open .door__body { opacity: 1; pointer-events: auto; transition: opacity 450ms var(--ease) 220ms; }
+    .doors--four.is-fan .door__body > p { flex: 0 0 auto; }
+    .doors--four.is-fan .door p + p { margin-top: 10px; }
+    .doors--four.is-fan .door p,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door p { font-size: 15px; line-height: 1.55; }
+  }
+  /* a narrower row has narrower doors: the pictures ajar come down with them */
+  @media (min-width: 1180px) and (max-width: 1320px) { .doors--four.is-fan { --fit: 1.2; } .doors--four.is-fan.has-open { --fit: 0.84; } }
+  @media (min-width: 1180px) and (prefers-reduced-motion: reduce) {
+    .doors--four.is-fan .door, .doors--four.is-fan .door__media, .doors--four.is-fan .door__media img, .doors--four.is-fan .door__tab, .doors--four.is-fan .door__body { transition: none !important; }
+  }
   /* no flash of the wrong account state: both hero states and the header slot wait for the
      account check (data-np-checking, set first thing in <body> and cleared by
      assets/hub-account.js once /auth/me has answered); the slot is drawn signed out from the
@@ -203,13 +305,33 @@
     .hub-hero .hero-reveal { width: calc(100% + var(--side-pad)); margin-right: calc(-1 * var(--side-pad)); }
     .hub-hero .hero-film { max-width: none; }
   }
+  /* The bar is as wide as the page under it (Will, 8 December 2026: "the top bar should match
+     the distance between the far right end of the globe (or video) and the far left where the
+     text starts"). From 961px the film runs one side padding past the text column on the
+     right, so the bar does too: its left edge stands on the text's left edge and its right
+     edge on the film's. On a window too narrow to leave the film a margin the film reaches
+     the window's edge, and the bar stops 12px short of it. Inline, with the film's own rule
+     above, so the two always travel together. */
+  @media (min-width: 961px) {
+    header { padding-left: 0; padding-right: 0; }
+    header > .nav {
+      max-width: none;
+      margin-left: max(var(--side-pad), calc((100% - var(--container-max)) / 2 + var(--side-pad)));
+      margin-right: max(12px, calc((100% - var(--container-max)) / 2));
+    }
+  }
 </style>
 </head>
 <body>
 <!-- The account check's flag goes on before anything is drawn (Will, 30 October 2026): the
      module that used to set it arrives after the first paint, so a signed-in visitor saw the
-     signed-out hero first. The timer is the fallback for a module that never arrives. -->
-<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000);</script>
+     signed-out hero first. The timer is the fallback for a module that never arrives.
+     A visitor this browser last saw signed in (the chip's label that assets/hub-account.js
+     remembers) is laid out signed in from the start, so the hero's shorter holder block
+     takes the stranger's place before the first paint and the headline above it does not
+     rise when the check answers (Will, 1 December 2026); the module sets the real state
+     once /auth/me has answered. -->
+<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000); try { if (localStorage.getItem('np_chip')) document.body.setAttribute('data-np-signed-in', ''); } catch (e) {}</script>
 <!--
 v3 · 2026-08-15 - rebuilt from Chris's 14 Aug review.
 CHANGED: hub cards are image-buttons and sit directly under the hero · Product Hub
@@ -243,9 +365,14 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <a href="https://nexpoint.co.uk/hub/" class="hide-m" aria-current="page">Global Portal</a>
       <a href="https://printhub.nexpoint.co.uk/" class="hide-m">3D Print Hub</a>
       <a href="https://millhub.nexpoint.co.uk/" class="hide-m">Mill Hub</a>
-      <a href="https://opportunities.nexpoint.co.uk/" class="hide-m">Opportunities Board</a>
       <button class="btn btn-outline" onclick="openIntro('THE PORTAL','Talk to the desk')">Talk to the desk</button>
       <span data-np-account-slot><a href="#" data-np-signin onclick="event.preventDefault();openSignIn()">Sign in</a> <button class="btn btn-primary" type="button" data-np-join onclick="window.NPAccount&&NPAccount.openQuestionnaire({})">Create your hub account</button></span>
+      <!-- A visitor this browser last saw signed in gets their chip drawn now, before
+           the first paint, from the label assets/hub-account.js remembers: the chip and the
+           signed-out controls are different widths, so drawing it only once the account
+           check answered slid the links and Talk to the desk sideways (Will,
+           1 December 2026). The module redraws the slot with the real state either way. -->
+      <script>(function () { var n; try { n = localStorage.getItem('np_chip'); } catch (e) {} if (!n) return; var s = document.querySelector('[data-np-account-slot]'); if (!s) return; var c = document.createElement('span'); c.className = 'np-chip'; var a = document.createElement('a'); a.className = 'np-chip__name np-chip__account'; a.href = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/'; if (/^\/hub\/account(\/|$)/.test(location.pathname)) a.setAttribute('aria-current', 'page'); a.textContent = n; var b = document.createElement('button'); b.type = 'button'; b.className = 'np-chip__out'; b.textContent = 'Sign out'; c.appendChild(a); c.appendChild(document.createTextNode(' ')); c.appendChild(b); s.replaceChildren(c); })();</script>
     </nav>
   </div>
 </header>
@@ -254,7 +381,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
   <a href="index.html" aria-current="page">Global Portal home</a>
   <a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a>
   <a href="https://millhub.nexpoint.co.uk/">Mill Hub</a>
-  <a href="https://opportunities.nexpoint.co.uk/">Opportunities Board</a>
 </nav>
 
 <!-- THE STAGE SWAP (Will, 14 October 2026): the hero fills the screen on arrival and the
@@ -329,9 +455,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
     <div class="doors doors--four">
       <a class="door" href="https://printhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="assets/img/print-hub.jpg" alt="Illustration of an enclosed white 3D printer with a reel of blue filament on top, printing a blue insole" width="1600" height="893" fetchpriority="high" style="height:auto">
+          <img src="assets/img/print-hub-printers.jpg" alt="Illustration of three kinds of 3D printer: a white desktop FDM printer printing a blue insole in front, with a powder-bed SLS printer and a large industrial multi-jet fusion printer behind it" width="1600" height="893" fetchpriority="high">
           <span class="status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>3D Print Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>3D Print Hub</h3>
           <p>A global space where qualified labs with 3D print capacity, for insoles, AFOs, braces or other O&amp;P products, can be found by those seeking or exploring 3D printing options.</p>
@@ -341,9 +468,10 @@ up in order, a beat apart; the dead hold at the end is shorter.
       </a>
       <a class="door" href="https://millhub.nexpoint.co.uk/">
         <div class="door__media">
-          <img src="assets/img/mill-hub.jpg" alt="Illustration of an enclosed white milling machine carving a pair of insoles from a blue foam block" width="1600" height="893" style="height:auto">
+          <img src="assets/img/mill-hub-mills.jpg" alt="Illustration of a white gantry router carving a pair of insoles from a blue foam block, with an enclosed CNC turning centre and a large gantry router behind it" width="1600" height="893">
           <span class="status"><span class="live-dot"></span>Live</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Mill Hub</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Mill Hub</h3>
           <p>A space to find providers with production-level capacity for milled or formed custom insoles, run as your own facility inside a partner's plant in economically viable zones. Your facility, without the staffing or sourcing challenges.</p>
@@ -351,23 +479,26 @@ up in order, a beat apart; the dead hold at the end is shorter.
           <span class="go">Explore the Mill Hub <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
         </div>
       </a>
-      <a class="door" href="https://opportunities.nexpoint.co.uk/">
+      <!-- Coming soon (Will, 1 December 2026): not a link until the board opens -->
+      <div class="door door--soon">
         <div class="door__media">
-          <img src="assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" loading="lazy" width="1600" height="893" style="height:auto">
-          <span class="status"><span class="live-dot"></span>Live</span>
+          <img style="--ajar:0.62" src="assets/img/product-hub.jpg" alt="Illustration of a white desk globe with blue opportunity briefs standing on different continents" loading="lazy" width="1600" height="893">
+          <span class="status soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Opportunities Board</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Opportunities Board</h3>
           <p>A space where companies with interesting services, products, technologies and materials are showcased and introduced to companies in other countries or regions, bypassing the usual costly and slow international marketing process.</p>
           <p>For companies looking to expand their sales, and for those looking for ways to improve their workflows or remove unwanted manual processes.</p>
-          <span class="go">Explore the Opportunities Board <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
+          <button class="btn btn-primary" onclick="openBoardInterest()">Register your interest</button>
         </div>
-      </a>
+      </div>
       <div class="door door--soon">
         <div class="door__media">
-          <img src="assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" loading="lazy" width="1600" height="893" style="height:auto">
+          <img style="--ajar:0.55" src="assets/img/education-hub.jpg" alt="Illustration of a desk globe with blue continents, standing on a stack of books" loading="lazy" width="1600" height="893">
           <span class="status soon">Coming soon</span>
         </div>
+        <span class="door__tab" aria-hidden="true"><span>Education</span><span class="door__hint">See details <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></span>
         <div class="door__body">
           <h3>Education</h3>
           <p>A space where the best minds and ideas in O&amp;P and related technology reach a global audience. It will showcase new and up-and-coming technology, share case studies and offer articles, all aimed at giving our community more knowledge, awareness and confidence.</p>
@@ -375,6 +506,73 @@ up in order, a beat apart; the dead hold at the end is shorter.
         </div>
       </div>
     </div>
+    <!-- The doors open one at a time, as on the home page (Will, 8 December 2026: "make the
+         hubs have the same design on the global portal as they do on the home page"). The row
+         forms as soon as this part of the page is read, so it never forms late; without the
+         script the doors stay the four cards. A mouse opens a door by pointing at it and the
+         keyboard by reaching it, so a click or Enter then follows it as before; when the
+         pointer or the keyboard leaves the row the doors are equal again. A finger has no
+         pointing: its first tap on a door only opens it, the second follows it. -->
+    <script>(function () {
+      var row = document.querySelector('.doors--four');
+      if (!row) return;
+      row.classList.add('is-fan');
+      var doors = Array.prototype.slice.call(row.querySelectorAll('.door'));
+      var wide = window.matchMedia('(min-width: 1180px)');
+      var openDoor = function (door) {
+        doors.forEach(function (d) { d.classList.toggle('is-open', d === door); });
+        row.classList.toggle('has-open', !!door);
+      };
+      // An open door has its whole picture above and its words below (Will, 9 December 2026).
+      // The words are measured at the open door's width, and the picture is made as big as the
+      // space over them allows, never wider than the door and never past its own size.
+      var fit = function () {
+        if (!wide.matches) return;
+        var css = getComputedStyle(row);
+        var grow = parseFloat(css.getPropertyValue('--grow')) || 4.3;
+        var gap = parseFloat(css.columnGap) || 0;
+        var openw = (row.clientWidth - gap * (doors.length - 1)) * grow / (grow + doors.length - 1);
+        row.style.setProperty('--openw', openw.toFixed(1) + 'px');
+        doors.forEach(function (d) {
+          var words = d.querySelector('.door__body'), img = d.querySelector('.door__media img');
+          if (!words || !img) return;
+          var h = words.offsetHeight, base = img.offsetHeight || 400;
+          var ratio = img.getAttribute('width') / img.getAttribute('height') || 16 / 9;
+          var scale = Math.min((row.clientHeight - h - 20) / base, (openw - 40) / (base * ratio), 1);
+          d.style.setProperty('--bodyh', h + 'px');
+          d.style.setProperty('--open', scale.toFixed(3));
+        });
+      };
+      fit();
+      window.addEventListener('resize', fit);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+      var tapped = null;
+      // A door opens for the mouse only when the mouse has really moved. When the keyboard
+      // opens a door the row shifts under a mouse that is standing still, and the browser
+      // reports that as the mouse entering another door, which would take the door back from
+      // the keyboard. The whole page's pointer events say where the mouse last was.
+      var lastX = null, lastY = null, still = false;
+      var track = function (e) { still = e.clientX === lastX && e.clientY === lastY; lastX = e.clientX; lastY = e.clientY; };
+      document.addEventListener('pointerover', track, true);
+      document.addEventListener('pointermove', track, true);
+      doors.forEach(function (d) {
+        // pointermove as well as pointerenter: a pointer already resting on a door when the
+        // doors arrive never enters it, and would otherwise move about on a door that stays shut
+        var point = function (e) { if (!still && wide.matches && e.pointerType === 'mouse' && !d.classList.contains('is-open')) openDoor(d); };
+        d.addEventListener('pointerenter', point);
+        d.addEventListener('pointermove', point);
+        d.addEventListener('pointerdown', function (e) { tapped = (e.pointerType !== 'mouse' && !d.classList.contains('is-open')) ? d : null; }, true);
+        d.addEventListener('focusin', function () { if (wide.matches) openDoor(d); });
+        d.addEventListener('click', function (e) {
+          if (!wide.matches) return;
+          if (tapped === d) { e.preventDefault(); e.stopPropagation(); }
+          tapped = null;
+          openDoor(d);
+        }, true);
+      });
+      row.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !row.contains(document.activeElement)) openDoor(null); });
+      row.addEventListener('focusout', function (e) { if (!row.contains(e.relatedTarget) && !row.matches(':hover')) openDoor(null); });
+    })();</script>
   </div>
 </section>
 </div>
@@ -409,7 +607,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <div class="row enter enter--up" style="--d:70ms">
         <span class="material-symbols-outlined" aria-hidden="true">verified</span>
         <span class="lead">Reviewed, not listed</span>
-        <p>This is not a marketplace. We review every listing and vet every opportunity before it appears on the Global Portal.</p>
+        <p>This is not a marketplace. We review every listing and read every opportunity before it appears on the Global Portal.</p>
       </div>
       <div class="row enter enter--up" style="--d:140ms">
         <span class="material-symbols-outlined" aria-hidden="true">handshake</span>
@@ -441,7 +639,6 @@ up in order, a beat apart; the dead hold at the end is shorter.
       <ul>
         <li><a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a></li>
         <li><a href="https://millhub.nexpoint.co.uk/">Mill Hub</a></li>
-        <li><a href="https://opportunities.nexpoint.co.uk/">The Opportunities Board</a></li>
         <li><a href="#how">How it works</a></li>
       </ul>
     </div>
@@ -507,7 +704,7 @@ up in order, a beat apart; the dead hold at the end is shorter.
    header, reads progress through the travel, eases toward it on one rAF loop and writes the
    numbers the CSS maps to transform and opacity. Three things keep the film watchable:
    nothing moves for the first tenth of the travel; progress is held at nought until the
-   globe has given way (the film's arrival animation ending, or 2.6 s), whatever the wheel
+   globe has given way (the film's arrival animation ending, or 2.5 s), whatever the wheel
    has done in the meantime; and the travel is two screens long, so the swap takes deliberate
    scrolling. A scroll that stops part-way stays exactly where it stopped (Will, 9 November
    2026: the page no longer finishes the move on its own). Next glides the page to the end
@@ -562,6 +759,11 @@ up in order, a beat apart; the dead hold at the end is shorter.
   ARRIVE.forEach((l) => l.el.setAttribute('data-np-arrive', ''));
 
   let on = false, revealed = false, target = 0, cur = -1, btn = 0, raf = 0, glide = null, lastState = '';
+  /* the peek: whether the doors stand under the hero from the start, how far down they stand
+     then (peekDrop), how far the hero panel rises (a third of the stage) and where the hero
+     ends, all measured in apply() */
+  const PEEK_GAP = 64;   // from the bottom of the hero to the doors' heading
+  let peek = false, peekDrop = 0, heroRise = 0, heroEnd = 0;
 
   const headH = () => (head ? head.offsetHeight : 73);
   const travel = () => Math.max(1, track.offsetHeight - stage.offsetHeight);
@@ -571,9 +773,42 @@ up in order, a beat apart; the dead hold at the end is shorter.
     const room = window.innerHeight - headH() - 24;   // a little air above and below
     return wide.matches && heroSection.offsetHeight <= room && doorsSection.offsetHeight <= room;
   }
+  /* How much room to hold back under the hero, so it sits above centre by half of it (Will,
+     2 December 2026). The eyebrow starts where the home page's headline starts, and that
+     moved up on 8 December 2026 (Will: "The text and the globe could be higher, closer to
+     the bar"): 54px under the top bar, with the spare height under the hero. Only on a very
+     tall screen (from about 1050px) is the rest shared above and below, as on the home page.
+     On a tight screen there is no room to hold back and the hero is simply centred, never
+     closer than 12px to the top bar. */
+  const layTop = (el) => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
+  function lift(){
+    const spare = stage.offsetHeight - heroSection.offsetHeight;
+    const eyebrow = heroSection.querySelector('.eyebrow');
+    const lead = eyebrow ? Math.max(0, layTop(eyebrow) - layTop(heroSection)) : 0;   // the eyebrow starts a little below the hero's own top
+    const top = 54 - lead + Math.max(0, (window.innerHeight - 1053) / 2);
+    return Math.max(0, Math.round(Math.min(spare - 2 * top, spare - 24)));
+  }
+
+  function measurePeek(){
+    const s0 = layTop(stage);
+    heroEnd = layTop(heroSection) + heroSection.offsetHeight - s0;
+    const doorsTop = layTop(doorsSection) - s0;
+    const row = doorsSection.querySelector('.doors--four');
+    const rowLead = row ? layTop(row) - layTop(doorsSection) : 0;   // the heading and the gap under it
+    const room = stage.offsetHeight - heroEnd - PEEK_GAP;
+    peek = room >= rowLead + 56;                     // the whole heading and at least 56px of the doors
+    peekDrop = Math.max(0, heroEnd + PEEK_GAP - doorsTop);
+    heroRise = 0.33 * stage.offsetHeight;
+    stage.classList.toggle('is-peek', peek);
+    if (!peek) doorsPanel.style.removeProperty('--np-dy');
+  }
 
   function write(p){
     const h = easeInOut(win(p, HOLD_IN, 0.44));      // the hero's shared rise, a third of the stage
+    if (peek) {                                      // the doors keep under the hero as it rises, then go on up into place
+      const dy = Math.max(0, peekDrop - heroRise * h) * (1 - easeInOut(win(p, 0.36, 0.68)));
+      doorsPanel.style.setProperty('--np-dy', dy.toFixed(1) + 'px');
+    }
     const n = btn * (1 - win(p, 0, 0.22));           // Next: there once the film is, gone as the swap starts
     const s = stage.style;
     s.setProperty('--np-h', h.toFixed(4));
@@ -659,11 +894,15 @@ up in order, a beat apart; the dead hold at the end is shorter.
         stage.removeAttribute('data-sc-verify-state');
         stage.removeAttribute('data-sc-verify-hold');
         heroPanel.inert = false; doorsPanel.inert = false;
+        stage.classList.remove('is-peek'); peek = false;
+        doorsPanel.style.removeProperty('--np-dy');
         if (next) next.classList.add('is-hidden');
         lastState = '';
       }
     }
     if (!on) return;
+    stage.style.setProperty('--np-up', lift() + 'px');
+    measurePeek();
     readTarget();
     cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it
     if (!raf) raf = requestAnimationFrame(tick);
@@ -681,21 +920,28 @@ up in order, a beat apart; the dead hold at the end is shorter.
   window.addEventListener('load', apply);   // images settle after load and can change a panel's height
   if (wide.addEventListener) wide.addEventListener('change', apply); else wide.addListener(apply);
   if (next) next.addEventListener('click', () => { if (on && revealed) glideTo(1, 1500); });
+  /* a click on the doors standing under the hero (they sit behind the hero's panel until the
+     swap) does what Next does */
+  heroPanel.addEventListener('click', (e) => {
+    if (!on || !peek || !revealed || cur > 0.05) return;
+    if (e.target.closest('a, button, input, select, textarea, iframe, video')) return;
+    if (e.clientY - stage.getBoundingClientRect().top > heroEnd) glideTo(1, 1500);
+  });
   apply();
   /* the swap waits for the film: the globe's leaving and the film's arrival are CSS
      animations started on load (portal.css), and the film's end is the cue */
   if (root.classList.contains('np-reveal') && filmFrame) {
     filmFrame.addEventListener('animationend', (e) => { if (e.animationName === 'np-film-arrive') reveal(); });
-    setTimeout(reveal, 2600);
+    setTimeout(reveal, 3200);   // the film is in at about 2.6 s (2 December 2026: the globe swells in as the home page's and rises at 1.2 s)
   } else reveal();
 })();
 </script>
 <!-- The shared modules come after the stage swap (30 October 2026): the swap must be set
      before the first paint, and a module the browser has to fetch or recheck would hold
      it back while the page painted the stacked layout, the doors showing under the hero. -->
-<script src="../assets/hub-account.js?v=20261114-password"></script>
+<script src="../assets/hub-account.js?v=20261209-invited-lede"></script>
 <script src="assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="assets/site-map.js" defer></script>
-<script src="assets/portal.js?v=20261118-104"></script>
+<script src="assets/portal.js?v=20261208-globe-lit-network"></script>
 </body>
 </html>

@@ -63,6 +63,31 @@ only the empty template, `check/fulltest.example.json`. `check:fulltest`
 (in `npm run check`) tests the ZZ rule and the locks with no browser. A
 session runs it only when Will asks; `--dry` is always safe.
 
+## Nothing may slide as a page loads
+
+Will notices any jump on load (1 December 2026). The pages are static, so
+anything that depends on the account check (`/auth/me`, answered after the
+first paint) or on a late file is drawn twice: a guess first, the answer
+later. If the two differ in size, everything beside them moves. Build every
+header, hero and first screen so that it can't:
+
+- **Draw the answer first when it is known.** `assets/hub-account.js`
+  remembers the chip's label (`localStorage` `np_chip`, cleared on sign-out).
+  Each page with `[data-np-account-slot]` draws the chip from it in an
+  inline script straight after the slot, and the door lays itself out signed
+  in from the same key. A new page with the slot copies that script.
+- **Otherwise reserve the space.** A guess and its answer get the same box.
+  Hide with `visibility: hidden`, which keeps the space, never by adding or
+  removing the element.
+- **Give every image and video its width and height** in the markup.
+- **Animate entrances with `transform` and `opacity` only**, never with
+  layout properties.
+
+`walkSteady` in `npm run walk` loads the home page, the door, both hub doors
+and the Opportunities Board with the account check answering late, signed
+out and signed in, and fails if anything in the header or the headline
+moves. Add a new way in to `STEADY_PAGES` there.
+
 ## Layout
 
 - `index.html` — apex marketing page (standalone; own inline styles by design)

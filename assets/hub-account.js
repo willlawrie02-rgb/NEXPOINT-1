@@ -286,8 +286,22 @@
     document.querySelectorAll('[data-np-switch-account]').forEach((a) => { a.hidden = !A.user; });
   }
   const onAccountPage = /^\/hub\/account(\/|$)/.test(location.pathname);
+  /* The chip's label is remembered in this browser (Will, 1 December 2026) so
+     the main site can draw the same chip before its first paint: the header
+     is spaced edge to edge, and the signed-out controls are wider than the
+     chip, so swapping one for the other once /auth/me answered slid the
+     links and Talk to the desk sideways on every load. Only the label shown
+     on screen is kept, and it is forgotten on sign-out. */
+  const CHIP_KEY = 'np_chip';
+  function rememberChip(label) {
+    try {
+      if (label) localStorage.setItem(CHIP_KEY, label);
+      else localStorage.removeItem(CHIP_KEY);
+    } catch (e) { /* storage blocked: the page just draws later */ }
+  }
   function renderChip(failure) {
     syncAccountPills();
+    rememberChip(A.user ? (A.user.name || A.user.email || 'Your account') : '');
     const slot = document.querySelector('[data-np-account-slot]');
     if (!slot) return;
     if (A.user) {
@@ -345,7 +359,7 @@
   function stopResendTimer() { if (resendTimer) { clearInterval(resendTimer); resendTimer = null; } }
   function hide() {
     const ov = document.getElementById('npAccountOverlay');
-    if (ov) ov.classList.remove('open');
+    if (ov) ov.classList.remove('open', 'np-claim-open');
     document.body.style.overflow = '';
     stopResendTimer();
   }
@@ -834,7 +848,95 @@
   }
   A.termsDownloadLink = downloadLink;
 
-  /* The block every act shares: the whole document, Download a copy and the
+  /* What the acceptance screen shows for each document (Terms Version 3 briefing, Chris,
+     3 December 2026): four points, the version beside them, and a link to the full text and its
+     PDF, in place of the whole agreement in a scrolling box. The points are a summary and are
+     not part of the agreement the tick accepts: they are kept per version, and a version with
+     no points here gets the whole document as before, so a new version is never shown under
+     points written for an older one. The Platform Terms keep their link and tick. */
+  const TERMS_SUMMARY = {
+    host: {
+      '3': [
+        ['What it costs.', 'A subscription of £1,000 a year or £100 a month, plus a share of what each introduced ' +
+          'customer buys from you, measured on invoice value excluding sales taxes and shipping. It is 6% in the first ' +
+          'year, then 5%, 4%, 3% and 2% in the fifth year, and nothing after that. Each customer’s five years ' +
+          'start from its first order.'],
+        ['What you do.', 'Tell us each month what introduced customers ordered (or on another cycle we agree), and ' +
+          'pay our invoices on time. Work that starts from the portal stays portal business, even if the customer ' +
+          'later comes to you directly.'],
+        ['What we do not do.', 'We introduce companies to each other. We do not guarantee any introduction, or the ' +
+          'quality, timescales, honesty or ability to pay of the company you meet. Check each company yourself ' +
+          'before you accept an introduction and before you supply it.'],
+        ['Where the risk sits.', 'Your work, products and quality are your responsibility. You hold adequate ' +
+          'insurance, and you cover us for claims that arise from your work.']
+      ]
+    },
+    seeker: {
+      '3': [
+        ['It costs you nothing.', 'Seekers do not pay NexPoint, provided you keep to the rules below. The provider ' +
+          'you pick sees your company’s name with your request, and your contact details are shared only when ' +
+          'it accepts.'],
+        ['Names are for an introduction.', 'For twelve months from the last time the portal shows you a company’s ' +
+          'name, deal with it about that work only through an introduction. A company you already dealt with before ' +
+          'is not affected: tell us.'],
+        ['The decisions are yours.', 'We introduce and do not recommend, check or guarantee any provider or ' +
+          'introduction, including its quality, timescales, honesty or ability to deliver. Do your own checks and ' +
+          'decide whether its offering fits your purpose.'],
+        ['Keep to the rules.', 'Keep what you learn about other companies confidential and make sure what you send ' +
+          'us is accurate. If you deal around an introduction, break that confidentiality or send something that ' +
+          'leads to a claim, you will compensate us.']
+      ]
+    }
+  };
+  /* The styles ride with this file, which every page loads by a versioned link, so a browser
+     holding an older portal.css (cached for hours) still draws the points properly. */
+  function summaryStyles() {
+    if (document.getElementById('np-terms-summary-css')) return;
+    const s = document.createElement('style');
+    s.id = 'np-terms-summary-css';
+    s.textContent =
+      '.np-terms-summary{border:1px solid var(--border-card,#E2E8F0);border-radius:var(--radius-lg,12px);' +
+        'background:var(--bg-alt,#F5F7FA);padding:14px 16px;margin:14px 0;font-size:13.5px;line-height:1.55;' +
+        'color:var(--on-surface,#1E293B)}' +
+      '.np-terms-summary-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;' +
+        'gap:4px 12px;margin:0 0 8px}' +
+      '.np-terms-summary-head strong{font:600 14.5px/1.3 var(--font-display,Montserrat,sans-serif);color:#0E1626}' +
+      '.np-terms-summary-version{font-size:12.5px;color:var(--on-surface-var,#64748B)}' +
+      '.np-terms-summary ol{margin:0 0 10px;padding-left:20px}' +
+      '.np-terms-summary li{margin-bottom:7px}' +
+      '.np-terms-summary li strong{color:#0E1626}' +
+      '.np-terms-summary-note{margin:0;font-size:12.5px;color:var(--on-surface-var,#64748B)}' +
+      '.np-terms-summary-note a{color:var(--blue,#005CC8);font-weight:600}';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  /* The points for a stored version as HTML, or '' when this version has none (the caller then
+     shows the whole document). `doc` is GET /terms/current's answer: {id, version, body_md}. */
+  A.termsSummary = function (layer, doc) {
+    const points = doc && TERMS_SUMMARY[layer] && TERMS_SUMMARY[layer][String(doc.version)];
+    if (!points) return '';
+    summaryStyles();
+    const name = LAYER_NAME[layer] || 'terms';
+    return '<div class="np-terms-summary" data-np-terms-summary="' + esc(layer) + '">' +
+      '<p class="np-terms-summary-head"><strong>The ' + esc(name) + ' in short</strong>' +
+        '<span class="np-terms-summary-version">Version ' + esc(doc.version) + '</span></p>' +
+      '<ol>' + points.map(function (p) {
+        return '<li><strong>' + esc(p[0]) + '</strong> ' + esc(p[1]) + '</li>';
+      }).join('') + '</ol>' +
+      '<p class="np-terms-summary-note">These points are a summary. What you accept is the full ' + esc(name) + ': ' +
+        '<a href="' + TERMS_PAGE + '#' + esc(layer) + '" target="_blank" rel="noopener">Read the full ' + esc(name) +
+        '</a> · ' + downloadLink(layer, doc.version) + '</p>' +
+      '</div>';
+  };
+  /* The document's body for the acceptance screen: the points when this version has them,
+     otherwise the whole text in its scrolling box with the download link, as before. */
+  A.termsBody = function (layer, doc) {
+    return A.termsSummary(layer, doc) ||
+      ('<div class="terms-scroll">' + markdownLite(doc.body_md) + '</div>' +
+       '<p class="np-terms-links">' + downloadLink(layer, doc.version) + '</p>');
+  };
+
+  /* The block every act shares: the document (its four points with a link to
+     the full text from Version 3, A.termsBody), Download a copy and the
      tick, or when the account already holds the version the held line (host)
      or nothing (seeker). Resolves `{ok, id, version, held}`; the caller sends
      the id only when `held` is false, and only once the tick is set
@@ -868,8 +970,7 @@
     }
     if (A.terms && A.terms[layer]) A.terms[layer] = { id: d.id, version: d.version, accepted: false };
     target.innerHTML = (o.note ? '<p class="np-sign-error" style="display:block">' + esc(o.note) + '</p>' : '') +
-      '<div class="terms-scroll">' + markdownLite(d.body_md) + '</div>' +
-      '<p class="np-terms-links">' + downloadLink(layer, d.version) + '</p>' +
+      A.termsBody(layer, d) +
       '<label class="np-terms-tick"><input type="checkbox" data-np-terms-tick> <span>' +
       esc('I accept the ' + name + ', version ' + d.version) + '</span></label>';
     return { ok: true, id: d.id, version: d.version, held: false };
@@ -989,9 +1090,187 @@
       history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch (e) { /* the address stays as it was */ }
   }
+  /* ── a premade account (1 December 2026) ─────────────────────
+     Will, walking the sign-up link as a test lab: "This link should be
+     adding to an account that already exists for them with their logo and
+     email. They just need to create a password and put in their printers".
+     NexPoint's invitation now makes the account before it is sent, so the
+     door asks for two things only: a password and the Platform Terms tick.
+     The worker's claim sets the password, confirms the address and signs the
+     lab in on this device, and the page goes straight to the hub's listing
+     form. The password rules are the confirmation page's (hub/confirm.html),
+     checked here first so a slip costs nothing. */
+  const CLAIM_RULE = 'Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.';
+  const CLAIM_SYMBOLS = "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~";
+  function claimShapeLine(pw) {
+    if (pw.length < 8) return 'Use at least 8 characters.';
+    if (pw.length > 72) return 'Use 72 characters or fewer.';
+    const kinds = [['a lower-case letter', (c) => c >= 'a' && c <= 'z'], ['a capital letter', (c) => c >= 'A' && c <= 'Z'],
+      ['a number', (c) => c >= '0' && c <= '9'], ['a symbol', (c) => CLAIM_SYMBOLS.includes(c)]];
+    const miss = kinds.find(([, has]) => ![...pw].some(has));
+    return miss ? 'Add ' + miss[0] + '. ' + CLAIM_RULE : null;
+  }
+  function claimStep(token, inv) {
+    let termsId = null;
+    let onSession = false; // the claim has confirmed the account; set the password on the session
+    let next = null;
+    /* Tidied (Will, 4 December 2026): a narrow box in the middle of the
+       page, over the site's usual blurred backdrop (a pale wash in its place
+       was tried and Will asked for the blur back), the lab's own mark and name at its head, the two things asked
+       under it and one button its full width. The styles ride with this
+       script, which every page asks for by version; portal.css is cached for
+       hours. The class on the overlay goes when the box closes (hide). */
+    const initials = String(inv.company_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    overlay().classList.add('np-claim-open');
+    content().innerHTML = `
+      <style>
+        #npAccountOverlay.np-claim-open .modal{max-width:480px;margin:auto;padding:36px 36px 32px;box-shadow:0 18px 48px rgba(14,22,38,.14)}
+        .np-claim__head{text-align:center;margin-bottom:24px}
+        .np-claim__tile{width:56px;height:56px;border-radius:12px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;background:rgba(0,92,200,.10);border:1px solid rgba(0,92,200,.20);color:var(--blue);font:700 18px/1 var(--font-display);letter-spacing:.02em}
+        .np-claim-logo{display:block;width:64px;height:64px;object-fit:contain;margin:0 auto 16px}
+        .np-claim__head h2{margin:0 0 8px}
+        .np-claim__head .body{margin:0}
+        .np-claim .form-grid{grid-template-columns:1fr;gap:16px;margin-top:0}
+        .np-claim input[readonly]{background:var(--bg);border-color:var(--border);color:#0E1626;font-weight:500}
+        .np-claim__terms{margin-top:18px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+        .np-claim__terms .np-terms-links{margin:0}
+        .np-claim .modal-actions{margin-top:22px}
+        .np-claim .modal-actions .btn{width:100%;justify-content:center;padding:14px 22px}
+        @media(max-width:480px){#npAccountOverlay.np-claim-open{padding:20px 14px}#npAccountOverlay.np-claim-open .modal{padding:28px 22px 24px}}
+      </style>
+      <div class="np-claim">
+      <div class="np-claim__head">
+        ${inv.logo_url
+          ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64">`
+          : (initials ? `<div class="np-claim__tile" aria-hidden="true">${esc(initials)}</div>` : '')}
+        <h2>Your account is ready.</h2>
+        <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on the NexPoint Global Portal. Choose a password and you go straight to your listing, to add your machines and materials.</p>
+      </div>
+      <form data-np-claim novalidate>
+        <div class="form-grid">
+          <div class="field"><label for="qClaimEmail">Email</label><input id="qClaimEmail" type="email" autocomplete="username" value="${esc(inv.email)}" readonly></div>
+          <div class="field"><label for="qClaimPass">Choose a password</label><input id="qClaimPass" type="password" autocomplete="new-password" required>
+            <span class="np-hint">${esc(CLAIM_RULE)}</span></div>
+        </div>
+        <div id="npClaimTerms" class="np-claim__terms"><p class="body" style="margin:0">Loading the Platform Terms…</p></div>
+        <p class="np-sign-error" style="display:none"></p>
+        <div class="modal-actions"><button class="btn btn-primary" type="submit" disabled>Save my password and continue</button></div>
+      </form>
+      </div>`;
+    const form = content().querySelector('form[data-np-claim]');
+    const btn = form.querySelector('button[type="submit"]');
+    const err = form.querySelector('.np-sign-error');
+    const say = (line) => { err.style.display = line ? 'block' : 'none'; err.textContent = line || ''; };
+    A.passwordEye(form.querySelector('#qClaimPass'));
+    loadPlatformTerms().then((d) => {
+      const box = content().querySelector('#npClaimTerms');
+      if (!box) return; // closed before the terms arrived
+      if (!d || d.error || !d.id) {
+        box.innerHTML = '<p class="np-sign-error" style="display:block">We couldn\'t load the current Platform Terms. Refresh and try again, or email hello@nexpoint.co.uk.</p>';
+        return;
+      }
+      termsId = d.id;
+      box.innerHTML = '<label class="np-terms-tick"><input type="checkbox" id="qClaimTerms"> <span>I accept the ' +
+        '<a href="https://nexpoint.co.uk/hub/terms/" target="_blank" rel="noopener">Platform Terms</a>' +
+        (d.version ? ', version ' + esc(d.version) : '') + '</span></label>' +
+        (d.version ? '<p class="np-terms-links">' + downloadLink('platform', d.version) + '</p>' : '');
+      btn.disabled = false;
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (btn.disabled) return;
+      const pw = form.querySelector('#qClaimPass').value;
+      const shape = claimShapeLine(pw);
+      if (shape) { say(shape); return; }
+      const tick = form.querySelector('#qClaimTerms');
+      if (!tick || !tick.checked) { say('Tick to accept the Platform Terms.'); return; }
+      say('');
+      const orig = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Saving…';
+      /* Once the claim has confirmed the account but the sign-in service
+         turned the password down, the invitation is spent and this device is
+         signed in: the next password goes up on that session, through the
+         reset route, as the confirmation page does (hub/confirm.html). */
+      const d = onSession
+        ? await postJson('/auth/reset-confirm', { password: pw })
+        : await postJson('/auth/portal-invite/claim', { token: token, password: pw, terms_version_id: termsId });
+      if (d.ok) { location.href = onSession ? next || ACCOUNT_URL : safeReturn(d.return_to) || ACCOUNT_URL; return; }
+      if (!onSession && (d.error === 'weak_password' || d.error === 'password_not_set')) {
+        onSession = true;
+        next = safeReturn(d.return_to) || ACCOUNT_URL;
+        form.querySelector('#qClaimPass').value = '';
+        btn.disabled = false; btn.textContent = orig;
+        say(d.error === 'weak_password'
+          ? 'Your account is confirmed, but that password was not accepted. Choose a different one.'
+          : 'Your account is confirmed, but the password did not save. Try again.');
+        return;
+      }
+      btn.disabled = false; btn.textContent = orig;
+      if (d.error === 'password_too_short' || d.error === 'password_required') say('Use at least 8 characters.');
+      else if (d.error === 'password_too_long') say('Use 72 characters or fewer.');
+      else if (d.error === 'password_needs_each_kind') say(CLAIM_RULE);
+      else if (d.error === 'invalid terms_version_id') say('The Platform Terms have just been updated. Refresh the page and try again.');
+      else if (d.error === 'account_exists') say('This account already has a password. Close this and choose Sign in.');
+      else if (d.error === 'weak_password') say('That password was not accepted. Choose a different one.');
+      else if (onSession && (d.error === 'reset_invalid' || d.error === 'current_password_required' || d.error === 'sign in required')) say('Your account is ready, but this page has timed out. Use Forgotten your password on the sign-in box.');
+      else if (d.error === 'invite_used') say('This invitation has already been used. Close this and choose Sign in, or Forgotten your password.');
+      else if (d.error === 'invite_expired') say(JOIN_EXPIRED_READY);
+      else if (d.error === 'network') say('That did not save. Check your connection and try again.');
+      else say('That did not save. Try again, or email hello@nexpoint.co.uk' + (d.error ? ' quoting "' + String(d.error).slice(0, 80) + '".' : '.'));
+    });
+    show();
+  }
+  const JOIN_EXPIRED_READY = 'This invitation has expired. Email hello@nexpoint.co.uk and we will send you a new one.';
+
+  /* ── an invitation opened while signed in (3 December 2026) ──────────
+     Will opened a lab's invitation in a Chrome already signed in to his own
+     account: the page showed his account and said nothing. Now a visitor
+     signed in to a different address is told whose invitation it is, and
+     Sign out and continue opens it on this device. Nothing is signed out
+     unless they press it; an invitation for the address already signed in,
+     or one that is used or expired, leaves the page as it is. */
+  function signedInStep(token, inv) {
+    const who = A.user.name && A.user.email ? A.user.name + ' (' + A.user.email + ')' : A.user.email || A.user.name || 'another account';
+    content().innerHTML = `
+      <h2>You are signed in to another account.</h2>
+      <p class="body">This invitation is for <strong>${esc(inv.company_name)}</strong> (${esc(inv.email)}). This device is signed in as ${esc(who)}.</p>
+      <p class="body">Sign out to set up ${esc(inv.company_name)}, or stay signed in and open the invitation later on another device.</p>
+      <p class="np-sign-error" style="display:none"></p>
+      <div class="modal-actions">
+        <button class="btn btn-outline" type="button" data-np-stay>Stay signed in</button>
+        <button class="btn btn-primary" type="button" data-np-switch>Sign out and continue</button>
+      </div>`;
+    const err = content().querySelector('.np-sign-error');
+    const go = content().querySelector('[data-np-switch]');
+    content().querySelector('[data-np-stay]').addEventListener('click', hide);
+    go.addEventListener('click', async () => {
+      go.disabled = true; go.textContent = 'Signing out…';
+      const d = await A.signOut();
+      if (!d || !d.ok || A.user) {
+        go.disabled = false; go.textContent = 'Sign out and continue';
+        err.style.display = 'block';
+        err.textContent = 'Could not sign out. Check your connection and try again.';
+        return;
+      }
+      if (inv.ready) { claimStep(token, inv); return; }
+      draft.company = inv.company_name || '';
+      draft.email = inv.email || '';
+      draft.portal_invite = token;
+      A.openQuestionnaire({});
+    });
+    show();
+  }
+
   A.openFromInvite = async function () {
     const token = joinToken();
-    if (!token || !document.body || document.body.hasAttribute('data-np-wall') || A.user) return;
+    if (!token || !document.body || document.body.hasAttribute('data-np-wall')) return;
+    if (A.user) {
+      const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
+      dropJoin();
+      const mine = String(A.user.email || '').toLowerCase() === String(d.email || '').toLowerCase();
+      if (d.ok && A.user && !mine) signedInStep(token, d);
+      return;
+    }
     delete draft.portal_invite; delete draft.join_note;
     const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
     dropJoin();
@@ -1002,6 +1281,7 @@
       if (d.ok) draft.portal_invite = token;
       return;
     }
+    if (d.ok && d.ready) { claimStep(token, d); return; }
     if (d.ok) {
       draft.company = d.company_name || '';
       draft.email = d.email || '';
