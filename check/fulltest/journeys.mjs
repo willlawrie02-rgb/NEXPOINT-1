@@ -2,7 +2,7 @@
 // (ways-in, hubs, board, admin); this file holds the phone pass, the emails and the order.
 import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine } from "./core.mjs";
 import { windowFor, go, see, shows, text, whoAmI, apiGet, signIn, signOut, adminWindow, adminGo, saveVia, wantDirect, ADMIN, allow, pollUntil, invoiceRaised } from "./browser.mjs";
-import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits } from "./kit.mjs";
+import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, openBoard } from "./kit.mjs";
 import { ACCOUNT_JOURNEYS } from "./accounts.mjs";
 import { WAYS_IN } from "./ways-in.mjs";
 import { HUB_JOURNEYS } from "./hubs.mjs";
@@ -30,7 +30,9 @@ const phone = [{
       [`${APEX}/hub/account/settings/`, "#you", "the settings page"]];
     return { ...phoneStep("pages", "the seeker", pages), run: async (ctx) => {
       const w = await signIn(ctx, "seeker");
-      for (const [url, main] of pages) await fits(w, url, main);
+      /* Behind its Coming soon sign since 1 December 2026: without the preview, the sign is what fits. */
+      const boardOpen = await openBoard(ctx, w);
+      for (const [url, main] of pages) await fits(w, url, url === `${OPPS}/` && !boardOpen ? "#soon" : main);
       await go(w.page, `${PRINT}/find.html`);
       await w.page.locator(".device-card:has(#fDevice-rigid)").tap();
       if (!(await shows(w.page, ".device-card.is-on:has(#fDevice-rigid)"))) differs("tapping a picture box", "did not light", "lit");

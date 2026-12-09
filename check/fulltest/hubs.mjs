@@ -12,7 +12,7 @@
 // a ZZ host's statement is left issued and nothing reaches Xero.
 import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, Skipped, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine } from "./core.mjs";
 import { windowFor, go, see, shows, text, whoAmI, apiGet, signIn, signOut, adminWindow, adminGo, saveVia, wantDirect, ADMIN, allow, pollUntil, invoiceRaised, nameOf } from "./browser.mjs";
-import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits } from "./kit.mjs";
+import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, PAY_BUTTON } from "./kit.mjs";
 
 // ---------------------------------------------------------------- what these steps send
 allow({
@@ -453,13 +453,15 @@ const hubJourney = (h) => {
         await see(w.page, "#page", inv.xero_invoice_number, "the invoice on Money's Xero invoices tab", 25000);
         return `Xero ${inv.xero_invoice_number}, ${inv.currency || "GBP"} ${inv.amount} (${inv.period})`;
       } },
-    /* Plan 095 (live 16 November 2026): the host's account page says a bill
-       that is simply due plainly, with a Pay the invoice button carrying the
-       invoice's own pay link; the alarm words are for a hidden or paused
-       listing (admin.pause reads the paused words). The button is read,
-       never pressed. */
+    /* Plan 095 (live 16 November 2026), as Will changed it on 7 December
+       2026 (website #260, dashboard.js listingNotice): an invoice that is
+       simply due is ONE button, "View invoice and pay", carrying the
+       invoice's own pay link, and no words beside it (the number, amount and
+       due day are on the invoice page the button opens). The alarm words are
+       for a hidden or paused listing (admin.pause reads the paused words).
+       The button is read, never pressed. */
     ...(print ? [{ id: "host-bill", does: "Host opens its account page while its membership invoice is unpaid",
-      shows: "\"Membership invoice <number> for … is due by …\" (or \"was due on\"), and Pay the invoice; not pressed",
+      shows: "One button, \"View invoice and pay\", to the invoice's own pay page, with no words beside it; not pressed",
       run: async (ctx) => {
         const b = await mine(ctx, h);
         if (b.status !== "live" && b.status !== "live_pending_edit") wait(`the ${h.name} listing is ${b.status}, not live yet`);
@@ -470,14 +472,17 @@ const hubJourney = (h) => {
         if (!inv || !inv.number) skip("the host has no unpaid membership invoice to show (paid or voided already)");
         await go(w.page, `${APEX}/hub/account/`);
         await w.page.locator("#profile:not([hidden])").waitFor({ state: "visible", timeout: 25000 });
-        await see(w.page, "#profile", new RegExp(`Membership invoice ${inv.number.replace(/[^A-Za-z0-9-]/g, "")} for .+ (is due by|was due on|is waiting to be paid)`),
-          "the bill on the host's account page", 25000);
-        if (await shows(w.page, "#profile .acct-notice", 1500)) differs("the bill on the host's account page", await text(w.page, "#profile .acct-notice"), "said plainly, with no alarm, while the listing shows");
-        const pay = w.page.locator("#profile a", { hasText: "Pay the invoice" }).first();
-        if (!(await pay.count())) differs("the host's account page", "no Pay the invoice button", "Pay the invoice");
+        const pay = w.page.locator("#profile a", { hasText: PAY_BUTTON }).first();
+        await pay.waitFor({ state: "visible", timeout: 25000 }).catch(() => {});
+        if (!(await pay.count())) {
+          /* A monthly renewal a card pays by itself has no way to pay until the day after the card is expected (card_expected_on). */
+          if (inv.card_expected_on) skip(`the invoice is paid by card on ${String(inv.card_expected_on).slice(0, 10)}, so no button is offered before then`);
+          differs("the host's account page", `no ${PAY_BUTTON} button`, PAY_BUTTON);
+        }
+        if (await shows(w.page, "#profile .acct-notice", 1500)) differs("the bill on the host's account page", await text(w.page, "#profile .acct-notice"), "the button alone, with no notice, while the listing shows");
         const href = String(await pay.getAttribute("href") || "");
-        if (!/^https:\/\/api\.nexpoint\.co\.uk\/membership\/pay\/[0-9a-f]{64}$/.test(href)) differs("Pay the invoice's link", href.replace(/[0-9a-f]{64}$/, "<token>"), `${API}/membership/pay/<token>`);
-        return `${inv.number}: said plainly, with Pay the invoice (not pressed)`;
+        if (!/^https:\/\/api\.nexpoint\.co\.uk\/membership\/pay\/[0-9a-f]{64}$/.test(href)) differs(`${PAY_BUTTON}'s link`, href.replace(/[0-9a-f]{64}$/, "<token>"), `${API}/membership/pay/<token>`);
+        return `${inv.number}: ${PAY_BUTTON}, alone (not pressed)`;
       } }] : []),
   ];
   /* 5.5 to 5.7, on the 3D Print Hub only: one change that goes live, one that
@@ -592,7 +597,7 @@ const hubJourney = (h) => {
         await w.page.fill("#fMaxLead", "");
       } },
     { id: "search", does: "Searches",
-      shows: "The Seeker Agreement the first time only (version 2.1 since 25 November 2026, so an account that accepted 2.0 is asked once more). Then up to three named sites",
+      shows: "The Seeker Agreement the first time only, as its four points with a link to the full text (version 3 since 8 December 2026, so an account that accepted 2.1 is asked once more). Then up to three named sites",
       run: async (ctx) => {
         const w = await signIn(ctx, "seeker");
         const gate = await search(w);
@@ -856,7 +861,7 @@ async function hostMonths(ctx) {
      worker refuses a removed account everything, its declaration too. A run
      of this journey alone must put the host back first. */
   if (r.status === 403 && r.body && r.body.error === "account_removed") {
-    wait("the ZZ host is removed from the hub, so it cannot declare: run admin.restore first (a full run does; with --only, name it too: --only admin.restore,money)");
+    wait("the ZZ host is removed from the hub, so it cannot declare: run admin.restore first (a full run does; with --only, name it too, and admin.orgs to take it off again at the end: --only admin.restore,money,admin.orgs)");
   }
   if (r.status !== 200 || !r.body || !r.body.declarations) differs("the host's declarations", `the API answered ${r.status}`, "what is open");
   const months = r.body.declarations.months;
@@ -943,7 +948,7 @@ const declare = {
       } },
     { id: "declare", once: true,
       does: "Opens the declaration page with no month in its address, as the engine's email does. Presses Send on the empty form; then types 10 in GBP on one introduction with a ZZ company and ticks No revenue on every other (No revenue on all when an earlier month carries a line)",
-      shows: "\"Declare <month>\", the newest month not yet sent; a line an introduction, by company; a value and one of five currencies, no Units; the empty form refused in words with nothing sent; the fee worked out as the value is typed; then \"Declared for <month>\" (all No revenue: asked once more, \"Send a nil return\"); the desk notice; the seeker gets no email",
+      shows: "\"Declare <month>\", the newest month not yet sent; a line an introduction, by company; a value and one of five currencies, no Units; the empty form refused in words with nothing sent; the fee worked out as the value is typed; the Host Agreement tick when the host does not hold the current version (3 since 8 December 2026); then \"Declared for <month>\" (all No revenue: asked once more, \"Send a nil return\"); the desk notice; the seeker gets no email",
       run: async (ctx) => {
         const m = made(ctx), p = m.period;
         if (!p) wait("no month to declare was found");
@@ -1005,7 +1010,22 @@ const declare = {
             await see(w.page, `#df-${at}`, fee, "the fee, worked out as the value is typed", 5000);
             await see(w.page, "#declTotal", fee, "the total fee", 5000);
           }
-          if (await shows(w.page, "#declTerms [data-np-terms-tick]", 1500)) await w.page.check("#declTerms [data-np-terms-tick]");
+          /* The Host Agreement, once (declare.js drawTerms): the page asks for it only
+             when the account does not hold the current version, and draws the tick
+             after its own read of the account, so the runner asks the same question
+             rather than give the tick a moment and miss it. Version 3 has been
+             current since 8 December 2026, and the ZZ host accepted 2.1 on
+             25 November, so its first declaration since is where it accepts 3. */
+          const tickSel = "#declTerms [data-np-terms-tick]";
+          const heldHost = await termsOf(w, "host").catch(() => null);
+          if (heldHost && heldHost.accepted === false) {
+            await w.page.locator(tickSel).waitFor({ state: "visible", timeout: 20000 })
+              .catch(() => differs("the Host Agreement on the declaration page", "no tick", `the tick for version ${heldHost.version || "current"}, which the ZZ host does not hold yet`));
+          }
+          if (await shows(w.page, tickSel, 1500)) {
+            await w.page.check(tickSel);
+            ctx.notes.push(`The ZZ host accepted the Host Agreement${heldHost && heldHost.version ? `, version ${heldHost.version},` : ""} on the declaration page (it held an older version).`);
+          }
           await w.page.click("#declSend");
           if (at < 0) {
             /* A month with no revenue at all is asked once more: "Send a nil return" takes the Send button's place. */
@@ -1016,6 +1036,17 @@ const declare = {
           }
           const done = w.page.locator("#declCard .decl-done:not(.is-quiet) h2"), refused = w.page.locator("#declMsg:not([hidden])");
           await Promise.race([done.waitFor({ state: "visible", timeout: 60000 }), refused.waitFor({ state: "visible", timeout: 60000 })]).catch(() => {});
+          /* A Host Agreement that moved on while the page was open: the worker refuses
+             with stale_terms, nothing is kept, and the page draws the current words with
+             "tick to accept it, then send again". Ticked and sent once more. */
+          if (!(await done.isVisible().catch(() => false)) && /then send again/.test(await text(w.page, "#declMsg").catch(() => ""))
+            && await shows(w.page, tickSel, 10000)) {
+            await w.page.check(tickSel);
+            ctx.notes.push("The worker asked for the current Host Agreement when the declaration was sent; the runner ticked it and sent again.");
+            await w.page.click("#declSend");
+            if (at < 0) await w.page.locator('#declConfirm [data-act="nil-send"]').click({ timeout: 10000 }).catch(() => {});
+            await Promise.race([done.waitFor({ state: "visible", timeout: 60000 }), w.page.waitForTimeout(60000)]).catch(() => {});
+          }
           if (!(await done.isVisible().catch(() => false))) {
             differs("sending the declaration", (await text(w.page, "#declMsg").catch(() => "")) || "neither \"Declared for\" nor a refusal showed", `Declared for ${monthName(p)}`);
           }

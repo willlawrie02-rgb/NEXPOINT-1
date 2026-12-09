@@ -2,7 +2,7 @@
 // (action list 1.4 and 8.1 to 8.13).
 import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine } from "./core.mjs";
 import { windowFor, go, see, shows, text, whoAmI, apiGet, signIn, signOut, adminWindow, adminGo, saveVia, wantDirect, ADMIN, allow, pollUntil, invoiceRaised } from "./browser.mjs";
-import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits } from "./kit.mjs";
+import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, openBoard, BOARD_SOON } from "./kit.mjs";
 
 /* What this file's steps send, and nothing more. The never-lists in browser.mjs still win. */
 allow({
@@ -49,8 +49,8 @@ async function press(page, selector, toast, what, ctx) {
 /* Opens the board in an account's window, once the account has unlocked it. */
 async function board(ctx, role) {
   const w = await signIn(ctx, role);
-  await go(w.page, `${OPPS}/`);
-  await w.page.locator("body[data-np-open]").waitFor({ state: "attached", timeout: 25000 });
+  /* Behind its Coming soon sign since 1 December 2026 (kit.mjs openBoard). */
+  if (!(await openBoard(ctx, w))) skip(BOARD_SOON(ctx));
   await w.page.waitForLoadState("networkidle").catch(() => {});
   return w;
 }

@@ -1,14 +1,16 @@
 // The full test: the consultancy sign-up and the admin boards.
-import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine } from "./core.mjs";
+import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine, passwordProblem } from "./core.mjs";
 import { windowFor, go, see, shows, text, whoAmI, apiGet, signIn, signOut, adminWindow, adminGo, saveVia, wantDirect, ADMIN, allow, pollUntil, invoiceRaised, nameOf } from "./browser.mjs";
-import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword } from "./kit.mjs";
+import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword, PAY_BUTTON } from "./kit.mjs";
 
 /* What these journeys send, beyond what browser.mjs opens for every run. The
    never-lists there still win: no campaign, no re-run, nothing marked paid,
    nothing erased. */
 allow({
-  /* The portal invitation's door reads the invitation (no session, changes nothing). */
-  accountPosts: ["/auth/portal-invite"],
+  /* The portal invitation's door reads the invitation (no session, changes nothing),
+     and a ready invitation's box sets the ZZ account's password (premade accounts,
+     1 December 2026). */
+  accountPosts: ["/auth/portal-invite", "/auth/portal-invite/claim"],
   adminApi: ["/consultancy/links/reissue"],
   adminIntents: [
     /* 12.3 the company page, as intents when the fast saves are off */
@@ -49,6 +51,9 @@ function shared(ctx, key, make) {
    the in.join journey names its joiner, at new_account.invite_email with that
    journey's stamp. in.join's host removes its own joiner, which deletes that
    login, so the address is free again by the time the admin journeys run. */
+/* The portal invitation's subject: "account is ready" since premade accounts
+   (1 December 2026), the older words for an invitation made before then. */
+const INVITE_SUBJECT = /^(Your NexPoint Global Portal account is ready|Your invitation to the NexPoint Global Portal)$/;
 function joinerOf(ctx) {
   const n = ctx.settings.new_account || {};
   if (!String(n.invite_email || "").trim() || !String(n.password || "").trim()) return null;
@@ -540,17 +545,18 @@ const admin = [{
         await untilOrgWord(ctx, company, org, /Paused/, "the pause");
       } },
     /* Plan 095 (live 16 November 2026): a person's pause has its own words on
-       the host's account page, and no Pay the invoice beside them, since
-       paying does not bring a paused listing back. */
-    { id: "host-sees", does: "Host opens its account page while paused", shows: "\"NexPoint has paused your listing\"; no Pay the invoice beside it",
+       the host's account page, and no pay button beside them, since
+       paying does not bring a paused listing back. The button reads "View
+       invoice and pay" since 7 December 2026 (website #260). */
+    { id: "host-sees", does: "Host opens its account page while paused", shows: "\"NexPoint has paused your listing\"; no View invoice and pay beside it",
       run: async (ctx) => {
         const w = await signIn(ctx, "host");
         await go(w.page, `${APEX}/hub/account/`);
         await w.page.locator("#profile:not([hidden])").waitFor({ state: "visible", timeout: 25000 });
         const words = await see(w.page, "#profile .acct-notice", /NexPoint has (also )?paused your listing/, "the paused words on the host's account page", 25000);
         const hidden = /unpaid/.test(words);
-        if (!hidden && (await w.page.locator("#profile a", { hasText: "Pay the invoice" }).count())) differs("the paused host's account page", "a Pay the invoice button", "none: paying does not bring a paused listing back");
-        return hidden ? "paused and hidden for an unpaid invoice: both said" : "paused: said, with no Pay the invoice";
+        if (!hidden && (await w.page.locator("#profile a", { hasText: PAY_BUTTON }).count())) differs("the paused host's account page", `a ${PAY_BUTTON} button`, "none: paying does not bring a paused listing back");
+        return hidden ? "paused and hidden for an unpaid invoice: both said" : `paused: said, with no ${PAY_BUTTON}`;
       } },
     { id: "gone", does: "Seeker searches again", shows: "The ZZ host is not among the named sites",
       run: async (ctx) => {
@@ -638,7 +644,7 @@ const admin = [{
         }
       } },
     { id: "invite", once: true, does: "Invite to the portal: the ZZ person's address and name, Send the invitation",
-      shows: "\"Invite sent to …\"; the invitation email to that address",
+      shows: "\"Invite sent to …\"; the account made first, then \"Your NexPoint Global Portal account is ready\" to that address",
       run: async (ctx) => {
         const company = acct(ctx, "host").company, id = made(ctx).card, j = joinerOf(ctx);
         if (!id) skip("the runner does not know which card it added");
@@ -652,27 +658,67 @@ const admin = [{
         await w.page.fill("#inv-email", j.email);
         await w.page.fill("#inv-name", j.name);
         await saveVia(w.page, () => w.page.click(`[data-act="confirmInvite"][data-card="${id}"]`), ctx);
-        ctx.mail.expect("The portal invitation", j.email, "Your invitation to the NexPoint Global Portal");
+        ctx.mail.expect("The portal invitation", j.email, INVITE_SUBJECT);
         ctx.left.push(`a portal invitation to ${j.email}`);
       } },
-    { id: "join", once: true, does: "Opens the invitation (read from the mailbox, or pasted by you) and creates the account",
-      shows: "Create account, with the ZZ host's name and the address filled in; then \"Check your inbox\"",
+    /* Premade accounts (Will, 1 December 2026; workspace portal-invites.js, the
+       door's claimStep in assets/hub-account.js): the invitation makes the
+       lab's account before it is sent, named as the company is in Contacts.
+       Its link opens "Your account is ready.", which asks only for a password
+       and the Platform Terms tick, confirms the address with the invitation's
+       own token and goes straight to the hub's listing form. No human check,
+       no confirmation email. An invitation from before then still opens Create
+       account, and the old way is kept for it. Here the account is named "ZZ
+       Full Test Host", as the host's own is: hubs.mjs hostOrg tells the two
+       apart by the host's listings. Nothing is listed from the invited
+       account: its first listing would go live and raise a real invoice. */
+    { id: "join", once: true, does: "Opens the invitation (read from the mailbox, or pasted by you) and chooses the account's password",
+      shows: "\"Your account is ready.\", naming the ZZ host, the address shown and not to be changed; a password and the Platform Terms tick; then the hub's listing form, signed in",
       run: async (ctx) => {
         const company = acct(ctx, "host").company, j = joinerOf(ctx);
         if (!j || !made(ctx).card) skip("no invitation was sent");
         stampOf(ctx);
-        const link = await emailLink(ctx, { to: j.email, subject: "Your invitation to the NexPoint Global Portal", part: "/hub/", what: "the portal invitation" });
+        const link = await emailLink(ctx, { to: j.email, subject: INVITE_SUBJECT, part: "/hub/", what: "the portal invitation" });
         if (!/^[0-9a-f]{64}$/.test(new URL(link).searchParams.get("join") || "")) throw new Refused("refused: the link is not a portal invitation");
+        const n = ctx.settings.new_account;
         const w = ctx.lastWindow = await windowFor(ctx, "invitee");
         await go(w.page, link);
-        await w.page.locator('form[data-np-step="1"]').waitFor({ state: "visible", timeout: 25000 })
-          .catch(() => differs("the invitation", "Create account did not open", "Create account, filled in"));
+        const claim = w.page.locator("form[data-np-claim]"), older = w.page.locator('form[data-np-step="1"]');
+        await Promise.race([claim.waitFor({ state: "visible", timeout: 25000 }), older.waitFor({ state: "visible", timeout: 25000 })]).catch(() => {});
+        if (await claim.isVisible().catch(() => false)) {
+          await see(w.page, "#npAccountOverlay h2", "Your account is ready.", "the invitation's box");
+          const named = await text(w.page, ".np-claim__head strong");
+          mustBeZZ(named, "the company the invitation names");
+          if (!same(named, company)) throw new Refused("refused: the invitation is not for the ZZ host");
+          if (!same(await w.page.inputValue("#qClaimEmail"), j.email)) differs("the address on the box", await w.page.inputValue("#qClaimEmail"), j.email);
+          if (!(await w.page.locator("#qClaimEmail[readonly]").count())) differs("the address on the box", "can be changed", "shown, not to be changed");
+          const bad = passwordProblem(n.password);
+          if (bad) throw new Refused(`refused: the password the runner would choose ${bad}, so the live page would refuse it; run "npm run fulltest -- --setup"`);
+          await w.page.locator("#qClaimTerms").waitFor({ state: "visible", timeout: 20000 })
+            .catch(() => differs("the Platform Terms on the box", "no tick", "the current Platform Terms, to tick"));
+          await w.page.fill("#qClaimPass", n.password);
+          await w.page.check("#qClaimTerms");
+          const sent = w.page.waitForResponse((r) => r.url() === `${API}/auth/portal-invite/claim` && r.request().method() === "POST", { timeout: 30000 });
+          await w.page.click('form[data-np-claim] button[type="submit"]');
+          const r = await sent;
+          if (!r.ok()) differs("Save my password and continue", `${r.status()} ${await text(w.page, "form[data-np-claim] .np-sign-error").catch(() => "")}`, "the hub's listing form, signed in");
+          ctx.did();
+          made(ctx).claimed = true;
+          ctx.left.push(`the account the invitation made (${named}, ${j.email}); its login is deleted by delete-login`);
+          await w.page.waitForURL((u) => /^(printhub|millhub)\.nexpoint\.co\.uk$/.test(u.hostname) && u.pathname === "/offer.html", { timeout: 30000 })
+            .catch(() => differs("after the password is saved", w.page.url().split("?")[0], "the hub's listing form"));
+          w.signedIn = true;
+          const me = await whoAmI(w.page);
+          if (!(me && me.member && same(me.member.email || "", j.email))) differs("the account signed in on this window", (me && me.member && me.member.email) || "nobody", j.email);
+          return `claimed; on ${new URL(w.page.url()).hostname}'s listing form, signed in as ${j.email}`;
+        }
+        /* An invitation from before 1 December 2026: Create account, filled in. */
+        if (!(await older.isVisible().catch(() => false))) differs("the invitation", "neither box opened", "Your account is ready.");
         await w.page.waitForFunction(() => { const c = document.getElementById("qCompany"); return !!c && c.value.trim() !== ""; }, null, { timeout: 15000 }).catch(() => {});
         const filled = await w.page.inputValue("#qCompany");
         mustBeZZ(filled, "the company the invitation names");
         if (!same(filled, company)) throw new Refused("refused: the invitation is not for the ZZ host");
         if (!same(await w.page.inputValue("#qEmail"), j.email)) differs("the address on the form", await w.page.inputValue("#qEmail"), j.email);
-        const n = ctx.settings.new_account;
         /* The runner has read the form; a person now registers through the same link. */
         await registerByHand(ctx, { url: link, what: `the invited account (${filled})`, fields: [
           ["Your name", j.name], ["Company", "already filled in"], ["Email", "already filled in"],
@@ -680,11 +726,13 @@ const admin = [{
         ctx.did();
         ctx.left.push(`the account made through the invitation (${filled}, ${j.email}); its login is deleted by delete-login`);
         ctx.mail.expect("Confirm your email (the invited account)", j.email, "Confirm your email");
+        return "an invitation from before premade accounts: registered by hand";
       } },
-    { id: "join-confirm", once: true, does: "Confirms the invited account's address, choosing its password on \"Choose your password\"", shows: "\"You're confirmed.\"",
+    { id: "join-confirm", once: true, does: "Confirms the invited account's address, choosing its password on \"Choose your password\" (an invitation from before 1 December 2026 only)", shows: "\"You're confirmed.\"",
       run: async (ctx) => {
         const j = joinerOf(ctx);
         if (!j || !made(ctx).card) skip("no invitation was sent");
+        if (made(ctx).claimed) skip("the password was chosen on the invitation, which confirmed the address: a ready invitation sends no confirmation email");
         stampOf(ctx);
         const w = ctx.lastWindow = await windowFor(ctx, "invitee");
         const link = await emailLink(ctx, { to: j.email, subject: "Confirm your email", part: "/hub/confirm.html", what: "the invited account's confirmation email" });
@@ -1142,6 +1190,9 @@ const orgs = [{
       run: async (ctx) => {
         const names = made(ctx).names || [];
         if (!names.length) skip("nothing was removed");
+        /* A short run that began with admin.restore has pressed Restore already, on the
+           fixed host and seeker: the account is not put back on the hub a second time. */
+        if (ctx.args.only.includes("admin.restore")) skip("this run's admin.restore pressed Restore at its start; the check of Restore and a second Remove is the full run's");
         const pick = made(ctx).restored = names[names.length - 1];
         const l = await orgLists(ctx);
         const o = l.off.find((x) => same(x.name, pick));

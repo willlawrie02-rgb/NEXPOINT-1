@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { APEX, PRINT, MILL, OPPS, API, Refused, Soft, mustBeZZ, isZZ, isZZSlug, differs, wait, skip, hand, askEnter, askLine, askYesNo } from "./core.mjs";
 import { windowFor, go, see, shows, text, whoAmI, apiGet, signIn, signOut, adminWindow, adminGo, saveVia, wantDirect, ADMIN, allow, pollUntil, invoiceRaised } from "./browser.mjs";
-import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword, openChoosePassword } from "./kit.mjs";
+import { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword, openChoosePassword, openBoard, BOARD_SOON } from "./kit.mjs";
 
 /* What these journeys send, beyond the runner's own list (browser.mjs). */
 allow({
@@ -144,24 +144,28 @@ async function invite(ctx, email) {
 }
 
 // ================================================================ 1. before anything
+/* The board left this list on 1 December 2026: its Coming soon sign is for
+   everyone, so it sends nobody to the door (start.checks board-soon reads it). */
 const WALLED = [`${PRINT}/`, `${MILL}/`, `${PRINT}/find.html`, `${MILL}/find.html`, `${PRINT}/offer.html`, `${MILL}/offer.html`,
-  `${OPPS}/`, `${APEX}/hub/account/`, `${APEX}/hub/account/settings/`];
+  `${APEX}/hub/account/`, `${APEX}/hub/account/settings/`];
 const start = [{
   id: "start.checks", title: "Before anything", pass: "computer", needs: [],
   steps: [
-    /* The three documents each carry their own version. Since 25 November
-       2026 (queue DX6, with plan 106) the Host Agreement and the Seeker
-       Agreement are 2.1 and the Platform Terms stay 2.0: a host and a seeker
-       each accept 2.1 once, the next time it applies, and nobody is asked for
-       the Platform Terms again. */
+    /* The three documents each carry their own version. Terms Version 3 went
+       live on 8 December 2026 (workspace #1343, engine #268, website #261):
+       all three at version 3, a whole number. A host and a seeker each accept
+       the new Host or Seeker Agreement once, the next time it applies, and
+       nobody is asked for the Platform Terms again (an account carries on
+       under the version it holds). The floor stays where it was: Platform
+       2.0, Host and Seeker 2.1. */
     { id: "live", does: "Reads the live version of each of the three documents, and the site's build if it publishes one",
-      shows: "Platform Terms 2.0 or later; Host Agreement and Seeker Agreement 2.1 or later",
+      shows: "Version 3 of each since 8 December 2026 (at the least Platform Terms 2.0, Host Agreement and Seeker Agreement 2.1)",
       run: async (ctx) => {
         const v = ctx.world;
         if (!v.termsVersion) differs("the live terms version", "could not be read", "a version");
         if (!v.terms2) differs("the live Platform Terms", v.termsVersion, "2.0 or later, with a Seeker Agreement");
         for (const [name, got] of [["Host Agreement", v.hostVersion], ["Seeker Agreement", v.seekerVersion]]) {
-          if (!(parseFloat(got) >= 2.1)) differs(`the live ${name}`, got || "could not be read", "2.1 or later (2.1 has been current since 25 November 2026)");
+          if (!(parseFloat(got) >= 2.1)) differs(`the live ${name}`, got || "could not be read", "2.1 or later (version 3 has been current since 8 December 2026)");
         }
         return `build ${v.build || "not published by the live site"}; Platform Terms ${v.termsVersion}, Host Agreement ${v.hostVersion}, Seeker Agreement ${v.seekerVersion}`;
       } },
@@ -181,7 +185,7 @@ const start = [{
        signed-out visitor a hub page sent to the door is told why, and offered
        Create your hub account beside Sign in. Any other way in, the account
        pages among them, keeps "Welcome back". */
-    { id: "wall", does: "Opens every walled page as a stranger: both hub doors, both find forms, both listing forms, the board, the account page and its settings",
+    { id: "wall", does: "Opens every walled page as a stranger: both hub doors, both find forms, both listing forms, the account page and its settings",
       shows: "Sent to the sign-in box each time, with the way back kept. From a hub page the box reads \"Sign in or create your hub account\", names the hub and offers Create your hub account; from an account page it reads \"Welcome back\"",
       run: async (ctx) => {
         const w = ctx.lastWindow = await windowFor(ctx, "stranger");
@@ -204,6 +208,26 @@ const start = [{
           }
         }
         if (odd.length) throw new Soft(odd.join("; "));
+      } },
+    /* The board's Coming soon sign (Will, 1 December 2026): a stranger stays on
+       the board's address and sees the sign; the wall stands down while it is
+       up. Once the sign comes down, the board is walled as the hub pages are. */
+    { id: "board-soon", does: "Opens the Opportunities Board as a stranger",
+      shows: "\"The Opportunities Board opens soon.\" on the board's own address, with no sign-in box; once the board opens, the sign-in box instead",
+      run: async (ctx) => {
+        const w = ctx.lastWindow = await windowFor(ctx, "stranger");
+        await go(w.page, `${OPPS}/`);
+        await w.page.locator("body[data-np-open]").waitFor({ state: "attached", timeout: 25000 }).catch(() => {});
+        if ((await w.page.evaluate(() => document.documentElement.getAttribute("data-board")).catch(() => null)) === "soon") {
+          await see(w.page, ".board-soon h1", "The Opportunities Board opens soon.", "the board's Coming soon sign", 25000);
+          await w.page.waitForTimeout(2000);
+          if (new URL(w.page.url()).hostname !== "opportunities.nexpoint.co.uk") differs("the board as a stranger", w.page.url().split("?")[0], "the board's own address, with the sign");
+          if (await shows(w.page, "#signOverlay.open", 500)) differs("the board as a stranger", "the sign-in box", "the sign alone");
+          pageErrors(w, `${OPPS}/`);
+          return "Coming soon, on the board's own address";
+        }
+        await w.page.waitForURL(/\/hub\/\?signin=1/, { timeout: 25000 }).catch(() => differs("the board as a stranger, with the sign down", w.page.url(), "/hub/?signin=1&return=…"));
+        return "the sign is down: sent to the sign-in box, as from a hub page";
       } },
   ],
 }];
@@ -407,8 +431,9 @@ const registering = {
         await see(w.page, "#findMount .acct-closed-notice", "This account is closed", "the 3D Print Hub find form while closed", 25000);
         await go(w.page, `${MILL}/offer.html`);
         await see(w.page, "#hostAppBody .acct-closed-notice", "This account is closed", "the Mill Hub listing form while closed", 25000);
-        await go(w.page, `${OPPS}/`);
-        await see(w.page, "#boardClosed", "This account is closed", "the board while closed", 25000);
+        /* Behind its Coming soon sign since 1 December 2026 (kit.mjs openBoard). */
+        if (await openBoard(ctx, w)) await see(w.page, "#boardClosed", "This account is closed", "the board while closed", 25000);
+        else return `both hub forms say so; the board was not looked at: ${BOARD_SOON(ctx)}`;
       } },
     { id: "reopen", once: true, does: "Reopens it from the account page", shows: "The closed notice goes",
       run: async (ctx) => {
@@ -434,8 +459,7 @@ const registering = {
         if (await w.page.locator("#profile .acct-badge", { hasText: "Closed" }).count()) differs("the account page after reopening", "a Closed badge", "none");
         await findForm(w, HUBS[0]);
         await search(w);
-        await go(w.page, `${OPPS}/`);
-        await w.page.locator("body[data-np-open]").waitFor({ state: "attached", timeout: 25000 });
+        if (!(await openBoard(ctx, w))) return `open again; the board was not looked at: ${BOARD_SOON(ctx)}`;
         await w.page.waitForLoadState("networkidle").catch(() => {});
         if (await shows(w.page, "#boardClosed", 3000)) differs("the board after reopening", "This account is closed", "the board's cards");
       } },
@@ -791,8 +815,14 @@ const terms = [{
             });
           /* A host that has not listed yet is shown the tick, not the line: it accepts at its
              first listing (hubs.print), so on a first run this step waits for the next one. */
-          if (!(await shows(w.page, "#hostTermsBlock .np-terms-held", 4000)) && (await shows(w.page, "#hostTick", 1500)))
-            wait(`the ${h.name} form still shows the tick: the ZZ host accepts the Host Agreement at its first listing (hubs.print)`);
+          if (!(await shows(w.page, "#hostTermsBlock .np-terms-held", 4000)) && (await shows(w.page, "#hostTick", 1500))) {
+            /* Or it holds an older version: the ZZ host accepted 2.1 on 25 November 2026 and
+               version 3 went live on 8 December, so it is asked once more, at its next listing
+               change (hubs.print, lead) or declaration (money.declare). */
+            const held = await termsOf(w, "host").catch(() => null);
+            wait(`the ${h.name} form shows the tick: the ZZ host does not hold Host Agreement ${(held && held.version) || "the current version"} yet. ` +
+              "It accepts it at its first listing (hubs.print), or, holding an older version, at its next listing change or declaration");
+          }
           await see(w.page, "#hostTermsBlock .np-terms-held", "still applies", `the ${h.name} listing form`);
           await pdfOk(ctx, w, await w.page.getAttribute("#hostTermsBlock a.np-terms-dl", "href"), "the Host Agreement");
         }
@@ -833,8 +863,7 @@ const terms = [{
     { id: "board-forms", does: "The board's post form, as the host (nothing is sent)", shows: "The Host Agreement for an offer, or nothing once held; never the Opportunity Terms",
       run: async (ctx) => {
         const w = await signIn(ctx, "host");
-        await go(w.page, `${OPPS}/`);
-        await w.page.locator("body[data-np-open]").waitFor({ state: "attached", timeout: 25000 });
+        if (!(await openBoard(ctx, w))) skip(BOARD_SOON(ctx));
         await w.page.click("#post button.btn-primary");
         await see(w.page, "#formContent [data-post-terms]", "Choose what this post is", "before a direction is chosen");
         await w.page.locator('#formContent input[name=direction][value="Offering New Opportunities"]').check({ force: true });

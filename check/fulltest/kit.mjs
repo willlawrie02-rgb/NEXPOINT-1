@@ -88,8 +88,8 @@ async function openAnswer(ctx, w, id) {
   /* The Host Agreement is accepted on the listing form (plan 106, D13), so an
      answer asks for nothing. The safety net stays (dashboard.js openAnswer):
      a seller that does not hold the current Host Agreement is asked here,
-     once. Host Agreement 2.1 has been current since 25 November 2026, so an
-     account that accepted 2.0 and has not listed or declared since meets it. */
+     once. Host Agreement 3 has been current since 8 December 2026, so an
+     account that accepted 2.1 and has not listed or declared since meets it. */
   if (ticks) {
     const held = await termsOf(w, "host");
     if (!held || held.accepted !== false) differs("the answer, for an account that holds the current Host Agreement", "a terms tick", "no terms at all");
@@ -321,4 +321,30 @@ async function choosePassword(ctx, w, link, password, { what = "the confirmation
   return `${note}the password chosen; confirmed and signed in`;
 }
 
-export { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword, openChoosePassword, RULE_WORDS };
+/* The Opportunities Board's Coming soon sign (Will, 1 December 2026;
+   opportunities/index.html). Every visitor sees the sign, signed in or not,
+   and the page reads nothing from the API; Will and Chris open the real board
+   with a private link, ?preview=<secret>, which the browser remembers. With
+   that secret in the settings (board_preview), the runner opens the board the
+   same way; without it, a step that needs the real board is skipped with
+   BOARD_SOON's words. Answers true when the real board is open. */
+async function openBoard(ctx, w) {
+  const secret = String(ctx.settings.board_preview || "").trim();
+  const first = secret && !w.boardPreview;
+  await go(w.page, first ? `${OPPS}/?preview=${encodeURIComponent(secret)}` : `${OPPS}/`);
+  if (first) {
+    /* A secret that matches is remembered and the page loads again without it in the address. */
+    await w.page.waitForURL((u) => !u.searchParams.has("preview"), { timeout: 15000 }).catch(() => {});
+    w.boardPreview = true;
+  }
+  await w.page.locator("body[data-np-open]").waitFor({ state: "attached", timeout: 25000 });
+  return (await w.page.evaluate(() => document.documentElement.getAttribute("data-board"))) !== "soon";
+}
+const BOARD_SOON = (ctx) => String(ctx.settings.board_preview || "").trim()
+  ? "the board still shows Coming soon: board_preview in the settings is not the secret from the board's preview link"
+  : "the Opportunities Board shows its Coming soon sign to everyone (since 1 December 2026); to walk the real board, put the secret from its preview link in the settings as board_preview";
+
+export { same, made, acct, today, MARK, stampOf, newcomer, pageErrors, typeahead, fillIfEmpty, emailLink, pdfOk, nearest, termsOf, HUBS, openAnswer, answer, findForm, search, cardOf, companyPage, prospectName, prospectRow, openProspect, fits, registerByHand, choosePassword, openChoosePassword, RULE_WORDS, openBoard, BOARD_SOON };
+
+/* The one button on a host's account page while a membership invoice is unpaid (Will, 7 December 2026; website #260). It read "Pay the invoice" before. */
+export const PAY_BUTTON = "View invoice and pay";

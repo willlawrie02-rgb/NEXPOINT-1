@@ -118,6 +118,8 @@ export function emptySettings() {
       company: "ZZ Full Test {stamp}", name: "ZZ Full Test", email: "", invite_email: "", change_email: "", password: "", town: "", country: "",
     },
     admin: { "//": "Your admin address, to recognise your session. No password: you sign in yourself, in the window.", email: "" },
+    "// board_preview": "The Opportunities Board shows Coming soon to everyone since 1 December 2026. To walk the real board, put the secret from its preview link (the part after ?preview=) here; left blank, the board's steps are skipped.",
+    board_preview: "",
     mail: {
       "//": "Read-only mailbox checks through Microsoft Graph. Leave blank and every email is listed for you to check by hand.",
       "// secret": "Give client_secret, or client_secret_file: the path of a file that holds it.",
