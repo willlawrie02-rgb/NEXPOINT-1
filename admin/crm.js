@@ -1,6 +1,6 @@
 /* Plan 071 PR 3: what the Contacts page and the company page share.
 
-   Loaded after crm-shell.js as <script src="crm.js?v=097">: shared admin
+   Loaded after crm-shell.js as <script src="crm.js?v=109">: shared admin
    files are cached in browsers for up to four hours, so bump ?v= on every
    later change.
 
@@ -16,7 +16,7 @@
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const KEYS = {
-    'edit-company': ['company_id', 'name', 'website', 'add_domains', 'remove_domains', 'archive', 'restore'],
+    'edit-company': ['company_id', 'name', 'website', 'type', 'quality', 'sectors', 'company_types', 'add_domains', 'remove_domains', 'archive', 'restore'],
     'tag-company': ['company_id', 'on', 'tag_id', 'label'],
     'add-person': ['company_id', 'name', 'site_id', 'role', 'emails', 'phones', 'notes', 'kind'],
     'edit-person': ['person_id', 'name', 'role', 'notes', 'kind', 'phones', 'add_emails', 'remove_emails', 'company_id', 'site_id', 'archive', 'restore'],
