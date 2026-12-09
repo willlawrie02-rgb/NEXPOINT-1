@@ -221,32 +221,35 @@
      The home page's rules (7 December 2026), with this page's names: on a wide screen the
      four doors stand in one row, all the same size, each showing its picture and its name
      with "See details". Pointing at a door, or reaching it with the keyboard, opens it: it
-     grows, with its picture and its words side by side, and the other three stand ajar.
-     Below 1180px they are the cards they were. The row is 500px tall, as on the home page;
-     on the stage it gives way on a short screen (never under 400px) so the heading and the
-     row still fit one screen, and the pictures scale with it (--rowh). */
+     grows, its whole picture above and its words below it (Will, 9 December 2026: the
+     words had stood to the right and cut the picture down to a strip), and the other three
+     stand ajar. Below 1180px they are the cards they were. The row is 600px tall, as on the
+     home page; on the stage it gives way on a short screen (never under 400px) so the heading
+     and the row still fit one screen, and the pictures scale with it (--rowh). */
   .door__tab { display: none; }
   @media (min-width: 1180px) {
-    .doors--four.is-fan { --rowh: 500px; display: flex; gap: 12px; height: var(--rowh); --bodyw: clamp(350px, 29vw, 400px); --fit: 1.34; }
-    html.np-swap-on .doors--four.is-fan { --rowh: max(400px, min(500px, calc(100vh - var(--np-head, 76px) - 300px))); --rowh: max(400px, min(500px, calc(100svh - var(--np-head, 76px) - 300px))); }
+    .doors--four.is-fan { --rowh: 600px; display: flex; gap: 12px; height: var(--rowh); --grow: 4.3; --openw: 700px; --fit: 1.34; }
+    html.np-swap-on .doors--four.is-fan { --rowh: max(400px, min(600px, calc(100vh - var(--np-head, 76px) - 300px))); --rowh: max(400px, min(600px, calc(100svh - var(--np-head, 76px) - 300px))); }
     .doors--four.is-fan.has-open { --fit: 1; }
     .doors--four.is-fan .door {
       flex: 1 1 0; min-width: 0; display: block; cursor: pointer;
       transition: flex-grow 600ms var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
     }
-    .doors--four.is-fan .door.is-open { flex-grow: 4.3; }
+    .doors--four.is-fan .door.is-open { flex-grow: var(--grow); }
     .doors--four.is-fan div.door.is-open { cursor: auto; }
     .doors--four.is-fan a.door:hover { transform: none; }
-    .doors--four.is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: right 600ms var(--ease); }
-    .doors--four.is-fan .door.is-open .door__media { right: var(--bodyw); }
-    /* the picture is never enlarged past its own size and never cut into: it keeps one height,
-       well inside its pixels, and only its empty backdrop is trimmed at the sides. Ajar, it
-       sits smaller and higher so the whole machine shows above the name. */
+    .doors--four.is-fan .door__media { position: absolute; inset: 0; background: #F6F7FB; transition: bottom 600ms var(--ease); }
+    .doors--four.is-fan .door.is-open .door__media { bottom: var(--bodyh, 230px); }
+    .doors--four.is-fan .door--soon .door__media { background: #F6F7F9; }
+    /* the picture is never enlarged past its own size and never cut into. Open, it is shown
+       whole in the space above the words: the script just after the doors measures the words
+       and sets how big the picture can be (--open). Ajar, it sits smaller and higher so the
+       whole machine shows above the name. */
     .doors--four.is-fan .door .door__media img,
     .doors--four.is-fan a.door:hover .door__media img {
       position: absolute; left: 50%; top: 50%;
       width: auto; height: calc(var(--rowh) * 0.8); max-width: none; aspect-ratio: auto; object-fit: fill;
-      transform: translate(-50%, -66%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
+      transform: translate(-50%, -55%) scale(calc(var(--ajar, 0.66) * var(--fit, 1)));
       transition: transform 600ms var(--ease), filter 400ms var(--ease);
     }
     .doors--four.is-fan .door.is-open .door__media img,
@@ -262,13 +265,18 @@
     .doors--four.is-fan .door__hint { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1 var(--font-body); letter-spacing: 0; color: var(--blue); }
     .doors--four.is-fan .door__hint .material-symbols-outlined { font-size: 16px; }
     .doors--four.is-fan .door.is-open .door__tab { opacity: 0; visibility: hidden; transition: opacity 300ms var(--ease), visibility 0s linear 300ms; }
+    /* the words keep the open door's width from the start, so they never reflow as it grows */
     .doors--four.is-fan .door__body {
-      position: absolute; top: 0; right: 0; bottom: 0; width: var(--bodyw);
-      padding: 30px 32px 30px 28px; justify-content: center;
+      position: absolute; bottom: 0; left: 0; width: var(--openw);
+      padding: 16px 32px 26px;
       opacity: 0; pointer-events: none;
       transition: opacity 250ms var(--ease);
     }
-    html.np-swap-on .np-swap__doors .doors--four.is-fan .door__body { padding: 30px 32px 30px 28px; }
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door__body { padding: 16px 32px 26px; }
+    .doors--four.is-fan .door .go,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door .go { margin-top: 14px; padding-top: 0; border-top: 0; }
+    .doors--four.is-fan .door .btn,
+    html.np-swap-on .np-swap__doors .doors--four.is-fan .door .btn { margin-top: 16px; }
     .doors--four.is-fan .door.is-open .door__body { opacity: 1; pointer-events: auto; transition: opacity 450ms var(--ease) 220ms; }
     .doors--four.is-fan .door__body > p { flex: 0 0 auto; }
     .doors--four.is-fan .door p + p { margin-top: 10px; }
@@ -515,6 +523,29 @@ up in order, a beat apart; the dead hold at the end is shorter.
         doors.forEach(function (d) { d.classList.toggle('is-open', d === door); });
         row.classList.toggle('has-open', !!door);
       };
+      // An open door has its whole picture above and its words below (Will, 9 December 2026).
+      // The words are measured at the open door's width, and the picture is made as big as the
+      // space over them allows, never wider than the door and never past its own size.
+      var fit = function () {
+        if (!wide.matches) return;
+        var css = getComputedStyle(row);
+        var grow = parseFloat(css.getPropertyValue('--grow')) || 4.3;
+        var gap = parseFloat(css.columnGap) || 0;
+        var openw = (row.clientWidth - gap * (doors.length - 1)) * grow / (grow + doors.length - 1);
+        row.style.setProperty('--openw', openw.toFixed(1) + 'px');
+        doors.forEach(function (d) {
+          var words = d.querySelector('.door__body'), img = d.querySelector('.door__media img');
+          if (!words || !img) return;
+          var h = words.offsetHeight, base = img.offsetHeight || 400;
+          var ratio = img.getAttribute('width') / img.getAttribute('height') || 16 / 9;
+          var scale = Math.min((row.clientHeight - h - 20) / base, (openw - 40) / (base * ratio), 1);
+          d.style.setProperty('--bodyh', h + 'px');
+          d.style.setProperty('--open', scale.toFixed(3));
+        });
+      };
+      fit();
+      window.addEventListener('resize', fit);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
       var tapped = null;
       // A door opens for the mouse only when the mouse has really moved. When the keyboard
       // opens a door the row shifts under a mouse that is standing still, and the browser
