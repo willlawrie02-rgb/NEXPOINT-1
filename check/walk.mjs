@@ -3315,6 +3315,112 @@ async function walkOfferCommit() {
     await context.close();
   }
 
+  // 8f. paid from a date (monthly): nothing is taken today; the button asks for the card page and goes there
+  {
+    const DATED = { ...MINE_INVITED, paid_from: "2027-03-01" };
+    const SETUP_PAY = { method: "card_setup", paid_from: "2027-03-01", done: false };
+    const START = "Your membership starts on 1 March 2027. Nothing is taken today: your card is charged £100 on 1 March 2027, then each month.";
+    const { world, context, page, errors } = await openInvited(DATED);
+    await page.waitForSelector("#listingForm");
+    let checkout = 0;
+    await context.route("https://checkout.stripe.com/**", (route) => { checkout++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>checkout</p>" }); });
+    await step("with a date the form says the membership starts on 1 March 2027 and nothing is charged before then", async () => {
+      has(await page.textContent("#hostMembership"), "Choose one. Your listing goes live when you send this form. Your membership starts on 1 March 2027 and nothing is charged before then.", "the line under the choices");
+      const text = await page.textContent("#hostAppBody");
+      has(text, "NexPoint invited you to host, so your listing goes live when you send this form. Your membership starts on 1 March 2027.", "the intro line");
+      return eq(text.includes("pay your first invoice on the next step"), false, "the old words");
+    });
+    await step("a monthly send shows the card step: heading, the words, one button, the Stripe line once", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: SETUP_PAY }];
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_GOING, paid_from: "2027-03-01", pay: SETUP_PAY }];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="monthly"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Set up your monthly card payment", "the heading");
+      eq(await note(page), SENT_LINE, "the line under it");
+      const how = await page.textContent("#goingLivePay");
+      has(how, START, "the words");
+      has(how, "Card payments are taken securely by Stripe.", "the quiet line");
+      eq((how.match(/Stripe/g) || []).length, 1, "Stripe named");
+      eq((await page.textContent("#goingLiveSetup")).trim(), "Set up your monthly card payment", "the button");
+      eq(await page.locator("#goingLivePay button").count(), 1, "buttons");
+      eq(await page.locator("#goingLiveSoon").count(), 0, "an invoice line");
+      return eq((await page.textContent("#goingLiveAccount")).trim(), "Open your account page", "the account button");
+    });
+    await step("the button asks POST /account/card-setup and the page goes to the checkout address", async () => {
+      world.api["POST /account/card-setup"] = () => [200, { ok: true, url: "https://checkout.stripe.com/c/pay/cs_walk" }];
+      await page.click("#goingLiveSetup");
+      await until(() => apiCalls(world, "POST /account/card-setup").length === 1, "the card-setup ask");
+      await page.waitForURL("https://checkout.stripe.com/c/pay/cs_walk");
+      return eq(checkout >= 1, true, "the checkout page was asked for");
+    });
+    clean(world, errors, "the dated monthly send");
+    await context.close();
+  }
+  {
+    const SETUP_PAY = { method: "card_setup", paid_from: "2027-03-01", done: false };
+    const { world, context, page, errors } = await openInvited({ ...MINE_GOING, paid_from: "2027-03-01", pay: SETUP_PAY });
+    await step("an address that is not the checkout page's is not followed, and the lab is told to use the account page", async () => {
+      await page.waitForSelector("#goingLiveSetup");
+      world.api["POST /account/card-setup"] = () => [200, { ok: true, url: "https://elsewhere.example/https://checkout.stripe.com/x" }];
+      await page.click("#goingLiveSetup");
+      await page.waitForSelector('#goingLiveSetupMsg:text-is("That did not work. Open your account page and try again from there.")');
+      eq(new URL(page.url()).origin, new URL(PRINT).origin, "where the page is");
+      return eq(await page.isDisabled("#goingLiveSetup"), false, "the button comes back");
+    });
+    await step("already set up shows the done line and no button", async () => {
+      world.api["POST /account/card-setup"] = () => [409, { error: "already_set_up" }];
+      await page.click("#goingLiveSetup");
+      await page.waitForSelector("#goingLiveSetupDone");
+      eq((await page.textContent("#goingLiveSetupDone")).trim(), "Your card is set up. Your first payment of £100 is taken on 1 March 2027.", "the line");
+      return eq(await page.locator("#goingLiveSetup").count(), 0, "the button");
+    });
+    clean(world, errors, "the dated monthly step, refused and done");
+    await context.close();
+  }
+  {
+    const DONE = { method: "card_setup", paid_from: "2027-03-01", done: true };
+    const { world, context, page, errors } = await openInvited({ ...MINE_GOING, paid_from: "2027-03-01", pay: DONE });
+    await step("a card already set up reads the done line, no button, and the poll asks only whether the listing is live", async () => {
+      await page.waitForSelector("#goingLiveSetupDone");
+      eq(await page.locator("#goingLiveSetup").count(), 0, "the button");
+      eq(await page.locator("#goingLiveSoon").count(), 0, "an invoice line");
+      world.api["GET /listings/mine"] = () => [200, { ...MINE_NOW_LIVE, paid_from: "2027-03-01", pay: DONE }];
+      await oneAsk(world, page);
+      await page.waitForSelector(`#goingLiveNote:text-is("${LIVE_LINE}")`);
+      const before = asked(world);
+      await page.clock.runFor(60000);
+      await settled(page);
+      return eq(asked(world), before, "asks after it is live");
+    });
+    clean(world, errors, "the dated monthly step, done");
+    await context.close();
+  }
+
+  // 8g. paid from a date (yearly): the invoice is due on that day
+  {
+    const { world, context, page, errors } = await openInvited({ ...MINE_INVITED, paid_from: "2027-03-01" });
+    await page.waitForSelector("#listingForm");
+    await step("a yearly send says the invoice is due by 1 March 2027, when the membership starts", async () => {
+      world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true,
+        auto_approve: true, pay: { method: "bank", bank: SIGN_BANK_GBP, reference: "", pay_by: "2027-03-01" } }];
+      world.api["GET /listings/mine"] = () => [200, MINE_GOING];
+      await fillFirst(page);
+      await page.click('#hostMembership input[value="annual"] + span');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await page.click("#listingSubmit");
+      await page.waitForSelector("#goingLive");
+      eq(await heading(page), "Pay your first invoice", "the heading");
+      eq((await page.textContent("#goingLiveEmailed")).trim(), "Your invoice for £1,000 is being emailed to you. It is due by 1 March 2027, when your membership starts. You can also pay it from your account page: choose View invoice and pay.", "what the lab is told");
+      return eq(await page.locator("#goingLivePay button, #goingLivePay a").count(), 0, "buttons and links in How to pay");
+    });
+    clean(world, errors, "the dated yearly send");
+    await context.close();
+  }
+
   // 8d. a card address that is not the card payment page's, and monthly by bank transfer
   {
     const { world, context, page, errors } = await openInvited({ ...MINE_NONE, membership: { ...MINE_NONE.membership, pay_methods: { annual: "bank", monthly: "bank" } } });
@@ -3915,6 +4021,112 @@ async function walkAccount() {
         return eq(summaries(world), before, "asks after the minute");
       });
       clean(world, errors, "the host back from the card page with no payment heard of");
+      await context.close();
+    }
+    // Paid from a date (monthly, a saved card): the account page's card set-up notice.
+    const CARD_START = "Your membership starts on 1 March 2027. Nothing is taken today: your card is charged £100 on 1 March 2027, then each month.";
+    const CARD_DONE = "Your card is set up. Your first payment of £100 is taken on 1 March 2027.";
+    const withCard = (card_setup) => hostWith({ paused: false, paused_by_desk: false, hidden_unpaid: false }, { card_setup });
+    {
+      const world = withCard({ paid_from: "2027-03-01", done: false, settable: true });
+      const { context, page, errors } = await visit(world);
+      let checkout = 0;
+      await context.route("https://checkout.stripe.com/**", (route) => { checkout++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>checkout</p>" }); });
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a lab whose card is not set up reads when its membership starts, with one button and no invoice button", async () => {
+        await page.waitForSelector("#acctCardStart");
+        eq((await page.textContent("#acctCardStart")).trim(), CARD_START, "the words");
+        eq((await page.textContent("#acctCardSetup")).trim(), "Set up your monthly card payment", "the button");
+        eq(await page.locator("#profile button", { hasText: "Set up your monthly card payment" }).count(), 1, "buttons");
+        eq(await page.locator("#profile a", { hasText: "View invoice and pay" }).count(), 0, "View invoice and pay buttons");
+        eq((await page.textContent("#profile")).includes("Stripe"), false, "Stripe named");
+      });
+      await step("the button asks POST /account/card-setup and the page goes to the checkout address", async () => {
+        world.api["POST /account/card-setup"] = () => [200, { ok: true, url: "https://checkout.stripe.com/c/pay/cs_walk" }];
+        await page.click("#acctCardSetup");
+        await until(() => apiCalls(world, "POST /account/card-setup").length === 1, "the ask");
+        await page.waitForURL("https://checkout.stripe.com/c/pay/cs_walk");
+        eq(checkout >= 1, true, "the checkout page was asked for");
+      });
+      clean(world, errors, "the host whose card is not set up");
+      await context.close();
+    }
+    {
+      const world = withCard({ paid_from: "2027-03-01", done: false, settable: true });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("an address that is not the checkout page's is not followed, and the lab is told what to do", async () => {
+        await page.waitForSelector("#acctCardSetup");
+        world.api["POST /account/card-setup"] = () => [200, { ok: true, url: "https://evil.example/https://checkout.stripe.com/x" }];
+        await page.click("#acctCardSetup");
+        await page.waitForSelector('#acctCardMsg:text-is("That did not work. Open your account page and try again from there.")');
+        eq(new URL(page.url()).origin, APEX, "where the page is");
+        eq(await page.isDisabled("#acctCardSetup"), false, "the button comes back");
+        world.api["POST /account/card-setup"] = () => [502, { error: "card_setup_failed" }];
+        await page.click("#acctCardSetup");
+        await page.waitForSelector('#acctCardMsg:text-is("That did not work. Open your account page and try again from there.")');
+      });
+      clean(world, errors, "the host refused a card page");
+      await context.close();
+    }
+    {
+      const world = withCard({ paid_from: "2027-03-01", done: true, settable: false });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a lab whose card is set up reads when its first payment is taken, with no button", async () => {
+        await page.waitForSelector("#acctCardDone");
+        eq((await page.textContent("#acctCardDone")).trim(), CARD_DONE, "the words");
+        eq(await page.locator("#profile #acctCardSetup").count(), 0, "set-up buttons");
+      });
+      clean(world, errors, "the host with its card set up");
+      await context.close();
+    }
+    {
+      const world = withCard({ paid_from: "2027-03-01", done: false, settable: false });
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("a lab that can no longer set up a card reads that its first invoice comes on the day, with no button", async () => {
+        await page.waitForSelector("#acctCardLater");
+        eq((await page.textContent("#acctCardLater")).trim(), "Your first invoice comes on 1 March 2027, with how to pay it.", "the words");
+        eq(await page.locator("#profile #acctCardSetup").count(), 0, "set-up buttons");
+      });
+      clean(world, errors, "the host too late for a card");
+      await context.close();
+    }
+    {
+      const world = withCard(null);
+      const { context, page, errors } = await visit(world);
+      await page.goto(`${APEX}/hub/account/`);
+      await step("with no card_setup in the answer the page is today's: no card line, no button", async () => {
+        await page.waitForSelector("#profile .acct-list");
+        eq(await page.locator('#profile [id^="acctCard"]').count(), 0, "card lines");
+      });
+      clean(world, errors, "the host with no card set-up");
+      await context.close();
+    }
+    {
+      const world = withCard({ paid_from: "2027-03-01", done: false, settable: true });
+      const { context, page, errors } = await visit(world);
+      await page.clock.install();
+      await page.goto(`${APEX}/hub/account/?card=setup`);
+      await page.waitForSelector("#acctCardJust");
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await step("back from the card page the lab is thanked and not offered the button, and the line gives way once the card is recorded", async () => {
+        eq((await page.textContent("#acctCardJust")).trim(), "Thank you. Your card is being recorded, which can take a minute.", "the line");
+        eq(await page.locator("#acctCardSetup").count(), 0, "set-up buttons");
+        await askAgain(world, page);
+        eq(await page.locator("#acctCardJust").count(), 1, "the line while the card is not recorded");
+        world.summary.card_setup = { paid_from: "2027-03-01", done: true, settable: false };
+        await askAgain(world, page);
+        await page.clock.runFor(100);
+        await page.waitForSelector("#acctCardDone");
+        eq((await page.textContent("#acctCardDone")).trim(), CARD_DONE, "the words");
+        const before = summaries(world);
+        await page.clock.runFor(60000);
+        await settled(page);
+        eq(summaries(world), before, "asks after the card is recorded");
+      });
+      clean(world, errors, "the host back from the card set-up");
       await context.close();
     }
   }

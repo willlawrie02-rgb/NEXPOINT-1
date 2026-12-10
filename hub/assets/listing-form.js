@@ -257,6 +257,25 @@
      makes a link of, so it is held to the payment pages of the firm that
      takes the cards (Will, 4 December 2026: monthly is paid by card). It may
      carry ?client_reference_id=... after the path. */
+  /* The day an invited lab's membership starts, in the house long form,
+     built from the date the worker sent ("1 March 2027"). */
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+    'September', 'October', 'November', 'December'];
+  function longDay(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof ymd === 'string' ? ymd : '');
+    if (!m || +m[2] < 1 || +m[2] > 12) return '';
+    return (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1];
+  }
+  /* The only address this page navigates to from an answer for a saved
+     card: the firm's checkout pages, nothing else. */
+  function checkoutUrl(u) {
+    return typeof u === 'string' && u.indexOf('https://checkout.stripe.com/') === 0 ? u : '';
+  }
+  const CARD_NOTE = 'Card payments are taken securely by Stripe.';
+  const SETUP_FAILED = 'That did not work. Open your account page and try again from there.';
+  function setupDoneLine(day) {
+    return 'Your card is set up. Your first payment of £100 is taken on ' + day + '.';
+  }
   function cardUrl(pay) {
     const url = pay && typeof pay.card_url === 'string' ? pay.card_url : '';
     return url.indexOf('https://buy.stripe.com/') === 0 ? url : '';
@@ -297,8 +316,25 @@
             '" rel="noopener">Set up your monthly card payment</a>' +
             /* the one place the page names who takes the card, said quietly */
             '<p id="goingLiveCardNote" style="' + PAY_LINE + ';margin-top:10px;font-size:12.5px;line-height:1.5">' +
-            'Card payments are taken securely by Stripe.</p>'
+            CARD_NOTE + '</p>'
           : line('Open your account page and choose View invoice and pay.', '8px'));
+    }
+    if (pay.method === 'card_setup') {
+      const day = longDay(pay.paid_from);
+      if (!day) return '';
+      if (pay.done) return '<p id="goingLiveSetupDone" style="' + PAY_LINE + '">' + esc(setupDoneLine(day)) + '</p>';
+      return line('Your membership starts on ' + day + '. Nothing is taken today: your card is charged £100 on ' +
+        day + ', then each month.') +
+        '<button type="button" class="btn btn-primary" id="goingLiveSetup" style="' + WIDE_BTN + ';margin-top:16px">' +
+        'Set up your monthly card payment</button>' +
+        '<p id="goingLiveSetupMsg" role="status" style="' + PAY_LINE + ';margin-top:10px"></p>' +
+        '<p id="goingLiveCardNote" style="' + PAY_LINE + ';margin-top:10px;font-size:12.5px;line-height:1.5">' +
+        CARD_NOTE + '</p>';
+    }
+    if (pay.method === 'bank' && longDay(pay.pay_by)) {
+      return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">Your invoice for ' + esc(sum || '£1,000') +
+        ' is being emailed to you. It is due by ' + esc(longDay(pay.pay_by)) + ', when your membership starts. ' +
+        'You can also pay it from your account page: choose View invoice and pay.</p>';
     }
     if (pay.method === 'bank') return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">' + esc(bankLine(sum)) + '</p>';
     return '';
@@ -321,11 +357,12 @@
   const LIVE_LINE = 'Thank you. Your listing is live on ' + HUB_NAME + '.';
   function renderGoingLive(pay, rev, fromSend, period) {
     const how = payCard(pay, period);
-    const hasCard = !!(pay && pay.method === 'card' && cardUrl(pay));
+    const setup = !!(pay && pay.method === 'card_setup' && longDay(pay.paid_from));
+    const hasCard = setup || !!(pay && pay.method === 'card' && cardUrl(pay));
     body().innerHTML =
       '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
-      '<div aria-live="polite"><h2 id="goingLiveHead">Pay your first invoice</h2></div>' +
+      '<div aria-live="polite"><h2 id="goingLiveHead">' + (setup ? 'Set up your monthly card payment' : 'Pay your first invoice') + '</h2></div>' +
       '<p id="goingLiveNote" role="status">' + esc(SENT_LINE) + '</p>' +
       '<div id="goingLivePaySlot">' + (how ||
         '<p id="goingLiveSoon" style="margin-top:6px">Your first invoice will show here in about a minute, with how to pay it.</p>') +
@@ -342,7 +379,35 @@
          long form would show the panel half under the bar on the way. */
       if (top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-    watchLive(period);
+    if (setup) bindSetup(pay);
+    watchLive(period, setup);
+  }
+
+  /* The setup button: asks the worker for the card page, then goes there.
+     Disabled while it asks; the page only navigates to a checkout address. */
+  function bindSetup(pay) {
+    const btn = el('goingLiveSetup');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const msg = el('goingLiveSetupMsg');
+      const label = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Opening the card page…';
+      if (msg) msg.textContent = '';
+      const d = await postJson('/account/card-setup', {});
+      const url = d && !d.error ? checkoutUrl(d.url) : '';
+      if (url) { location.href = url; return; }
+      if (d && d.error === 'already_set_up') {
+        const slot = el('goingLivePay');
+        const day = longDay(pay && pay.paid_from);
+        if (slot && day) {
+          slot.innerHTML = '<div style="' + PAY_TITLE + '">How to pay</div><p id="goingLiveSetupDone" style="' +
+            PAY_LINE + '">' + esc(setupDoneLine(day)) + '</p>';
+        }
+        return;
+      }
+      btn.disabled = false; btn.textContent = label;
+      if (msg) msg.textContent = SETUP_FAILED;
+    });
   }
 
   /* The invoice as the worker now has it, drawn into the pay step on a
@@ -371,11 +436,13 @@
      is real: the automatic approval was refused and the listing waits for a
      person like any other. The page is then drawn again from that answer,
      by the ordinary route, and never says the listing is live. */
-  function watchLive(period) {
+  function watchLive(period, setup) {
     const run = ++liveWatch;
     let left = LIVE_POLLS;
     let live = false;
-    let shown = !!el('goingLivePay');
+    /* A monthly lab with a date has its pay step from the send: nothing to
+       wait for but the listing, and never an invoice line. */
+    let shown = !!setup || !!el('goingLivePay');
     const mineStill = () => run === liveWatch && !!el('goingLiveHead');
     const tick = async () => {
       if (!mineStill()) return;
@@ -534,7 +601,11 @@
   function renderPending(d) {
     /* An invited lab's first listing, sent and being made live, is not
        "under review" (3 December 2026). */
-    if (goingLive(d)) { renderGoingLive(lastPay, d.pending || null, false, (d.membership && d.membership.period) || ''); return; }
+    if (goingLive(d)) {
+      if (!lastPay && d.pay && d.pay.method === 'card_setup') lastPay = d.pay;
+      renderGoingLive(lastPay, d.pending || null, false, (d.membership && d.membership.period) || '');
+      return;
+    }
     const liveBlock = d.live
       ? '<div class="lsec"><div class="lsec__h">Live now</div>' + revisionSummary(d.live) + '</div>'
       : '';
@@ -699,7 +770,10 @@
       '<div class="lgroup" role="radiogroup" aria-label="Billing period">' +
       pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual', pm ? paidBy(pm.annual) : '') +
       pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly', pm ? paidBy(pm.monthly) : '') +
-      '</div><span class="np-hint">' + (invitedFirst(d)
+      '</div><span class="np-hint">' + (invitedFirst(d) && longDay(d.paid_from)
+        ? 'Choose one. Your listing goes live when you send this form. Your membership starts on ' +
+          longDay(d.paid_from) + ' and nothing is charged before then.'
+        : invitedFirst(d)
         ? 'Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.'
         : 'Choose one. Nothing is charged until we approve your listing.') + '</span>';
   }
@@ -844,7 +918,10 @@
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
         : invited
-          ? 'NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.'
+          ? (longDay(d && d.paid_from)
+            ? 'NexPoint invited you to host, so your listing goes live when you send this form. Your membership starts on ' +
+              longDay(d.paid_from) + '.'
+            : 'NexPoint invited you to host, so your listing goes live when you send this form. You pay your first invoice on the next step.')
           : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
       '</p>' +
       '<form id="listingForm" novalidate>' +
