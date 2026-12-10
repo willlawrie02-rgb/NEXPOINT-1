@@ -79,8 +79,8 @@
 <script src="crm-shell.js?v=6"></script>
 <script src="crm.js?v=109"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=105b"></script>
-<script src="pipelines.js?v=086"></script>
+<script src="jobs.js?v=105d"></script>
+<script src="pipelines.js?v=087"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
 const SUPABASE_KEY='sb_publishable_a2-WFA1i5tqkoHy52_aGzQ_6Yx3xtNo';
@@ -169,6 +169,9 @@ async function load(){
   (lq.data||[]).forEach(l=>{D.links[l.id]=l;});
   (dq.data||[]).forEach(l=>{if(l.introduction_id==null)return;if(!l.superseded_at)D.declared[l.introduction_id]=true;if(l.seeker_disputed_at&&!l.resolved_at)D.disputed[l.introduction_id]=true;});
   (oq.data||[]).forEach(o=>{D.orgs[o.id]=o;});
+  /* paid_from is migration 0116's: read on its own, so a database without it still loads. */
+  const paidq=await NXCRM.readAll(()=>sb.from('organisations').select('id,paid_from').order('id',{ascending:true}));
+  if(!paidq.error)(paidq.data||[]).forEach(o=>{if(D.orgs[o.id])D.orgs[o.id].paid_from=o.paid_from;});
   (stq.data||[]).forEach(s=>{if(!D.statements[s.org_id])D.statements[s.org_id]=s;});
   /* Plan 070: a board introduction hangs on its opportunity (brief_id), whose
      owner is the side asked, in either slot. Read on its own and quietly:
@@ -212,7 +215,7 @@ const clockOf=c=>{
   return inv&&inv.invoiced_at&&!inv.paid_at?inv:null;
 };
 const hiddenOf=c=>{const inv=D.invoices[orgOfCard(c)];return !!(inv&&inv.hidden_at&&!inv.restored_at&&!inv.paid_at);};
-const staleOf=c=>P.isStale(c,D.lastMail[c.company_id],now(),!!clockOf(c));
+const staleOf=c=>P.isStale(c,D.lastMail[c.company_id],now(),!!clockOf(c),D.orgs[orgOfCard(c)]);
 const coLink=(id,label)=>D.companies[id]?`<a class="linkish" href="company.html?id=${esc(id)}">${esc(label||D.companies[id].name)}</a>`:esc(label||'');
 const btn=(act,label,icon,data,cls)=>`<button type="button" class="btn sm${cls?' '+cls:''}" data-act="${act}"${Object.entries(data||{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('')}>${icon?ms(icon,'sm'):''}${label}</button>`;
 const cancel=()=>'<button type="button" class="btn sm quiet" data-act="closeUi">Cancel</button>';

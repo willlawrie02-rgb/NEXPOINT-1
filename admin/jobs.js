@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=105b">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=105d">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -69,6 +69,12 @@ function day(v,now){
   if(!x)return String(v);
   const year=(london(now||new Date())||{}).y;
   return x.d+' '+MONTHS[x.m-1]+(x.y===year?'':' '+x.y);
+}
+const LONG_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+/* 1 March 2027: the house long-day form, always with its year. */
+function longDay(v){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));
+  return m?`${Number(m[3])} ${LONG_MONTHS[Number(m[2])-1]} ${m[1]}`:String(v||'');
 }
 function ageText(h){
   const x=Number(h)||0;
@@ -544,8 +550,20 @@ function listingPanel(r,ctx){
     :billed?'Already billed: one membership covers both hubs':'';
   const k=r.item_key;
   const may=billed||chosen;
+  /* An invited lab was told its membership starts on a day, which travels on
+     its submission (listing_revisions.paid_from). Approve keeps it, so the
+     free-period inputs are not offered: a person's free period would win. */
+  const dated=!!pending&&!billed&&org.billing_from!=='first_introduction'&&!!pending.paid_from;
+  /* Kept only while it is after today and within 183 days (the engine's paid_from_day). */
+  const upto=(t,n)=>{const [y,m,d]=t.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10);};
+  const today0=ctx.today||todayIn(), pday=dated?String(pending.paid_from).slice(0,10):'';
+  const given=dated&&pday>today0&&pday<=upto(today0,183);
+  const givenLine=given?para(esc(`This lab was told its membership starts on ${longDay(pday)}. Approve keeps that date.`))
+    :dated?para(esc('The start date it was given has passed; Approve invoices from today.')):'';
   /* What this approval does to the money: the engine's three cases (_make_host). */
-  const money=billed?'It goes live and the host is emailed. The membership it already has carries on, with no new invoice.'
+  const money=given?(pending.billing_period==='monthly'?`It goes live and the host is emailed. Nothing is invoiced before the start date, ${longDay(pday)}.`
+      :`It goes live, the first membership invoice is raised in Xero for the year from ${longDay(pday)} and the host is emailed.`)
+    :billed?'It goes live and the host is emailed. The membership it already has carries on, with no new invoice.'
     :org.billing_from==='first_introduction'?'It goes live and the host is emailed. This site is invoiced at its first introduction, not now.'
     :'It goes live, the first membership invoice is raised in Xero and the host is emailed.';
   const askedOn=l.call_asked_at?day(l.call_asked_at):'';
@@ -554,9 +572,10 @@ function listingPanel(r,ctx){
      kept. Only for a site not yet billed, whose host chose a period, and
      which is not billed from its first introduction; the engine refuses
      the rest. */
-  const canFree=chosen&&!billed&&org.billing_from!=='first_introduction';
+  const canFree=chosen&&!billed&&org.billing_from!=='first_introduction'&&!given;
   return {intent:'listing:'+l.id,
     body:para(`Submitted ${esc(day(rev.submitted_at||l.created_at))}. Approving puts it live and starts the membership; the host is emailed once. Approve after the call with the host.`)
+      +givenLine
       +(askedOn?para(esc(`Call asked for on ${askedOn}${l.call_asked_by?' by '+l.call_asked_by:''}.`)):'')
       +kv(submittedTable(rev).concat(period?[['Membership',esc(period)]]:[]))
       +(may?'':`<div class="hint">${ms('info')}<span>No billing period on this submission: the host chooses yearly or monthly on the listing form. Decline with a note asking them to choose.</span></div>`),
@@ -1164,6 +1183,11 @@ function yearOn(iso){
    for it. */
 const freeUntil=o=>o&&o.sub_status==='active'&&o.billing_from!=='first_introduction'&&!o.billing_started_at&&o.sub_due_at
   ?String(o.sub_due_at).slice(0,10):null;
+/* The day an invited lab's paid membership starts (membership.paid_from in
+   the engine), else null: organisations.paid_from, written at approval. An
+   account with it reads "Paid from ...", never "First period free", although
+   its columns are the free period's too. */
+const paidFrom=o=>o&&o.paid_from?String(o.paid_from).slice(0,10):null;
 const coOf=(ctx,id)=>id==null?null:((ctx.companies||{})[id]||null);
 function companyField(ctx,id,value){
   const names=(ctx.companyList||[]).map(c=>`<option value="${esc(c.name)}"></option>`).join('');
@@ -1490,7 +1514,7 @@ function poll(sb,load,hold){
 }
 
 window.NXJOBS={GROUPS,KINDS,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
-  read,poll,use,body,item,ACT,intentKey,doneWords,london,todayIn,freeUntil,dueBucket,dueText,sundayOf,taskRow,taskForm,
+  read,poll,use,body,item,ACT,intentKey,doneWords,london,todayIn,freeUntil,paidFrom,longDay,dueBucket,dueText,sundayOf,taskRow,taskForm,
   humanise,lab,fmtVal,monthName,revisionDiff,machineDiff,mixesNoReview,diffTable,submittedTable,machineLines,needLines,
   shipsTo,shipsToUnset,capacityOf,successorOf,rerouteControl,partyGuess,
   SPENT_STAGES,REISSUABLE_STAGES,REV_FIELDS,KIND_OF,CADENCE_LABEL};
