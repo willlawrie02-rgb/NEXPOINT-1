@@ -98,11 +98,12 @@
     { type: 'soft', title: 'Soft insole', img: ['insole-soft-full-foot'],
       hint: 'A cushioning insole that gives under the foot, like EVA or TPU.' },
     /* The third box (the demo calls, December 2026): a seeker who cannot say
-       which. It is not a type of its own: the search runs on both, and two
-       short questions open under the boxes. Ticking it clears the other two,
-       and ticking either of them clears it. */
+       which. It is not a type of its own: two short questions open under the
+       boxes, and what the seeker uses today decides the type searched (TODAY,
+       below); with no answer the search runs on both. Ticking it clears the
+       other two, and ticking either of them clears it. */
     { type: UNSURE, title: 'Not sure', img: ['insole-rigid-three-quarter', 'insole-soft-full-foot'],
-      hint: 'We search both, and ask you two short questions.' },
+      hint: 'Tell us what you use today and we work out which.' },
   ];
 
   /* ── countries ────────────────────────────────────────────────────────
@@ -200,6 +201,26 @@
       '</label>';
   }
 
+  /* What a "Not sure" uses today decides the type searched (Will, 9 December
+     2026: an answer has to lead somewhere, and typed words led nowhere).
+     Each choice names the types it stands for, the line the form answers
+     with, and the seeker's own sentence for the notes. */
+  const TODAY = [
+    { value: 'hard', label: 'Hard, like polypropylene or carbon', types: ['rigid'],
+      result: 'That is a rigid shell, so we search for those.',
+      note: 'Today we use a hard device, like polypropylene or carbon.' },
+    { value: 'soft', label: 'Soft, like EVA or foam', types: ['soft'],
+      result: 'That is a soft insole, so we search for those.',
+      note: 'Today we use a soft insole, like EVA or foam.' },
+    { value: 'both', label: 'Both', types: ['rigid', 'soft'],
+      result: 'We search for both.',
+      note: 'Today we use both hard and soft devices.' },
+    { value: 'other', label: 'Something else, or new to this', types: ['rigid', 'soft'],
+      result: 'We search for both, and whoever you pick can advise you.',
+      note: 'Today we use something else, or this is new to us.' },
+  ];
+  const TODAY_UNANSWERED = 'Until you choose, we search for both.';
+
   /* The hub's own verb for the file question: a file is printed on one hub
      and milled on the other. */
   function makeVerb() { return HUB === 'mill' ? 'mill' : 'print'; }
@@ -248,19 +269,21 @@
         '<button type="button" class="device-other" id="fDeviceOther">Tell the desk</button> ' +
         'and we will route it by hand.</span></div>' +
 
-        /* The two questions a "Not sure" opens. Both are optional: the search
-           runs on both types whatever is answered here. */
+        /* The two questions a "Not sure" opens. Both are optional. The first
+           decides the type searched; unanswered, the search runs on both. */
+        '<div class="field full" id="fTodayField" hidden><label id="fTodayLabel">' +
+        'What do you use today? (optional)</label>' +
+        '<div class="lgroup" id="fToday" role="radiogroup" aria-labelledby="fTodayLabel">' +
+        TODAY.map((c) => pickChip('fToday', c.value, c.label, false, 'radio')).join('') +
+        '</div>' +
+        '<span class="np-hint" id="fTodayResult" aria-live="polite">' + esc(TODAY_UNANSWERED) + '</span></div>' +
+
         '<div class="field full" id="fFileField" hidden><label id="fFileLabel">' +
         'Do you have a file ready to ' + esc(makeVerb()) + '? (optional)</label>' +
         '<div class="lgroup" id="fFile" role="radiogroup" aria-labelledby="fFileLabel">' +
         pickChip('fFile', 'have_file', 'I have a file', false, 'radio') +
         pickChip('fFile', 'need_design', 'I need design help', false, 'radio') +
         '</div></div>' +
-
-        '<div class="field full" id="fTodayField" hidden><label for="fToday">' +
-        'What do you make it from today? (optional)</label>' +
-        '<input id="fToday" maxlength="200" placeholder="e.g. milled polypropylene, EVA, a plaster cast">' +
-        '<span class="np-hint">Tell the ' + esc(siteNoun()) + ' what you use now and it can say what would match it.</span></div>' +
 
         '<div class="field full"><label for="fMaterial">Material (optional)</label>' +
         '<input id="fMaterial" placeholder="Select from the list or type your own">' +
@@ -352,7 +375,9 @@
        never under the wheel or the arrow keys (typed-numbers.js). */
     if (window.NPTypedNumbers) NPTypedNumbers.guard(el('findForm'));
     wireDevice();
+    wireGroup('fToday', 'fToday');
     wireGroup('fFile', 'fFile');
+    el('fToday').addEventListener('change', syncToday);
     wireGroup('fCadence', 'fCadence');
     wireGroup('fLeadMode', 'fLeadMode');
     wireGroup('fServices', 'service');
@@ -369,15 +394,31 @@
     return some.length ? some : all;   /* no box on, or a stale vocab.js with no types: offer everything */
   }
 
-  /* "Not sure" is both types to everything that reads the boxes: the search,
-     and the material list. */
+  /* "Not sure" is the types its answer stands for, to everything that reads
+     the boxes: the search, and the material list. No answer is both. */
   function unsureOn() {
     const box = el('fDevice-' + UNSURE);
     return !!(box && box.checked);
   }
+  function todayChoice() {
+    const value = groupValue('fToday', 'fToday');
+    return TODAY.find((c) => c.value === value) || null;
+  }
   function devicesOn() {
-    if (unsureOn()) return ['rigid', 'soft'];
+    if (unsureOn()) {
+      const choice = todayChoice();
+      return choice ? choice.types.slice() : ['rigid', 'soft'];
+    }
     return [...document.querySelectorAll('#fDevice input:checked')].map((box) => box.value);
+  }
+
+  /* The answer's own line under the question, and the material list narrowed
+     to match, as a box does. */
+  function syncToday() {
+    const choice = todayChoice();
+    const line = el('fTodayResult');
+    if (line) line.textContent = choice ? choice.result : TODAY_UNANSWERED;
+    if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
   }
 
   /* The boxes' sibling of wireGroup, which matches `.pick` only. The boxes on
@@ -564,11 +605,11 @@
     const answers = [];
     if (unsureOn()) {
       answers.push('We are not sure whether we need a rigid shell or a soft insole.');
+      const today = todayChoice();
+      if (today) answers.push(today.note);
       const file = groupValue('fFile', 'fFile');
       if (file === 'have_file') answers.push('We have a file ready to ' + makeVerb() + '.');
       if (file === 'need_design') answers.push('We need design help.');
-      const today = val('fToday').replace(/[.\s]+$/, '');
-      if (today) answers.push('Today we make it from: ' + today + '.');
     }
     if (cadence === 'recurring') {
       const batch = wholeNumber(val('fBatch'));
