@@ -272,6 +272,7 @@
       (s.closed ? '<div class="acct-badges"><span class="acct-badge">Closed ' + esc(fmtDate(s.closed.at)) + '</span></div>' : '') +
       (badges.length && !s.closed ? '<div class="acct-badges">' + badges.join('') + '</div>' : '') +
       listingNotice(s) +
+      cardSetupNotice(d, cardJust) +
       listingRows(d, s);
     fill('profile', html);
     loadLogo();
@@ -336,6 +337,50 @@
       /* the line the invoice email ends on, under the rows that say "unpaid" */
       (button ? '<p class="hint" style="margin:10px 0 0">Paid already? A payment can take a few working days to reach us. Email ' +
         HELLO + ' if you would like us to check.</p>' : '');
+  }
+
+  /* An invited lab that pays from a set day (monthly, a saved card). The day
+     is built from the date in the answer, in the house long form. Not part of
+     listingNotice: while an invoice is unpaid that function shows its one
+     button and nothing beside it, and so does the page. */
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+    'September', 'October', 'November', 'December'];
+  function longDay(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof ymd === 'string' ? ymd : '');
+    if (!m || +m[2] < 1 || +m[2] > 12) return '';
+    return (+m[3]) + ' ' + MONTH_NAMES[+m[2] - 1] + ' ' + m[1];
+  }
+  function checkoutUrl(u) {
+    return typeof u === 'string' && u.indexOf('https://checkout.stripe.com/') === 0 ? u : '';
+  }
+  function cardSetupNotice(d, justSetUp) {
+    var c = d && d.card_setup && typeof d.card_setup === 'object' ? d.card_setup : null;
+    var day = c ? longDay(c.paid_from) : '';
+    if (!c || !day || (d.membership_invoice && typeof d.membership_invoice === 'object')) return '';
+    var line = function (id, words) { return '<p class="hint" id="' + id + '" role="status" style="margin:14px 0 0">' + esc(words) + '</p>'; };
+    if (c.done) return line('acctCardDone', 'Your card is set up. Your first payment of £100 is taken on ' + day + '.');
+    if (!c.settable) return line('acctCardLater', 'Your first invoice comes on ' + day + ', with how to pay it.');
+    if (justSetUp === true) return line('acctCardJust', 'Thank you. Your card is being recorded, which can take a minute.');
+    return line('acctCardStart', 'Your membership starts on ' + day + '. Nothing is taken today: your card is charged £100 on ' +
+        day + ', then each month.') +
+      '<div class="modal-actions" style="margin-top:14px"><button class="btn btn-primary acct-btn-sm" type="button" ' +
+      'id="acctCardSetup" data-act="card-setup">Set up your monthly card payment</button></div>' +
+      '<p class="hint" id="acctCardMsg" role="status" style="margin:10px 0 0"></p>';
+  }
+  /* The button asks the worker for the card page and goes there, but only to
+     an address on the checkout host. */
+  function startCardSetup(btn) {
+    var msg = el('acctCardMsg');
+    var label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Opening the card page…';
+    if (msg) msg.textContent = '';
+    post('/account/card-setup', {}).then(function (r) {
+      var url = r && !r.error ? checkoutUrl(r.url) : '';
+      if (url) { location.href = url; return; }
+      if (r && r.error === 'already_set_up') { load(); return; }
+      btn.disabled = false; btn.textContent = label;
+      if (msg) msg.textContent = 'That did not work. Open your account page and try again from there.';
+    });
   }
 
   /* ── the logo (plan 055, decision 25) ─────────────────────────────
@@ -1742,6 +1787,27 @@
     };
     paidWatch = setTimeout(ask, PAID_ASK_MS);
   }
+  /* Back from the card page (?card=setup): the saved card is a moment ahead of
+     the worker hearing of it, so the page says so and asks quietly, every 5
+     seconds for a minute, until the card shows as set up. */
+  var cardJust = /(?:^|[?&])card=setup(?:&|$)/.test(String(location.search || '').slice(1));
+  var cardWatch = 0;
+  function watchCard() {
+    if (!cardJust || cardWatch) return;
+    var left = PAID_ASKS;
+    var done = function () { cardJust = false; load(); };
+    var ask = function () {
+      if (!cardJust) return;
+      left -= 1;
+      api('/account/summary').then(function (d) {
+        if (!cardJust) return;
+        var set = d && !d.error && (!d.card_setup || d.card_setup.done === true);
+        if (set || left <= 0) { done(); return; }
+        cardWatch = setTimeout(ask, PAID_ASK_MS);
+      });
+    };
+    cardWatch = setTimeout(ask, PAID_ASK_MS);
+  }
   function doLoad() {
     if (!window.NPAccount || !NPAccount.user) { showSignedOut(); return; }
     var mine = ++seq;
@@ -1765,6 +1831,8 @@
         render(d);
         if (justPaid && d.membership_invoice) watchPaid();
         else justPaid = false;
+        if (cardJust && d.card_setup && !d.card_setup.done) watchCard();
+        else cardJust = false;
       };
       var timer = setTimeout(draw, VOCAB_WAIT_MS);
       loadVocab(hubsOf(d)).then(function () {
@@ -2163,6 +2231,7 @@
     if (act === 'join') { if (window.NPAccount) NPAccount.openQuestionnaire({}); return; }
     if (act === 'education') { if (window.openEducationList) openEducationList(); return; }
     if (act === 'reopen') { reopenAccount(); return; }
+    if (act === 'card-setup') { startCardSetup(btn); return; }
     if (act === 'approved-close') { closeApproved(); return; }
     if (act === 'map-toggle') { toggleMap(btn); return; }
     if (act === 'decl-nil-confirm') { gate(function () { submitDeclaration(btn, true); }); return; }

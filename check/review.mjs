@@ -878,6 +878,43 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   }
   if (!dash.includes(">View invoice and pay</a>")) fail("hub/assets/dashboard.js: the one button does not read View invoice and pay");
   if (dash.includes("card_url")) fail("hub/assets/dashboard.js: the account page makes no link of the card payment address; the invoice page has it");
+  // Invited labs paid from a given date: the account page's cardSetupNotice, lifted out and run in each state.
+  {
+    const parts = ["MONTH_NAMES", "longDay", "checkoutUrl", "cardSetupNotice"].map((n) =>
+      n === "MONTH_NAMES" ? dash.match(/var MONTH_NAMES = [\s\S]*?\];/) : dash.match(new RegExp(`function ${n}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`)));
+    if (parts.some((x) => !x)) fail("hub/assets/dashboard.js: cardSetupNotice, longDay or checkoutUrl was not found");
+    else {
+      const esc2 = (x) => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const { cardSetupNotice, longDay, checkoutUrl } = new Function("esc", `${parts.map((x) => x[0]).join("\n")}; return { cardSetupNotice, longDay, checkoutUrl };`)(esc2);
+      const txt = (h) => h.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+      if (longDay("2027-03-01") !== "1 March 2027") fail(`dashboard.js: longDay("2027-03-01") is not "1 March 2027"`);
+      if (checkoutUrl("https://checkout.stripe.com/c/pay/cs_x") === "" || checkoutUrl("https://buy.stripe.com/x") !== "" || checkoutUrl("http://checkout.stripe.com/x") !== "" || checkoutUrl("") !== "") fail("dashboard.js: checkoutUrl holds the wrong addresses");
+      const START = "Your membership starts on 1 March 2027. Nothing is taken today: your card is charged £100 on 1 March 2027, then each month.";
+      const BTN = "Set up your monthly card payment";
+      const rows = [
+        ["not done, settable", { card_setup: { paid_from: "2027-03-01", done: false, settable: true } }, false, START + " " + BTN, 1],
+        ["done", { card_setup: { paid_from: "2027-03-01", done: true, settable: false } }, false, "Your card is set up. Your first payment of £100 is taken on 1 March 2027.", 0],
+        ["done, settable still true", { card_setup: { paid_from: "2027-03-01", done: true, settable: true } }, false, "Your card is set up. Your first payment of £100 is taken on 1 March 2027.", 0],
+        ["not done, not settable", { card_setup: { paid_from: "2027-03-01", done: false, settable: false } }, false, "Your first invoice comes on 1 March 2027, with how to pay it.", 0],
+        ["back from the card page", { card_setup: { paid_from: "2027-03-01", done: false, settable: true } }, true, "Thank you. Your card is being recorded, which can take a minute.", 0],
+        ["null", { card_setup: null }, false, "", 0],
+        ["absent", {}, false, "", 0],
+        ["no date", { card_setup: { paid_from: "", done: false, settable: true } }, false, "", 0],
+      ];
+      for (const [name, d, just, want, buttons] of rows) {
+        let html;
+        try { html = cardSetupNotice(d, just); } catch (e) { fail(`dashboard.js: cardSetupNotice threw on "${name}": ${e.message}`); continue; }
+        if (txt(html) !== want) fail(`dashboard.js: cardSetupNotice, ${name}: reads "${txt(html)}"`);
+        if ((html.match(/<button/g) || []).length !== buttons) fail(`dashboard.js: cardSetupNotice, ${name}: buttons are not ${buttons}`);
+        for (const bad of ["Stripe", "card_url", "approved", "trial", "free", "founding", "early adopter", "—", "<a "]) {
+          if (html.includes(bad)) fail(`dashboard.js: cardSetupNotice, ${name}: contains "${bad}"`);
+        }
+      }
+      if (txt(cardSetupNotice({ card_setup: { paid_from: "2027-03-01", done: false, settable: true }, membership_invoice: { number: "INV-1" } }, false)) !== "") fail("dashboard.js: cardSetupNotice shows beside an unpaid invoice");
+    }
+    if (/function listingNotice\(s\) \{[\s\S]*?\n  \}/.exec(dash)[0].includes("cardSetup")) fail("dashboard.js: listingNotice must not mention the card set-up");
+    if (!dash.includes("/account/card-setup") || !dash.includes("card=setup")) fail("dashboard.js: the card set-up route or the ?card=setup return is missing");
+  }
   // Monthly is paid by card (Will, 4 December 2026). The pages say "card";
   // who takes the card is named in one quiet line under the form's card
   // button and nowhere else. The account page names nobody (7 December 2026).
