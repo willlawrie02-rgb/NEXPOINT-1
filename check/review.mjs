@@ -836,6 +836,32 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
       try { if (cardUrl(none) !== "") fail(`${LF}: cardUrl makes an address of nothing`); } catch (e) { fail(`${LF}: cardUrl threw with no pay`); }
     }
   }
+  // Invited labs paid from a given date (plan: paid from 1 March 2027): the form's step.
+  for (const want of ["Choose one. Your listing goes live when you send this form. Your membership starts on ",
+    "' and nothing is charged before then.'", "NexPoint invited you to host, so your listing goes live when you send this form. Your membership starts on ",
+    "'Set up your monthly card payment'", "Your membership starts on ", ". Nothing is taken today: your card is charged £100 on ",
+    "', then each month.'", 'id="goingLiveSetup"', "Your card is set up. Your first payment of £100 is taken on ",
+    "That did not work. Open your account page and try again from there.", "/account/card-setup", "already_set_up",
+    "' is being emailed to you. It is due by '", "', when your membership starts. '"]) {
+    if (!lf.includes(want)) fail(`${LF}: missing "${want}" (paid from a date)`);
+  }
+  {
+    const cu = lf.match(/function checkoutUrl\(u\) \{[\s\S]*?\n  \}/), ld = lf.match(/const MONTHS = [\s\S]*?\];\s*function longDay\(ymd\) \{[\s\S]*?\n  \}/);
+    if (!cu || !ld) fail(`${LF}: checkoutUrl or longDay was not found`);
+    else {
+      const { checkoutUrl, longDay } = new Function(`${ld[0]}; ${cu[0]}; return { checkoutUrl, longDay };`)();
+      if (checkoutUrl("https://checkout.stripe.com/c/pay/cs_x") !== "https://checkout.stripe.com/c/pay/cs_x") fail(`${LF}: checkoutUrl turns away the checkout page`);
+      for (const bad of ["https://buy.stripe.com/x", "http://checkout.stripe.com/x", "https://checkout.stripe.com.elsewhere.example/x", " https://checkout.stripe.com/x", "", null, 7, {}]) {
+        if (checkoutUrl(bad) !== "") fail(`${LF}: checkoutUrl lets ${JSON.stringify(bad)} through`);
+      }
+      if (longDay("2027-03-01") !== "1 March 2027") fail(`${LF}: longDay("2027-03-01") is not "1 March 2027"`);
+      for (const bad of ["", null, "2027-13-01", "1 March 2027"]) if (longDay(bad) !== "") fail(`${LF}: longDay lets ${JSON.stringify(bad)} through`);
+    }
+    for (const w of ["Choose one. Your listing goes live when you send this form. Your membership starts on ", "Set up your monthly card payment",
+      "Nothing is taken today", "Your card is set up.", "is due by"]) {
+      for (const bad of ["approved", "trial", "free", "founding", "early adopter", "—"]) if (w.includes(bad)) fail(`copy "${w}" contains "${bad}"`);
+    }
+  }
   // The only link made from the answer is that one, and it is escaped.
   // It opens in the same tab: the card page sends the lab on to its account
   // page, so no pay step is left open behind it to pay from a second time.
