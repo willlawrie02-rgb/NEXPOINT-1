@@ -1,7 +1,7 @@
 /* The three pipelines' shared parts (plan 073): what the Pipelines page
    (pipelines.html) and the company page's steppers (company.html) both draw.
 
-   Loaded after crm-shell.js and crm.js as <script src="pipelines.js?v=086">:
+   Loaded after crm-shell.js and crm.js as <script src="pipelines.js?v=087">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -80,8 +80,12 @@
   const ts = (v) => { const t = Date.parse(v); return isNaN(t) ? null : t; };
   /* D11: open, not at Lead, not at Invoiced on a running payment clock, and
      the stage and the company's last email both 14 or more days old. */
-  function isStale(card, lastEmailAt, now, clockRunning) {
+  function isStale(card, lastEmailAt, now, clockRunning, org) {
     if (!card || card.dead_at || card.won_at || card.stage === 'lead') return false;
+    /* An invited lab waiting for its paid-from day is waiting for a date, not
+       gone quiet (the engine's is_stale, with the joined account). */
+    const waiting = org && org.paid_from ? String(org.paid_from).slice(0, 10) : null;
+    if (card.board === 'hub' && waiting && waiting > new Date(now == null ? Date.now() : now).toISOString().slice(0, 10)) return false;
     if (card.board === 'hub' && card.stage === 'invoiced' && clockRunning !== false) return false;
     const cutoff = (now == null ? Date.now() : now) - 14 * DAY;
     const entered = ts(card.stage_entered_at), last = lastEmailAt ? ts(lastEmailAt) : null;

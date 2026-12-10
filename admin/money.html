@@ -62,7 +62,7 @@
 <script src="admin-auth.js"></script>
 <script src="crm-shell.js?v=6"></script>
 <script src="crm.js?v=109"></script>
-<script src="jobs.js?v=105b"></script>
+<script src="jobs.js?v=105d"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
 const SUPABASE_KEY='sb_publishable_a2-WFA1i5tqkoHy52_aGzQ_6Yx3xtNo';
@@ -165,6 +165,10 @@ async function load(){
   }
   D={orgs:{},invoices:mq.data||[],statements:sq.data||[],lines:[],declarations:{},intros:{},fees:fq.data||[],reports:rq.data||[],opps:{},companies:{},orgCompany:{},links:lq.data||[],reveals:{},disputes:{}};
   (oq.data||[]).forEach(o=>{D.orgs[o.id]=o;});
+  /* paid_from is migration 0116's: read on its own, so a database without it
+     still shows every account, and an account then reads as it did. */
+  const paidq=await all('organisations','id,paid_from');
+  if(!paidq.error)(paidq.data||[]).forEach(o=>{if(D.orgs[o.id])D.orgs[o.id].paid_from=o.paid_from;});
   (dq.data||[]).forEach(d=>{D.declarations[d.id]=d;});
   (iq.data||[]).forEach(i=>{D.intros[i.id]=i;});
   (bq.data||[]).forEach(o=>{D.opps[o.id]=o;});
@@ -233,7 +237,8 @@ const fmtYear=v=>NXCRM.fmtDate(v,new Date(0));
 function membershipStatus(h){
   const r=h.unpaid[0]||h.newest;
   const free=freeDay(h);
-  if(!r)return free?`<span class="st info">First period free: paid from ${esc(fmtYear(free))}</span>`
+  if(!r)return free?(NXJOBS.paidFrom(h.org)?`<span class="st info">Paid from ${esc(NXJOBS.longDay(free))}: invited before the seeker launch</span>`
+      :`<span class="st info">First period free: paid from ${esc(fmtYear(free))}</span>`)
     :h.org.sub_status&&h.org.sub_status!=='none'?'<span class="st">Billed before Xero, by hand</span>':'<span class="st">Not billed yet</span>';
   if(r.voided_at)return `<span class="st">Void ${esc(fmt(r.voided_at))}</span>`;
   if(r.paid_at)return `<span class="st ok">Paid ${esc(fmt(r.paid_at))}${r.paid_source==='hand'?' (by hand)':r.paid_source==='card'?' (by card)':''}</span>`;

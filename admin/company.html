@@ -89,8 +89,8 @@
 <script src="crm-shell.js?v=6"></script>
 <script src="crm.js?v=109"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=105b"></script>
-<script src="pipelines.js?v=086"></script>
+<script src="jobs.js?v=105d"></script>
+<script src="pipelines.js?v=087"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
 const SUPABASE_KEY='sb_publishable_a2-WFA1i5tqkoHy52_aGzQ_6Yx3xtNo';
@@ -519,7 +519,8 @@ function subLine(o){
      the engine's rule) says so, with the day paid membership starts (always
      with its year) and the reason kept on the account. */
   const free=NXJOBS.freeUntil(o);
-  const freeLines=free?`<br><span class="muted-t">First period free. Paid membership starts ${esc(NXCRM.fmtDate(free,new Date(0)))}.</span>`
+  const freeLines=free?`<br><span class="muted-t">${NXJOBS.paidFrom(o)?`Paid from ${esc(NXJOBS.longDay(free))}: invited before the seeker launch`
+      :`First period free. Paid membership starts ${esc(NXCRM.fmtDate(free,new Date(0)))}.`}</span>`
     +(o.fee_exempt_note?`<br><span class="muted-t">${esc(o.fee_exempt_note)}</span>`:''):'';
   return `${esc((o.sub_period==='monthly'?'Monthly':'Annual')+rate)} ${pill}${freeLines}`;
 }
