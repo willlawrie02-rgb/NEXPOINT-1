@@ -195,6 +195,13 @@ function countTavily(steps){
   return n;
 }
 
+/* What the fit360-contacts step last said waits for a person: differences to
+   pick between, and database rows to pair with a company by hand. */
+function fit360Waiting(detail){
+  const d=/(\d+)\s+differences?\s+(?:were\s+)?waiting/.exec(detail||''), p=/(\d+)\s+rows?\s+to\s+pair/.exec(detail||'');
+  return {differences:d?parseInt(d[1],10):0,pair:p?parseInt(p[1],10):0};
+}
+
 async function load(){
   if(!D)render();
   banners=[];
@@ -213,6 +220,8 @@ async function load(){
   // The two counts Health added to its findings, read on their own (count only).
   const pq=await sb.from('engine_intents').select('id',{count:'exact',head:true}).eq('status','pending').neq('type','wake-engine');
   const uq=await sb.from('engine_lead_queue').select('id',{count:'exact',head:true}).eq('status','pending').eq('judged',false);
+  // Plan 109: the step that keeps the Fit360 database in step with Contacts says what waits for a person.
+  const xq=await sb.from('engine_steps').select('name,detail,recorded_at').eq('name','fit360-contacts').order('recorded_at',{ascending:false}).limit(1);
   if(rq.error)banners.push(stop(`Could not read the engine’s runs: ${rq.error.message}`));
   if(mq.error)banners.push(stop(`Could not read the engine’s steps, so Tavily calls are not counted: ${mq.error.message}`));
   if(hq.error)banners.push(stop(`Could not read the morning report: ${hq.error.message}`));
@@ -247,7 +256,8 @@ async function load(){
   watch(iq.data||[]);
   D={runs,latest,failed,stepsOf,stepsErr,since,report:hq.error?null:(hq.data||null),reportErr:!!hq.error,
      causes:cq.error?[]:(cq.data||[]),
-     tavily:mq.error?null:countTavily(mq.data||[]),pending:pq.error?0:(pq.count||0),unjudged:uq.error?0:(uq.count||0)};
+     tavily:mq.error?null:countTavily(mq.data||[]),pending:pq.error?0:(pq.count||0),unjudged:uq.error?0:(uq.count||0),
+     fit360:xq.error?null:fit360Waiting(((xq.data||[])[0]||{}).detail)};
   render();
   // While a re-run waits, look again each minute, so "did not start" shows by itself.
   clearTimeout(poll);
@@ -333,6 +343,12 @@ function findingsOf(){
   }
   if(D.pending)out.push([false,`${plural(D.pending,'request')} queued and not yet carried out by the engine`]);
   if(D.unjudged)out.push([false,`${plural(D.unjudged,'new lead')} on the Prospects page not yet checked by Claude; until then they are matched on keywords alone`]);
+  if(D.fit360&&(D.fit360.differences||D.fit360.pair)){
+    const f=D.fit360, bits=[];
+    if(f.differences)bits.push(`${plural(f.differences,'difference')} between the Fit360 database and Contacts ${f.differences===1?'is':'are'} waiting for a pick`);
+    if(f.pair)bits.push(f.differences?`${plural(f.pair,'row')} to pair by hand`:`${plural(f.pair,'Fit360 database row')} ${f.pair===1?'is':'are'} waiting to be paired with a company by hand`);
+    out.push([false,bits.join(', and ')+'; nothing is changed until a person picks']);
+  }
   if(D.tavily!=null&&D.tavily>=LIMITS.tavily*0.9)out.push([true,`Tavily at ${fmt(D.tavily)} of ${fmt(LIMITS.tavily)} this month: the finders start failing at the cap`]);
   else if(D.tavily!=null&&D.tavily>=LIMITS.tavily*0.7)out.push([false,`Tavily at ${fmt(D.tavily)} of ${fmt(LIMITS.tavily)} this month`]);
   return out;
