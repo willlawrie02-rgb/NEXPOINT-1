@@ -1185,8 +1185,9 @@ function jumpToCard(){
 }
 
 /* ---------- the timeline: newest first, filtered All, Emails, Notes, Changes, Account, Introductions ---------- */
-const SOURCE_WORD={folder:'the workspace folder',portal:'a portal account',pipedrive:'Pipedrive',admin:'the admin',profile:'the profile'};
-const FIELD_WORD={name:'Name changed',website:'Website changed',prospect_type:'How we know them changed',sectors:'Sector changed',company_types:'Company type changed',quality:'Lead quality changed'};
+const SOURCE_WORD={folder:'the workspace folder',portal:'a portal account',pipedrive:'Pipedrive',admin:'the admin',profile:'the profile',fit360:'the Fit360 database'};
+const FIELD_WORD={name:'Name changed',website:'Website changed',prospect_type:'How we know them changed',sectors:'Sector changed',company_types:'Company type changed',quality:'Lead quality changed',trading:'Trading changed'};
+const TRADING_WORD={closed:'Marked as no longer trading',acquired:'Marked as taken over',trading:'Marked as trading',unknown:'Trading not known'};
 const editedWord=(field,v)=>Array.isArray(v)?v.join(', '):(field==='quality'?(GRADE[v]||v):v);
 const DONE_WORD={'pause-org':'Paused','resume-org':'Resumed','remove-org':'Removed from the hub','restore-org':'Restored to the hub',
   'open-audit-strike':'Audit strike opened','cure-strike':'Strike cured','delete-account':'Account deleted','erase-account':'Records erased','delete-user':'User deleted',
@@ -1212,15 +1213,18 @@ function timelineItems(){
   C.events.forEach(e=>{
     if(e.kind==='profile-written')return; // the profile writer's own line, not a change (Will, 13 Nov 2026; migration 0104)
     const d=e.detail||{};let title='',body='';
+    if(e.kind==='adopted'&&d.source==='fit360')return; // the Fit360 load's own record of which database row this company is, not a change
     if(e.kind==='imported'||e.kind==='adopted'){title=e.person_id?`${personName(e.person_id)} added`:'Added to Contacts';body=SOURCE_WORD[d.source]?`From ${SOURCE_WORD[d.source]}.`:'';}
     else if(e.kind==='company-edited'){
       if(d.field==='domain'){title=d.after?`Domain added: ${d.after}`:`Domain taken off: ${d.before}`;}
       else if(d.field==='archived'){title=d.after?'Archived':'Restored';body=d.after||'';}
+      else if(d.field==='trading'){title=TRADING_WORD[d.after]||FIELD_WORD.trading;body=d.note||'';}
+      else if(d.source==='fit360'&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from the Fit360 database';body=`${editedWord(d.field,d.after)}.`;}
       else{title=FIELD_WORD[d.field]||'Company changed';body=`${editedWord(d.field,d.before)||'nothing'} to ${editedWord(d.field,d.after)||'nothing'}.`;}
     }
     else if(e.kind==='tagged')title=`Tagged ${d.label||'a tag'}`;
     else if(e.kind==='untagged')title=`Tag taken off: ${d.label||'a tag'}`;
-    else if(e.kind==='person-added')title=`${d.name||personName(e.person_id)} added`;
+    else if(e.kind==='person-added'){title=`${d.name||personName(e.person_id)} added`;body=d.source==='fit360'?'From the Fit360 database.':'';}
     else if(e.kind==='person-edited'){title=`${personName(e.person_id)}’s details changed`;body=Object.keys(d).map(k=>k.replace(/_/g,' ')).join(', ');}
     else if(e.kind==='person-archived'){title=`${personName(e.person_id)} archived`;body=d.reason||'';}
     else if(e.kind==='person-restored')title=`${personName(e.person_id)} restored`;
