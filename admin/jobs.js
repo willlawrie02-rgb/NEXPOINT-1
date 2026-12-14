@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=105d">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=117a">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -197,6 +197,12 @@ const KINDS={
      Until someone answers, nothing happens to the host. */
   possible_order:{group:'problem',icon:'fact_check',label:'Possible order',
     line:r=>`Possible order on ${r.ref||'an introduction'}: ${who(r)}, ${monthName(orderKey(r).period)}`,panel:possibleOrderPanel},
+  /* Will, 14 December 2026: a host that has not declared a month by the
+     15th, one card per host per month (item_id is the card's own id, ref
+     the month in words, status the hubs not declared). The engine opens no
+     strike: a person opens one here, or lets the month go. */
+  missed_declaration:{group:'problem',icon:'event_busy',label:'Missed declaration',
+    line:r=>`${who(r)} has not declared ${r.ref||'a month'}`,panel:missedDeclarationPanel},
   flagged_host:{group:'problem',icon:'flag',label:'Flagged host',notNow:true,
     line:r=>`${who(r)} has ${r.status} unresolved`,panel:flaggedPanel},
   introduction:{group:'problem',icon:'forward_to_inbox',label:'Offer email not sent',notNow:true,
@@ -829,6 +835,26 @@ function possibleOrderPanel(r,ctx){
         btn('jobOrderAnswer','No, it is not an order','',{key:k,res:'notorder'},'primary')+cancel()):''};
 }
 
+/* Will, 14 December 2026: a month a host has not declared by the 15th. The
+   engine raised the card and opened nothing; a person opens the strike or
+   lets the month go, each asked once more in place. The row carries all the
+   card shows, so nothing more is read for it. On the company page the
+   account's people are already beside it; in the Inbox the card links there. */
+function missedDeclarationPanel(r,ctx){
+  const host=who(r), named=whom(r), month=r.ref||'this month', k=r.item_key;
+  const hubs=String(r.status||'').split(',').map(h=>h.trim()).filter(Boolean).map(hubName).join(', ');
+  const open=isOpen(ctx,'strike',r)?'strike':isOpen(ctx,'letgo',r)?'letgo':null;
+  return {intent:'miss:'+r.item_id,
+    body:kv([['Host',esc(host)],['Month',esc(month)],['Hubs not declared',esc(hubs||NONE)]])
+      +para(esc(`Its declaration for ${month} was due by the 15th and has not come. Nothing has happened to ${named}: a person decides.`)),
+    actions:btn('jobOpen','Open a strike','flag',{key:k,ui:'strike'},'primary')+btn('jobOpen','Let it go','',{key:k,ui:'letgo'})
+      +(ctx.account||!r.org_id?'':link(companyHref(r),'Open the company page','open_in_new')),
+    choice:open==='strike'?choice(esc(`Open a strike on ${named} for ${month}? It closes by itself when ${named} declares. Two open strikes in twelve months may pause its listing; the host is not told.`),
+        btn('jobMissAnswer','Yes, open a strike','',{key:k,res:'strike'},'primary')+cancel())
+      :open==='letgo'?choice(esc(`Let ${month} go for ${named}? No strike opens and this month is not asked about again.`),
+        btn('jobMissAnswer','Yes, let it go','',{key:k,res:'letgo'},'primary')+cancel()):''};
+}
+
 /* An order email the CC inbox matched to no introduction (register §2):
    match it to one of this company's introductions (every live one when
    there is no company), or mark it not an introduction order. */
@@ -1130,6 +1156,12 @@ const ACT={
     const answer=el.dataset.res==='order'?'order':'not_order';
     return ctx.raise('confirm-order-evidence',{introduction_id:intro,period,evidence_ids:ids,answer},spot(r),answer==='order'?'Confirmed as an order':'Marked not an order');
   },
+  /* Will, 14 December 2026: Open a strike or Let it go, on a missed declaration's card. */
+  jobMissAnswer(el,ctx){
+    const r=rowOf(el,ctx);if(!r)return;
+    const answer=el.dataset.res==='strike'?'strike':'let_go';
+    return ctx.raise('answer-missed-declaration',{miss_id:Number(r.item_id),answer},spot(r),answer==='strike'?'Strike opened':'Let go');
+  },
   /* Not now (D4): the card leaves the queue for Done today with Put back, and
      comes back by itself when the job changes (its key carries the state). */
   jobNotNow(el,ctx){
@@ -1277,6 +1309,8 @@ const TYPES=['approve-listing','decline-listing','approve-listing-revision','dec
   'resolve-dispute','match-order-evidence','dismiss-inbox-item',
   /* plan 092: a possible order confirmed, or marked not an order */
   'confirm-order-evidence',
+  /* Will, 14 December 2026: a missed declaration, a strike opened or the month let go */
+  'answer-missed-declaration',
   /* plan 075: the membership jobs' by-hand controls */
   'record-sub-paid','extend-membership-clock',
   /* Will, 12 November 2026: a new host asked for a call, from the listing's card */
@@ -1298,6 +1332,7 @@ function intentKey(i){
   if(i.type==='resolve-dispute')return `dispute:${p.kind}:${p.id}`;
   if(i.type==='match-order-evidence')return 'evidence:'+p.evidence_id;
   if(i.type==='confirm-order-evidence')return `order:${p.introduction_id}:${p.period}`;
+  if(i.type==='answer-missed-declaration')return 'miss:'+p.miss_id;
   if(i.type==='dismiss-inbox-item'||i.type==='restore-inbox-item')return 'nn:'+p.item_key;
   if(i.type==='record-sub-paid'||i.type==='extend-membership-clock')return 'membership:'+p.org_id;
   if(i.type==='edit-task'||i.type==='done-task')return 'task:'+p.task_id;
@@ -1320,6 +1355,7 @@ const DONE_WORDS={
   'resolve-dispute':['problem',p=>p.resolution==='upheld'?'Dispute: the seeker’s figure used':'Dispute: the host’s figure kept'],
   'match-order-evidence':['problem',p=>p.introduction_id==null?'Marked not an introduction order':'Order email matched'],
   'confirm-order-evidence':['problem',p=>p.answer==='order'?'Order email confirmed as an order':'Order email marked not an order'],
+  'answer-missed-declaration':['problem',p=>p.answer==='strike'?'Missed declaration: strike opened':'Missed declaration: let go'],
   'dismiss-inbox-item':[p=>(KINDS[p.kind]||{}).group||null,p=>(p.kind==='flagged_host'?'Kept live: ':'Not now: ')+(p.reason||'no reason given')],
   'tick-task':[null,p=>'Workspace task ticked: '+(p.task||'')],
   'done-task':[null,(p,o)=>{const t=o&&o.taskTitle?o.taskTitle(p.task_id):'';return (p.done?'Task done':'Task put back')+(t?': '+t:'');}],

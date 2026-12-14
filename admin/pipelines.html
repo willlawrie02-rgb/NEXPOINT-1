@@ -48,6 +48,27 @@
   .exit-item { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--border-faint); }
   .fail-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--err-ink); }
   .add-co .picker-opts { max-height: 180px; overflow-y: auto; }
+  /* The swim lanes' bar across the bottom (Chris, 10 December 2026): always drawn, kept to
+     the bottom of the window while the board is on screen, with an arrow at each end. The
+     handle is drawn here, not by the browser, which on a Mac hides its own until you scroll;
+     the board's own bar is hidden, so only one shows. */
+  .board-frame .board-wrap { scrollbar-width: none; padding-bottom: 0; }
+  .board-frame .board-wrap::-webkit-scrollbar { display: none; }
+  .board-rail { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 10px;
+                padding: 8px 0; background: var(--bg); }
+  .board-rail[hidden] { display: none; }
+  .rail-track { position: relative; flex: 1 1 auto; min-width: 0; height: 14px; border-radius: 999px; background: var(--bg-alt);
+                cursor: pointer; touch-action: none; }
+  .rail-thumb { position: absolute; left: 0; top: 2px; height: 10px; min-width: 40px; border-radius: 999px; background: var(--fg-2);
+                cursor: grab; touch-action: none; }
+  .rail-thumb:hover, .board-frame.is-dragging .rail-thumb { background: var(--blue); }
+  .board-frame.is-dragging .rail-thumb { cursor: grabbing; }
+  .rail-step { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center;
+               width: 32px; height: 32px; border-radius: 999px; cursor: pointer; color: var(--blue); background: var(--surface);
+               box-shadow: inset 0 0 0 1px var(--border-control); }
+  .rail-step:hover { background: var(--info-wash); }
+  .rail-step:focus-visible { box-shadow: var(--ring); }
+  .rail-step:disabled { color: var(--border-control); cursor: default; background: transparent; }
 </style>
 </head>
 <body>
@@ -79,7 +100,7 @@
 <script src="crm-shell.js?v=6"></script>
 <script src="crm.js?v=109"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=105d"></script>
+<script src="jobs.js?v=117a"></script>
 <script src="pipelines.js?v=087"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -253,15 +274,58 @@ function exitNote(boardId){
   return `<div class="exit-note">${ms('move_up')}<span>Paid hosts leave the board for <a class="linkish blue" href="listings.html">Live Listings</a> as soon as Xero shows the invoice paid.</span>`+
     recentlyWon('hub').map(c=>`<span class="exit-item">${coLink(c.company_id)}<span class="item-sub">${esc(NXCRM.fmtDate(c.won_at))}, now a live host</span></span>`).join('')+'</div>';
 }
+/* The swim lanes' bar across the bottom (Chris, GOS Labs call, 10 December 2026: the lanes
+   do not fit the page, "that just needs a scroll bar across the bottom so you can get to
+   them"). The board's own bar sat under its longest column, often below the window, and a
+   Mac hides it until you scroll. This one is always drawn, keeps to the bottom of the
+   window while the board is on screen, and has an arrow at each end that moves one column.
+   wireRails joins it to its board after each draw. */
+const railed=wrap=>`<div class="board-frame">${wrap}<div class="board-rail" hidden>`+
+  `<button type="button" class="rail-step" data-act="railStep" data-step="-1" aria-label="Scroll the board left">${ms('chevron_left')}</button>`+
+  `<div class="rail-track" aria-hidden="true"><div class="rail-thumb"></div></div>`+
+  `<button type="button" class="rail-step" data-act="railStep" data-step="1" aria-label="Scroll the board right">${ms('chevron_right')}</button></div></div>`;
+let railWatch=[];
+function wireRails(root,kept){
+  railWatch.forEach(o=>o.disconnect());railWatch=[];
+  root.querySelectorAll('.board-frame').forEach(frame=>{
+    const wrap=frame.querySelector('.board-wrap'),rail=frame.querySelector('.board-rail'),board=wrap.firstElementChild;
+    const track=rail.querySelector('.rail-track'),thumb=rail.querySelector('.rail-thumb'),steps=rail.querySelectorAll('.rail-step');
+    const most=()=>Math.max(0,wrap.scrollWidth-wrap.clientWidth);
+    /* The handle is as wide as the share of the board on screen, and sits where the board is scrolled to. */
+    const draw=()=>{
+      const max=most();rail.hidden=max<=1;if(rail.hidden)return;
+      const tw=track.clientWidth,w=Math.max(40,tw*wrap.clientWidth/wrap.scrollWidth);
+      thumb.style.width=w+'px';thumb.style.transform=`translateX(${(tw-w)*wrap.scrollLeft/max}px)`;
+      steps[0].disabled=wrap.scrollLeft<=1;steps[1].disabled=wrap.scrollLeft>=max-1;
+    };
+    wrap.addEventListener('scroll',draw,{passive:true});
+    /* Dragging the handle moves the board; a press on the bar either side of it moves the board a screen that way. */
+    thumb.addEventListener('pointerdown',e=>{
+      e.preventDefault();e.stopPropagation();thumb.setPointerCapture(e.pointerId);
+      const x0=e.clientX,s0=wrap.scrollLeft,room=Math.max(1,track.clientWidth-thumb.offsetWidth),max=most();
+      const move=ev=>{wrap.scrollLeft=s0+(ev.clientX-x0)*max/room;};
+      const up=()=>{thumb.removeEventListener('pointermove',move);thumb.removeEventListener('pointerup',up);thumb.removeEventListener('pointercancel',up);frame.classList.remove('is-dragging');};
+      thumb.addEventListener('pointermove',move);thumb.addEventListener('pointerup',up);thumb.addEventListener('pointercancel',up);
+      frame.classList.add('is-dragging');
+    });
+    track.addEventListener('pointerdown',e=>{
+      const r=thumb.getBoundingClientRect();
+      wrap.scrollBy({left:(e.clientX<r.left?-1:1)*wrap.clientWidth*0.9,behavior:'smooth'});
+    });
+    if(kept&&board&&kept[board.dataset.board])wrap.scrollLeft=kept[board.dataset.board];
+    draw();
+    if(typeof ResizeObserver==='function'){const o=new ResizeObserver(draw);o.observe(wrap);if(board)o.observe(board);railWatch.push(o);}
+  });
+}
 function boardHtml(boardId){
   const cards=D.cards.filter(c=>c.board===boardId&&isOpenCard(c));
-  return `<div class="board-wrap"><div class="board" data-board="${boardId}">`+P.STAGES[boardId].map(s=>{
+  return railed(`<div class="board-wrap"><div class="board" data-board="${boardId}">`+P.STAGES[boardId].map(s=>{
     const here=cards.filter(c=>c.stage===s), exit=s==='paid', auto=!!P.AUTO[boardId][s];
     const n=exit?recentlyWon(boardId).length:here.length;
     const body=exit?exitNote(boardId):here.length?here.map(cardHtml).join(''):`<div class="empty-state" style="padding:16px 8px">${s==='lead'?'Accepted prospects and new fits land here.':'No cards at this stage.'}</div>`;
     return `<section class="col${exit?' exit':''}" data-stage="${s}" data-board="${boardId}" aria-label="${esc(P.NAMES[boardId][s])}"><div class="col-head"><div class="top">${P.stagePill(boardId,s)}<span class="num">${n}</span></div>`+
       `<span class="when">${ms(auto?'bolt':'pan_tool',auto?'auto':'')}${esc(P.WHEN[boardId][s])}</span></div>${body}</section>`;
-  }).join('')+'</div></div>';
+  }).join('')+'</div></div>');
 }
 function deadArchive(boardId){
   const dead=D.cards.filter(c=>c.board===boardId&&c.dead_at).sort((a,b)=>String(b.dead_at).localeCompare(String(a.dead_at)));
@@ -351,11 +415,11 @@ function introBoard(){
   const filters=`<div class="filters-mini" role="group" aria-label="Show introductions">${INTRO_FILTERS.map(([v,l])=>{
     const n=D.intros.filter(i=>(v==='all'||kindOfIntro(i)===v)&&boardStageOf(i)!=='closed').length;
     return `<button type="button" class="opt" data-act="introFilter" data-f="${v}" aria-pressed="${UI.filter===v}">${l} ${n}</button>`;}).join('')}</div>`;
-  const cols=`<div class="board-wrap"><div class="board" data-board="introductions">`+['offered','introduced','trading'].map(s=>{
+  const cols=railed(`<div class="board-wrap"><div class="board" data-board="introductions">`+['offered','introduced','trading'].map(s=>{
     const here=shown.filter(i=>boardStageOf(i)===s);
     return `<section class="col" data-stage="${s}" data-board="introductions" aria-label="${P.INTRO_NAMES[s]}"><div class="col-head"><div class="top"><span class="stage ${s==='offered'?'s-talking':'s-agreed'}">${esc(P.INTRO_NAMES[s])}</span><span class="num">${here.length}</span></div><span class="when">${esc(WHEN_INTRO[s])}</span></div>`+
       (here.length?here.map(introCard).join(''):'<div class="empty-state" style="padding:16px 8px">None here.</div>')+'</section>';
-  }).join('')+'</div></div>';
+  }).join('')+'</div></div>');
   const closed=shown.filter(i=>boardStageOf(i)==='closed');
   const word=i=>i.stage==='declined'?'Declined':i.stage==='expired'?'Expired':'Closed';
   const arch=`<details class="archive"><summary>Closed (${closed.length})</summary><div class="arch-body">`+(closed.length?closed.map(i=>
@@ -422,7 +486,11 @@ function render(){
     h+=legend(UI.tab)+boardHtml(UI.tab)+deadArchive(UI.tab);
   }else if(UI.tab==='introductions')h+=introBoard();
   else h+=clientsTab();
+  /* A redraw keeps each board where it was scrolled to, rather than jumping back to the left. */
+  const kept={};
+  page.querySelectorAll('.board-frame .board').forEach(b=>{kept[b.dataset.board]=b.parentNode.scrollLeft;});
   page.innerHTML=h;
+  wireRails(page,kept);
 }
 
 /* ---------- raising ---------- */
@@ -470,6 +538,10 @@ const ACT={
   openUi(el){UI.open=el.dataset.ui;UI.reason=null;if(UI.open==='add'){UI.companyQuery='';UI.pickCompany=null;UI.hubs=[];UI.kind='search';}render();},
   closeUi(){UI.open=null;UI.reason=null;render();},
   introFilter(el){UI.filter=el.dataset.f;render();},
+  railStep(el){
+    const wrap=el.closest('.board-frame').querySelector('.board-wrap'),col=wrap.querySelector('.col');
+    wrap.scrollBy({left:Number(el.dataset.step)*(col?col.getBoundingClientRect().width+14:260),behavior:'smooth'});
+  },
   findCompany(){UI.companyQuery=val('ac-q');render();},
   pickCompany(el){UI.pickCompany=el.dataset.company?Number(el.dataset.company):null;render();},
   toggleHub(el){const h=el.dataset.hub;UI.hubs=UI.hubs.includes(h)?UI.hubs.filter(x=>x!==h):UI.hubs.concat(h);render();},
