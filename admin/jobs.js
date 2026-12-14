@@ -266,7 +266,7 @@ const STAGE_WORD={proposed:'proposed',awaiting_acceptance:'awaiting acceptance',
 
 /* No monthly capacity here since plan 055: it is a machine attribute, read
    by machineLines() and summed by capacityOf(). */
-const REV_FIELDS=[['address_line','Address'],['town','Town'],['postcode','Postcode'],
+const REV_FIELDS=[['address_line','Address'],['town','Town'],['state_province','State or province'],['postcode','Postcode'],
   ['country','Country'],['ships_to','Ships to'],['services','Services'],
   ['quality_notes','Quality notes'],['attributes','Attributes']];
 
@@ -405,7 +405,7 @@ function submittedTable(rev){
   if(has(r.ships_to))rows.push(['Ships to',esc(fmtVal(r.ships_to,'region'))]);
   if(has(r.quality_notes))rows.push(['Quality',esc(r.quality_notes)]);
   if(has(r.services))rows.push(['Services',esc(fmtVal(r.services,'service'))]);
-  const where=['address_line','town','postcode','country'].map(f=>r[f]).filter(has).join(', ');
+  const where=['address_line','town','state_province','postcode','country'].map(f=>r[f]).filter(has).join(', ');
   if(where)rows.push(['Address',esc(where)]);
   if(has(r.attributes))rows.push(['Attributes',esc(fmtVal(r.attributes))]);
   return rows;
