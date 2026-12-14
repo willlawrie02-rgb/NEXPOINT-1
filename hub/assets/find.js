@@ -1116,7 +1116,7 @@
 
     const exactMatch = !card.no_match_flag;
     const who = siteNounTitle() + ' ' + position;
-    const where = [card.town, card.country].filter(Boolean).join(', ');
+    const where = [card.town, card.state, card.country].filter(Boolean).join(', ');
     /* Plan 067: a named card (one of the three) leads with the company and
        carries the town beneath; a card without a name keeps its shape. Only
        a named card carries the tick. */
@@ -1246,7 +1246,7 @@
     if (!box) return;
     const p = pickedCard();
     if (!p) { box.innerHTML = ''; return; }
-    const where = [p.card.town, p.card.country].filter(Boolean).join(', ');
+    const where = [p.card.town, p.card.state, p.card.country].filter(Boolean).join(', ');
     const company = typeof p.card.company === 'string' ? p.card.company.trim() : '';
     const line = 'The ' + siteNoun() + ' you picked: ' + siteNounTitle() + ' ' + p.position +
       (company ? ', ' + company : '') + (where ? ', ' + where : '') + '.';

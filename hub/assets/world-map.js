@@ -3,7 +3,7 @@
 
      show  the main site's Network section: green pins at the markets we
            cover, a label beside each, nothing moving.
-     pick  the listing form's "where you ship" picker: the nine regions are
+     pick  the listing form's "where you ship" picker: the eleven regions are
            hit areas, a click toggles the matching chip, the chips stay the
            source of truth.
 
@@ -165,7 +165,7 @@ function isLand(lat, lon){
   const BLUE = '#005CC8', GREEN = '#8BC53F', INK = '#0E1626', MUTED = '#5A6474';
 
   /* ───────────────────────── regions ──────────────────────────────
-     The nine geographic terms of the hub vocabulary (hub/assets/vocab.js),
+     The eleven geographic terms of the hub vocabulary (hub/assets/vocab.js),
      each a lat/lon polygon. A dot is classified by the first polygon that
      contains it, in the order below, so the small or contested ones come
      first: Ireland before the UK (they overlap by design, both padded out
@@ -173,7 +173,12 @@ function isLand(lat, lon){
      and Asia (it carves Turkey, the Levant, Arabia and Iran out of all
      three), Europe before Africa and Asia (Russia west of the Urals,
      Iceland, Cyprus, the Mediterranean islands), the Americas before
-     Oceania (Hawaii is left to the Pacific). Oceania and Asia (Chukotka)
+     Oceania (Hawaii is left to the Pacific). North America is three regions
+     since migration 0117 (14 Dec 2026: a lab may ship within Canada and not
+     across the border): Canada and Mexico and Central America come before
+     the USA, whose polygon is the old North America's less Greenland, so the
+     USA (Alaska included) is what the other two leave. Greenland belongs to
+     none of them. A label may be two lines, given as a list. Oceania and Asia (Chukotka)
      cross the antimeridian, so their polygons run past 180 and points are
      tested at lon and lon + 360. */
   const REGIONS = [
@@ -189,8 +194,20 @@ function isLand(lat, lon){
       polygon: [[37.5, -30], [37.5, 12], [32.5, 32], [26, 36], [12, 44], [11, 56], [-12, 60], [-36, 60], [-40, 15], [-20, -5], [5, -30]] },
     { term: 'asia', label: 'Asia', labelAt: { lat: 55, lon: 95 },
       polygon: [[84, 40], [84, 191], [65.3, 191], [60, 180], [30, 180], [25, 150], [25, 132], [5, 131], [0, 141], [-9.5, 141], [-11, 125], [-8, 104], [-2, 60], [30, 60], [40, 40]] },
-    { term: 'north_america', label: 'North America', labelAt: { lat: 60, lon: -110 },
-      polygon: [[84, -180], [84, -5], [62, -30], [40, -50], [25, -55], [12, -57], [12.6, -69], [12.8, -72], [9, -77.8], [6.5, -82], [12, -93], [16, -108], [25, -125], [45, -140], [50, -180]] },
+    { term: 'canada', label: 'Canada', labelAt: { lat: 63, lon: -102 },
+      polygon: [[84, -141], [84, -64], [82, -62], [80, -68], [78, -73], [76, -74], [73, -66], [70, -61], [66, -58], [62, -56],
+        [52, -50], [46, -50], [43, -60], [43, -65.5], [44.6, -66.9], [45.2, -67.4], [47.1, -67.8], [47.4, -69.2],
+        [45.9, -70.3], [45, -71.5], [45, -74.7], [43.6, -76.5], [43.3, -79], [42.3, -79.8], [41.7, -82.6], [42.3, -83.1],
+        [43, -82.4], [45.3, -82.5], [46.5, -84.5], [48, -89.5], [49, -95.2], [49, -123.3], [48.3, -125], [48.3, -128],
+        [54.5, -134], [54.7, -130.6], [56, -130], [59.5, -135.5], [60.3, -139], [60.3, -141]] },
+    { term: 'mexico_central_america', label: ['Mexico and', 'Central America'], labelAt: { lat: 10, lon: -122 },
+      polygon: [[32.5, -125], [32.5, -117.1], [31.3, -114.8], [31.3, -108.2], [31.8, -106.5], [29.6, -104.4], [29.8, -101.4],
+        [27.5, -99.5], [25.9, -97.1], [25.5, -90], [24, -84], [24, -80.4], [27.5, -78.8], [27.5, -55], [12, -57],
+        [12.6, -69], [12.8, -72], [9, -77.8], [6.5, -82], [12, -93], [16, -108], [25, -125]] },
+    { term: 'usa', label: 'USA', labelAt: { lat: 39, lon: -99 },
+      polygon: [[84, -180], [84, -64], [82, -62], [80, -68], [78, -73], [76, -74], [73, -66], [70, -61], [66, -58], [62, -56],
+        [52, -50], [40, -50], [25, -55], [12, -57], [12.6, -69], [12.8, -72], [9, -77.8], [6.5, -82], [12, -93], [16, -108],
+        [25, -125], [45, -140], [50, -180]] },
     { term: 'south_america', label: 'South America', labelAt: { lat: -18, lon: -58 },
       polygon: [[5, -95], [15, -75], [15, -55], [0, -30], [-58, -30], [-58, -95]] },
     { term: 'oceania', label: 'Oceania', labelAt: { lat: -22, lon: 134 },
@@ -253,8 +270,9 @@ function isLand(lat, lon){
   function pathOf(poly, shift) {
     return poly.map((v, i) => (i ? 'L' : 'M') + f1(px(v[1] + (shift || 0))) + ' ' + f1(py(v[0]))).join(' ') + 'Z';
   }
-  /* a rough width for a 10px uppercase label, to keep it inside the frame */
-  const labelWidth = (s) => s.length * 7.6;
+  /* a rough width for a 10px uppercase label, to keep it inside the frame;
+     a two-line label is as wide as its longer line */
+  const labelWidth = (s) => (Array.isArray(s) ? Math.max.apply(null, s.map((l) => l.length)) : s.length) * 7.6;
   const clampX = (x, w) => Math.max(w / 2 + 4, Math.min(VW - w / 2 - 4, x));
 
   const STYLE =
@@ -299,7 +317,14 @@ function isLand(lat, lon){
     const labels = node('g', { class: 'wm-labels' });
     if (opts.mode !== 'show') REGIONS.forEach((r) => {
       const w = labelWidth(r.label);
-      labels.appendChild(node('text', { class: 'wm-label', x: f1(clampX(px(r.labelAt.lon), w)), y: f1(py(r.labelAt.lat)), 'text-anchor': 'middle' }, r.label));
+      const x = f1(clampX(px(r.labelAt.lon), w));
+      if (Array.isArray(r.label)) {
+        const text = node('text', { class: 'wm-label', x: x, y: f1(py(r.labelAt.lat)), 'text-anchor': 'middle' });
+        r.label.forEach((line, i) => text.appendChild(node('tspan', { x: x, dy: i ? '12' : '0' }, line)));
+        labels.appendChild(text);
+        return;
+      }
+      labels.appendChild(node('text', { class: 'wm-label', x: x, y: f1(py(r.labelAt.lat)), 'text-anchor': 'middle' }, r.label));
     });
     svg.appendChild(labels);
     return { svg: svg, byTerm: byTerm };

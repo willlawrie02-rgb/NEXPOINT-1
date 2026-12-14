@@ -2754,7 +2754,7 @@ async function walkOfferMap() {
         return map.parentElement === chips.parentElement && !!(map.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING);
       });
       eq(order, true, "the card comes first in the section");
-      eq(await page.locator("#shipsTo input[data-region]").count(), 10, "the region chips");
+      eq(await page.locator("#shipsTo input[data-region]").count(), 12, "the region chips (North America in three since 0117)");
       eq(await page.$$eval("#shipsToMap .wm-pill", (els) => els.map((e) => e.textContent.trim())), ["Worldwide", "Own country only"], "the pills");
       eq(await page.locator("#shipsToOwn").count(), 0, "the old Own country only button");
       return eq(await page.locator("#shipsTo input[data-region]:checked").count(), 0, "nothing ticked yet");
@@ -2774,7 +2774,7 @@ async function walkOfferMap() {
       eq(await page.isChecked(region("asia")), true, "the Asia chip");
       eq(await onMap("asia"), true, "Asia on the map");
       await page.click('#shipsToMap .wm-pill:has-text("Worldwide")');
-      eq(await page.locator("#shipsTo input[data-region]:checked").count(), 10, "every chip ticked");
+      eq(await page.locator("#shipsTo input[data-region]:checked").count(), 12, "every chip ticked");
       eq(await page.$eval('#shipsToMap .wm-pill:has-text("Worldwide")', (e) => e.classList.contains("is-on")), true, "the pill lit");
       await page.click(`${region("africa")} + span`);
       eq(await page.isChecked(region("africa")), false, "Africa unticked");
@@ -2791,6 +2791,96 @@ async function walkOfferMap() {
     clean(world, errors, `${hub}: the ship picker`);
     await context.close();
   }
+}
+
+/* Canada and the USA apart, and the state or province (GOS Labs, 10 December
+   2026): North America was one choice, so a lab could not ship within Canada
+   alone, and London could be in any of many places. The map now has Canada,
+   the USA, and Mexico and Central America as three regions, and the form asks
+   for the province or state in Canada and the USA, and sends it. */
+async function walkOfferPlace() {
+  area = "Offering capacity: Canada, the USA and the state or province";
+  const MINE_NONE = { ok: true, listing: null, live: null, pending: null, status: "none", host_terms_accepted_version_id: null,
+    membership: { billed: false, period: null, rate: null }, pending_changes: [] };
+  const world = newWorld({ user: USER });
+  world.api["GET /listings/mine"] = () => [200, MINE_NONE];
+  world.api["POST /listings"] = () => [200, { ok: true, listing_id: "listing-1", revision_id: 1, revision_no: 1, status: "pending", geocoded: true }];
+  const { context, page, errors } = await visit(world);
+  await page.goto(`${PRINT}/offer.html`);
+  await page.waitForSelector("body[data-np-open]");
+  await page.waitForSelector("#listingForm");
+  const country = async (words) => { await page.fill("#siteCountry", words); await page.press("#siteCountry", "Enter"); };
+  const shown = () => page.$eval("#siteStateField", (e) => !e.hidden);
+  const region = (term) => `#shipsTo input[data-region="${term}"]`;
+  const posted = () => apiCalls(world, "POST /listings");
+
+  await step("the map has Canada, the USA, and Mexico and Central America, and North America is gone", async () => {
+    await page.waitForSelector('#shipsToMap svg[data-mode="pick"]');
+    for (const term of ["canada", "usa", "mexico_central_america"]) {
+      eq(await page.locator(`#shipsToMap g[data-region="${term}"] path.wm-hit`).count(), 1, `the ${term} hit area`);
+      eq(await page.locator(region(term)).count(), 1, `the ${term} chip`);
+    }
+    eq(await page.locator('#shipsToMap g[data-region="north_america"]').count(), 0, "a North America region");
+    return eq(await page.locator(region("north_america")).count(), 0, "a North America chip");
+  });
+  await step("a click on Canada ticks Canada alone, and the USA is a choice of its own", async () => {
+    await page.dispatchEvent('#shipsToMap g[data-region="canada"] path.wm-hit', "click");
+    eq(await page.isChecked(region("canada")), true, "the Canada chip");
+    eq(await page.isChecked(region("usa")), false, "the USA chip");
+    if (SHOTS) await (await page.$("#shipsToMap")).screenshot({ path: join(SHOTS, "offer-ship-map-canada.png") });
+    await page.dispatchEvent('#shipsToMap g[data-region="usa"] path.wm-hit', "click");
+    return eq(await page.isChecked(region("usa")), true, "the USA chip after its own click");
+  });
+  await step("no state box for the United Kingdom", async () => {
+    await country("United Kingdom");
+    return eq(await shown(), false, "the box shown");
+  });
+  await step("Canada asks for the province or territory, from a list of thirteen", async () => {
+    await country("Canada");
+    eq(await shown(), true, "the box shown");
+    eq((await page.textContent("#siteStateLabel")).trim(), "Province or territory", "the label");
+    eq(await page.locator("#siteState option").count(), 14, "Choose one and the thirteen");
+    return eq(await page.locator('#siteState option:has-text("Ontario")').count(), 1, "Ontario on the list");
+  });
+  await step("the United States asks for the state instead", async () => {
+    await page.fill("#siteCountry", "");
+    await country("United States");
+    eq((await page.textContent("#siteStateLabel")).trim(), "State", "the label");
+    return eq(await page.locator("#siteState option").count(), 52, "Choose one, the fifty and DC");
+  });
+  await step("sending from Canada with no province says so and posts nothing", async () => {
+    await page.fill("#siteCountry", "");
+    await country("Canada");
+    await page.fill("#siteTown", "London");
+    await page.fill("#m-1-machine", "Formlabs Fuse 1+"); await page.press("#m-1-machine", "Enter");
+    await page.fill("#m-1-materials", "PA12"); await page.press("#m-1-materials", "Enter");
+    await page.fill("#m-1-lead", "5");
+    await page.fill("#m-1-capacity", "400");
+    await page.waitForSelector("#hostTick");
+    await page.check("#hostTick");
+    await page.click('#hostMembership input[value="monthly"] + span');
+    await page.click("#listingSubmit");
+    await page.waitForSelector("#listingErr:not([style*='display: none'])");
+    has(await page.textContent("#listingErr"), "Which province or territory is the site in?", "the error line");
+    return eq(posted().length, 0, "posts");
+  });
+  await step("with Ontario chosen, the listing goes with it, and ships to Canada and the USA", async () => {
+    await page.selectOption("#siteState", "Ontario");
+    /* WALK_SHOTS: the place and the map as a lab sees them, for reading by eye. */
+    if (SHOTS) {
+      const place = await page.$("#siteStateField");
+      await place.evaluate((e) => e.closest(".lsec").scrollIntoView());
+      await (await place.evaluateHandle((e) => e.closest(".lsec"))).asElement().screenshot({ path: join(SHOTS, "offer-place.png") });
+      await (await page.$("#shipsToMap")).screenshot({ path: join(SHOTS, "offer-ship-map.png") });
+    }
+    await page.click("#listingSubmit");
+    await until(() => posted().length > 0, "the POST");
+    const body = posted()[0].body;
+    eq([body.address.town, body.address.state, body.address.country], ["London", "Ontario", "Canada"], "the place sent");
+    return eq([...body.ships_to].sort(), ["canada", "usa"], "the regions sent");
+  });
+  clean(world, errors, "Canada, the USA and the state");
+  await context.close();
 }
 
 /* The printer boxes (GOS Labs, 10 December 2026): Jeff did not see that a box
@@ -9354,6 +9444,7 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, wa
 /* The membership beside the terms and an edit as a change (plan 068) walk straight after the ship picker. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferPrinters);
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferPlace);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountBoard) + 1, 0, walkTerms);
 /* The account page on the worker's months and the declaration page (plan 106) walk straight after the terms. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkTermsSummary);

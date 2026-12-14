@@ -498,7 +498,7 @@
   function pickBlock(p, intro, hub) {
     var card = p.card || {};
     var rows = [];
-    var where = [card.town, card.country].filter(Boolean).join(', ');
+    var where = [card.town, card.state, card.country].filter(Boolean).join(', ');
     if (where) rows.push(['Where', where]);
     var mats = function (a) { return (a || []).map(function (t) { return lab('material', hub, t); }); };
     if (card.machines && card.machines.length) rows.push(['Machines', card.machines.map(function (m) {
