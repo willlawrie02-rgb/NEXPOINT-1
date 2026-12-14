@@ -801,9 +801,13 @@
   function machineRowHtml(n, m) {
     const defs = rowDefs();
     const attrs = (m && m.attributes) || {};
+    /* Each row is one kind of machine, numbered (GOS Labs, 10 Dec 2026: Jeff
+       did not see that the box was for one printer and the next went in a
+       box of its own). The number is set by updateRemoveButtons. */
     return '<div class="mrow" data-mrow="' + n + '">' +
+      '<p class="mrow__n">' + esc(machineNounTitle()) + ' <span class="mrow__num"></span></p>' +
       '<button class="mrow__rm" type="button" id="m-' + n + '-remove">Remove</button>' +
-      '<div class="field full"><label for="m-' + n + '-machine">' + esc(machineNounTitle()) + '</label>' +
+      '<div class="field full"><label for="m-' + n + '-machine">Make and model</label>' +
       '<input id="m-' + n + '-machine" placeholder="Select from the list or type your own"></div>' +
       '<div class="field full"><label for="m-' + n + '-materials">Material(s) on this ' + esc(machineNoun()) + '</label>' +
       '<input id="m-' + n + '-materials" placeholder="Select from the list or type your own"></div>' +
@@ -827,6 +831,32 @@
       '</div>';
   }
 
+  /* The process a machine runs, from its make and model (GOS Labs, 10 Dec
+     2026: Jeff's Formlabs Fuse 1+ showed FDM/FFF). Only a term the
+     vocabulary offers is used; anything unknown leaves the box alone. */
+  const PROCESS_OF = [
+    [/\b(mjf|multi ?jet|jet fusion)\b|^hp\b/i, 'mjf'],
+    [/\bfuse\b|sinterit|sintratec|\bsls\b|\beos\b|farsoon|prodways/i, 'sls'],
+    [/\bform ?[1-4]\b|\bsla\b/i, 'sla'],
+    [/\bdlp\b|carbon|asiga|envisiontec/i, 'dlp'],
+    [/prusa|bambu|ultimaker|raise ?3d|creality|markforged|modix|bcn3d|\bfdm\b|\bfff\b/i, 'fdm_fff'],
+  ];
+  function processOf(name) {
+    const hit = PROCESS_OF.find((r) => r[0].test(name || ''));
+    const opts = (vocab && vocab.processes) || [];
+    return hit && opts.some((o) => o.term === hit[1]) ? hit[1] : '';
+  }
+  function fillProcess(n, auto) {
+    const proc = TA['m-' + n + '-process'];
+    const mach = TA['m-' + n + '-machine'];
+    if (!auto.on || !proc || !mach) return;
+    const picked = mach.chosen();
+    const term = processOf(picked.length ? picked[0].label : el('m-' + n + '-machine').value);
+    if (term) proc.set([{ term: term, label: termLabel(vocab && vocab.processes, term) }]);
+    else if (auto.filled) proc.clear();
+    auto.filled = !!term;
+  }
+
   function addMachineRow(m, focusIt) {
     const n = ++rowSeq;
     const host = el('machineRows');
@@ -836,10 +866,15 @@
     const attrs = Object.assign({}, (m && m.attributes) || {});
     const proc = attrs.process; delete attrs.process;
 
+    /* Filled for the lab only while the process box is empty or was filled
+       here: a process the lab chose itself is never changed. */
+    const autoProc = { on: !proc, filled: false };
     TA['m-' + n + '-machine'] = NPTypeahead.attach(el('m-' + n + '-machine'), {
       options: (vocab && vocab.machines) || [], allowFree: true,
       value: m && m.name ? [{ term: m.name, label: m.name }] : [],
+      onChange: () => fillProcess(n, autoProc),
     });
+    el('m-' + n + '-machine').addEventListener('change', () => fillProcess(n, autoProc));
     TA['m-' + n + '-materials'] = NPTypeahead.attach(el('m-' + n + '-materials'), {
       options: (vocab && vocab.materials) || [], multi: true, allowFree: true,
       value: (m && m.materials ? m.materials : []).map((t) => ({ term: t, label: termLabel(vocab && vocab.materials, t) })),
@@ -847,7 +882,9 @@
     TA['m-' + n + '-process'] = NPTypeahead.attach(el('m-' + n + '-process'), {
       options: (vocab && vocab.processes) || [], allowFree: true,
       value: proc ? [{ term: proc, label: termLabel(vocab && vocab.processes, proc) }] : [],
+      onChange: () => { autoProc.on = false; },
     });
+    el('m-' + n + '-process').addEventListener('input', () => { autoProc.on = false; });
     wireAttrFields(defs, (k) => 'm-' + n + '-attr-' + k, attrs);
 
     el('m-' + n + '-remove').addEventListener('click', () => removeMachineRow(n));
@@ -870,7 +907,9 @@
      rather than offered and then refused. */
   function updateRemoveButtons() {
     const rows = document.querySelectorAll('#machineRows .mrow');
-    rows.forEach((row) => {
+    rows.forEach((row, i) => {
+      const num = row.querySelector('.mrow__num');
+      if (num) num.textContent = String(i + 1);
       const btn = row.querySelector('.mrow__rm');
       if (!btn) return;
       btn.hidden = rows.length <= 1;
@@ -973,8 +1012,12 @@
       '</div></div>' +
 
       '<div class="lsec"><div class="lsec__h">' + esc(machineNounPlural()) + '</div>' +
+      '<p class="lform-rows-hint">One box for each kind of ' + esc(machineNoun()) + '. Several of the same model go in one box, ' +
+        'with the number under How many. A different model goes in a box of its own: press Add another ' +
+        esc(machineNoun()) + '.</p>' +
       '<div id="machineRows"></div>' +
-      '<button class="btn btn-outline" type="button" id="addMachineRow">Add another ' + esc(machineNoun()) + '</button>' +
+      '<button class="btn btn-outline" type="button" id="addMachineRow">' +
+        '<span class="material-symbols-outlined" aria-hidden="true">add_circle</span>Add another ' + esc(machineNoun()) + '</button>' +
       '</div>' +
 
       /* Certifications, then the quality notes (Will, 12 Oct 2026, plan 055):
@@ -983,8 +1026,10 @@
       '<div class="lsec"><div class="lsec__h">Quality</div><div class="form-grid">' +
       fieldsFor(orderDefs(listingDefs.filter((d) => d.key !== 'min_order_units'), ['certifications']), (k) => 'attr-' + k) +
       '<div class="field full"><label for="qualityNotes">Quality systems and standards' +
-      '<span class="np-hint">How you inspect, calibrate and package. Read by the NexPoint desk, not published.</span></label>' +
-      '<textarea id="qualityNotes">' + esc((rev && rev.quality_notes) || '') + '</textarea></div>' +
+      '<span class="np-hint">Any standards you hold, and how you inspect, calibrate and package. ' +
+        'Read by the NexPoint desk, not published.</span></label>' +
+      '<textarea id="qualityNotes" placeholder="For example: ISO 9001, in-house testing of every batch">' +
+        esc((rev && rev.quality_notes) || '') + '</textarea></div>' +
       '</div></div>' +
 
       /* The membership beside the Host Agreement (D4, register 20 Oct 2026;
