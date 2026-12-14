@@ -225,6 +225,13 @@
     return ok ? u.href : null;
   }
   function doorReturn() { return safeReturn(new URLSearchParams(location.search).get('return')); }
+  /* GOS Labs, 10 December 2026: a lab that has just set its password from an
+     invitation lands on its listing form; joined=1 has the form say so at the
+     top, so the form reads as the next step and not as another page. */
+  function joinedTo(u) {
+    if (!u) return null;
+    try { const x = new URL(u); x.searchParams.set('joined', '1'); return x.href; } catch (e) { return u; }
+  }
   function whenDom(fn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
     else fn();
@@ -1194,10 +1201,10 @@
       const d = onSession
         ? await postJson('/auth/reset-confirm', { password: pw })
         : await postJson('/auth/portal-invite/claim', { token: token, password: pw, terms_version_id: termsId });
-      if (d.ok) { location.href = onSession ? next || ACCOUNT_URL : safeReturn(d.return_to) || ACCOUNT_URL; return; }
+      if (d.ok) { location.href = onSession ? next || ACCOUNT_URL : joinedTo(safeReturn(d.return_to)) || ACCOUNT_URL; return; }
       if (!onSession && (d.error === 'weak_password' || d.error === 'password_not_set')) {
         onSession = true;
-        next = safeReturn(d.return_to) || ACCOUNT_URL;
+        next = joinedTo(safeReturn(d.return_to)) || ACCOUNT_URL;
         form.querySelector('#qClaimPass').value = '';
         btn.disabled = false; btn.textContent = orig;
         say(d.error === 'weak_password'
