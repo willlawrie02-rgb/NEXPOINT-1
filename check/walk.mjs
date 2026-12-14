@@ -1492,10 +1492,13 @@ async function walkJoinReady() {
   await step("a good password signs the lab in and opens the listing form", async () => {
     await page.check("#qClaimTerms");
     await page.click("form[data-np-claim] button[type=submit]");
-    await page.waitForURL(`${PRINT}/offer.html`);
+    // joined=1 has the form open with its "Last step" line (GOS Labs, 10 Dec 2026).
+    await page.waitForURL(`${PRINT}/offer.html?joined=1`);
     const b = apiCalls(world, "POST /auth/portal-invite/claim").pop().body;
     eq([b.token, b.password, !!b.terms_version_id], [JOIN_TOKEN, "Shells-2026!", true], "the claim body");
     await page.waitForSelector("body[data-np-open]");
+    await page.waitForSelector("#hostAppBody .lform-joined");
+    has(await page.textContent("#hostAppBody .lform-joined"), "Last step: fill in this form.", "the line at the top of the form");
     return true;
   });
   await step("a password the sign-in service turns down is chosen again on the session, and the lab goes on", async () => {
@@ -1511,7 +1514,7 @@ async function walkJoinReady() {
     await page.waitForFunction(() => (document.querySelector("form[data-np-claim] .np-sign-error") || {}).textContent?.includes("not accepted"));
     await page.fill("#qClaimPass", "Other-Shells-2026!");
     await page.click("form[data-np-claim] button[type=submit]");
-    await page.waitForURL(`${PRINT}/offer.html`);
+    await page.waitForURL(`${PRINT}/offer.html?joined=1`);
     eq(apiCalls(world, "POST /auth/reset-confirm").pop().body, { password: "Other-Shells-2026!" }, "the second password");
     delete world.api["POST /auth/reset-confirm"];
     return true;
@@ -2788,6 +2791,54 @@ async function walkOfferMap() {
     clean(world, errors, `${hub}: the ship picker`);
     await context.close();
   }
+}
+
+/* The printer boxes (GOS Labs, 10 December 2026): Jeff did not see that a box
+   was for one printer and the next went in a box of its own, his Formlabs
+   Fuse 1+ showed FDM/FFF, and the quality box gave no example. Each box is
+   now numbered under a line saying how the boxes work, the process follows
+   the printer until the lab sets it, and the quality box has an example. */
+async function walkOfferPrinters() {
+  area = "Offering capacity: one box for each printer";
+  const world = newWorld({ user: USER });
+  const { context, page, errors } = await visit(world);
+  await page.goto(`${PRINT}/offer.html`);
+  await page.waitForSelector("body[data-np-open]");
+  await page.waitForSelector("#listingForm");
+  const title = (n) => page.$eval(`[data-mrow="${n}"] .mrow__n`, (e) => e.textContent.replace(/\s+/g, " ").trim());
+  const pick = async (id, words) => { await page.fill(id, words); await page.press(id, "Enter"); };
+
+  await step("the first box is Printer 1, under a line on how the boxes work, with a plain Add another printer", async () => {
+    eq(await title(1), "Printer 1", "the first box's title");
+    const hint = await page.textContent("#listingForm .lform-rows-hint");
+    eq(/One box for each kind of printer/.test(hint) && /Add another printer/.test(hint), true, "the line above the boxes");
+    eq(await page.textContent('label[for="m-1-machine"]'), "Make and model", "the name field's label");
+    return eq((await page.textContent("#addMachineRow")).replace("add_circle", "").trim(), "Add another printer", "the button");
+  });
+  await step("a Formlabs Fuse 1+ fills in SLS, and a Prusa XL in its place changes it to FDM/FFF", async () => {
+    await pick("#m-1-machine", "Formlabs Fuse 1+");
+    eq(await page.inputValue("#m-1-process"), "SLS", "the process for the Fuse 1+");
+    await page.fill("#m-1-machine", "");
+    await pick("#m-1-machine", "Prusa XL");
+    return eq(await page.inputValue("#m-1-process"), "FDM/FFF", "the process for the Prusa XL");
+  });
+  await step("a second box is Printer 2, and a process the lab chose itself is never changed", async () => {
+    await page.click("#addMachineRow");
+    eq(await title(2), "Printer 2", "the second box's title");
+    await pick("#m-2-process", "SLA");
+    await pick("#m-2-machine", "HP MJF 4200");
+    return eq(await page.inputValue("#m-2-process"), "SLA", "the lab's own process");
+  });
+  await step("removing the first box renumbers the one left as Printer 1", async () => {
+    await page.click("#m-1-remove");
+    return eq(await title(2), "Printer 1", "the box left");
+  });
+  await step("the quality box gives an example", async () => {
+    eq(/ISO 9001/.test(await page.getAttribute("#qualityNotes", "placeholder")), true, "the example");
+    return eq(/Any standards you hold/.test(await page.textContent('label[for="qualityNotes"]')), true, "the hint");
+  });
+  clean(world, errors, "the printer boxes");
+  await context.close();
 }
 
 /* The membership beside the Host Agreement, the name line, and an edit as a
@@ -9302,6 +9353,7 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkFindD
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountDevice);
 /* The membership beside the terms and an edit as a change (plan 068) walk straight after the ship picker. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferPrinters);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountBoard) + 1, 0, walkTerms);
 /* The account page on the worker's months and the declaration page (plan 106) walk straight after the terms. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkTerms) + 1, 0, walkTermsSummary);

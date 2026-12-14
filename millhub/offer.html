@@ -50,7 +50,11 @@
   #listingForm .wm-card{border-radius:var(--radius-xl);box-shadow:none;border-color:var(--border);margin-bottom:14px}
   #listingForm .mrow{gap:18px 16px;padding:22px 20px 20px;margin-bottom:14px;background:var(--bg);border-color:var(--border)}
   #listingForm .mrow__rm{top:14px;right:16px}
-  #listingForm #addMachineRow{margin-top:2px}
+  #listingForm #addMachineRow{margin-top:2px;width:100%;justify-content:center;border:1px dashed var(--blue);color:var(--blue);background:var(--surface)}
+  #listingForm #addMachineRow:hover{background:rgba(0,92,200,.05)}
+  #listingForm #addMachineRow .material-symbols-outlined{font-size:20px}
+  #listingForm .lform-rows-hint{margin:-4px 0 16px;font-size:14.5px;line-height:1.55;color:var(--on-surface);max-width:none}
+  #listingForm .mrow__n{grid-column:1/-1;margin:0;font:600 15px/1.3 var(--font-display);color:#0E1626}
   #listingForm .lcommit{grid-template-columns:1fr;gap:22px}
   #listingForm .lmember{border:0;background:none;border-radius:0;padding:0}
   #listingForm .lmember .body{font-size:15px;margin-bottom:16px}
@@ -244,8 +248,8 @@ the database, is the only money-bearing surface.
       '/hub/assets/vocab.js',
       '/hub/assets/typeahead.js?v=20261114-095',
       '/hub/assets/world-map.js',
-      '/hub/assets/typed-numbers.js?v=20261214-joined',
-      '/hub/assets/listing-form.js?v=20261214-joined'
+      '/hub/assets/typed-numbers.js?v=20261214-printers',
+      '/hub/assets/listing-form.js?v=20261214-printers'
     ];
     (function next(i) {
       if (i >= srcs.length) { done(); return; }
