@@ -3156,12 +3156,22 @@ async function walkOfferCommit() {
       await page.waitForFunction(() => /ISO 9001/.test(document.getElementById("attr-certifications").closest(".field").textContent));
       return eq(await page.inputValue("#attr-certifications"), "", "the box is empty again");
     });
+    await step("the Quality section has a box for professional qualifications, after Certifications, with its example", async () => {
+      const ids = await page.$$eval("#listingForm .lsec input[id^='attr-']", (els) => els.map((e) => e.id));
+      eq(ids, ["attr-certifications", "attr-professional_qualifications"], "the two boxes, in order");
+      const label = await page.textContent('label[for="attr-professional_qualifications"]');
+      has(label, "Professional qualifications (optional)", "the label"); has(label, "such as C.Ped. (C)", "the example");
+      eq(await page.getAttribute("#attr-professional_qualifications", "maxlength"), "500", "the worker's limit");
+      await page.fill("#attr-professional_qualifications", "C.Ped. (C)");
+      if (SHOTS) await page.locator(".lsec:has(#attr-professional_qualifications)").screenshot({ path: join(SHOTS, "offer-qualifications.png") });
+    });
     await step("a material typed and not clicked is sent with the listing: no Enter, straight to the send button", async () => {
       await page.fill("#m-1-materials", "TPU 95A");
       await page.click("#listingSubmit");
       await until(() => posted(world).length > 0, "the POST");
       const body = posted(world)[0].body;
       eq(body.machines[0].materials, ["pa12_nylon12", "TPU 95A"], "the materials sent");
+      eq(body.attributes.professional_qualifications, "C.Ped. (C)", "the qualifications sent");
       return eq(body.attributes.certifications, ["ISO 9001"], "the certifications sent");
     });
     clean(world, errors, "the form with words typed and not clicked");
@@ -3773,6 +3783,10 @@ async function walkAccount() {
     eq(links.map((l) => l.text), ["Your site", "Waiting on you", "Introductions", "Declarations", "Fees and standing", "Education", "Account settings"], "the links");
     eq(links.filter((l) => l.dot).map((l) => l.text), ["Waiting on you"], "the dotted link");
     eq(new URL(links.at(-1).href, page.url()).pathname, "/hub/account/settings/", "where Account settings goes");
+  });
+  await step("the Education tile says it is coming soon and offers the waitlist (Jeff Lewis, 10 December 2026)", async () => {
+    eq((await page.textContent('#education [data-act="education"] .go')).trim(), "Coming soon: join the waitlist", "the button");
+    if (SHOTS) await page.locator("#education").screenshot({ path: join(SHOTS, "account-education.png") });
   });
   await step("the banner offers Edit account or add users, to the settings page, and no picture buttons", async () => {
     has(await page.textContent("#profile a.acct-edit"), "Edit account or add users", "the link");
@@ -5118,6 +5132,22 @@ async function walkBoard() {
     eq(/quarter/i.test(await page.textContent("#formContent")), false, "a sentence about reports");
     eq(termsReads(world), reads, "terms read for the code");
     eq(apiCalls(world, "POST /opportunities/code").map((c) => c.body), [{ id: "nx-2622" }], "the reveal");
+  });
+  /* Jeff Lewis (GOS Labs), 10 December 2026: a message to the desk says it was sent
+     and that the answer comes by email; there is no live chat. */
+  await step("Talk to the desk asks for a message, sends it, and says the reply comes by email", async () => {
+    await open(page);
+    const before = apiCalls(world, "POST /requests").length;
+    await page.click('button[onclick="talkToDesk()"]');
+    await page.waitForSelector("[data-np-send]", { state: "visible" });
+    has(await page.textContent('label[for="gNotes"]'), "Your message", "the box asks for the message");
+    await page.fill("#gNotes", "A question about the listing form.");
+    await page.click("[data-np-send]");
+    await until(() => apiCalls(world, "POST /requests").length === before + 1, "the message");
+    has(apiCalls(world, "POST /requests").slice(-1)[0].body.payload.notes, "A question about the listing form.", "the words sent");
+    await page.waitForFunction(() => /Message sent\./.test(document.body.textContent));
+    has(await page.textContent(".success"), "We'll reply by email", "the reply comes by email");
+    if (SHOTS) await page.locator(".success").screenshot({ path: join(SHOTS, "desk-message-sent.png") });
   });
   clean(world, errors, "the Opportunities Board");
   await context.close();
