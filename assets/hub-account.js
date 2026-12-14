@@ -653,11 +653,11 @@
     (termsFetch || loadPlatformTerms()).then(apply);
   }
 
-  function successCard(line, back) {
+  function successCard(line, back, title) {
     content().innerHTML = `
       <div class="success">
         <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
-        <h2>Received, in confidence.</h2>
+        <h2>${esc(title || 'Received, in confidence.')}</h2>
         <p>${esc(line)}</p>
         <div class="modal-actions" style="justify-content:center"><button class="btn btn-outline" data-np-done>${esc(back || 'Back to the hub')}</button></div>
       </div>`;
@@ -998,15 +998,19 @@
     if (!A.user) { A.afterSignIn = () => A.gate(action); if (typeof openSignIn === 'function') openSignIn(); return; }
     const u = A.user;
     const label = action.button || action.heading || 'Request the introduction';
+    /* Talk to the desk is a message, not a request (Jeff Lewis, GOS Labs, 10 December
+       2026): the box asks for it, and the card after it says it was sent and that the
+       answer comes by email. There is no live chat. */
+    const desk = action.heading === 'Talk to the desk';
     content().innerHTML = `
       ${action.brief_ref ? `<span class="ref">${esc(action.brief_ref)}</span>` : ''}
       <h2>${esc(action.heading || 'Ask us to introduce you')}</h2>
-      <p class="body">${esc(action.confirmLine || 'One click, and your profile travels with the request.')}</p>
+      <p class="body">${esc(action.confirmLine || (desk ? 'Your message goes to the NexPoint desk with your details below.' : 'One click, and your profile travels with the request.'))}</p>
       <div class="np-confirm">
         <p><strong>${esc(u.name)}</strong> · ${esc(u.company)}<br>${esc([u.town, u.country].filter(Boolean).join(', '))} · ${esc(u.email)}</p>
       </div>
       ${action.terms ? '<div data-np-terms></div>' : ''}
-      <div class="field full"><label for="gNotes">${esc(action.notesLabel || 'Anything specific? (optional)')}</label><textarea id="gNotes" placeholder="${esc(action.notesPlaceholder || 'Timing, volumes, the machine in question')}"></textarea></div>
+      <div class="field full"><label for="gNotes">${esc(action.notesLabel || (desk ? 'Your message' : 'Anything specific? (optional)'))}</label><textarea id="gNotes" placeholder="${esc(action.notesPlaceholder || (desk ? 'A question, or something that does not look right' : 'Timing, volumes, the machine in question'))}"></textarea></div>
       <p class="np-sign-error" data-np-gate-err style="display:none"></p>
       <div class="modal-actions"><button class="btn btn-primary" data-np-send>${esc(label)}</button></div>`;
     show();
@@ -1040,7 +1044,8 @@
       const d = await A.submitRequest(sent);
       if (d.ok) {
         if (terms && !terms.held) A.noteAccepted(terms.layer);
-        successCard(action.successLine || 'The NexPoint desk reads every request personally. Expect to hear within two working days.',
+        if (desk) successCard("We'll reply by email, usually within two working days.", action.backLabel, 'Message sent.');
+        else successCard(action.successLine || 'The NexPoint desk reads every request personally. Expect to hear within two working days.',
           action.backLabel);
         return;
       }

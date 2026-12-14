@@ -84,6 +84,11 @@
     print: [
       t('hp_mjf_5200', 'HP MJF 5200'),
       t('hp_mjf_4200', 'HP MJF 4200'),
+      /* HP's full Multi Jet Fusion range (David's email of 24 November 2026;
+         migration 0118): the 5400, 5600 and the new 1200 beside the two above. */
+      t('hp_mjf_5600', 'HP MJF 5600'),
+      t('hp_mjf_5400', 'HP MJF 5400'),
+      t('hp_mjf_1200', 'HP MJF 1200'),
       t('formlabs_fuse_1_plus', 'Formlabs Fuse 1+'),
       t('eos_p396', 'EOS P396'),
       t('sintratec_s2', 'Sintratec S2'),
@@ -106,6 +111,10 @@
     listing: [
       { key: 'certifications', label: 'Certifications', type: 'multiselect',
         options: ['ISO 13485', 'ISO 9001', 'MDR'], required: false },
+      /* Jeff Lewis (GOS Labs), 10 December 2026: the letters after a name,
+         such as C.Ped. (C). Migration 0118. */
+      { key: 'professional_qualifications', label: 'Professional qualifications', type: 'text',
+        options: null, required: false },
     ],
     /* Plan 055 (12 Oct 2026): capacity and the minimum order are machine
        attributes; the listing-level min_order_units is retired (0062). */

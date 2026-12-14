@@ -1590,7 +1590,9 @@
         '<button class="tile" type="button" data-act="education">' +
           '<h4>Education</h4>' +
           '<p>Quarterly webinars for the whole community, with the first courses opening soon.</p>' +
-          '<span class="go">Put me on the list</span>' +
+          /* Jeff Lewis (GOS Labs), 10 December 2026, could not tell Education was not open
+             yet: the button says so. */
+          '<span class="go">Coming soon: join the waitlist</span>' +
         '</button>' +
       '</div>');
   }

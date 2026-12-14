@@ -677,10 +677,16 @@
 
   /* ══════════════ the form ══════════════ */
 
+  /* A field's line of help, where the worker's definition carries none: the
+     qualifications box Jeff Lewis (GOS Labs) asked for on 10 December 2026
+     (migration 0118). */
+  const ATTR_HINTS = { professional_qualifications: 'The letters after your name, such as C.Ped. (C).' };
+
   function fieldsFor(defs, idFor) {
     return defs.map((def) => {
       const id = idFor(def.key);
-      const hint = def.hint ? '<span class="np-hint">' + esc(def.hint) + '</span>' : '';
+      const help = def.hint || ATTR_HINTS[def.key] || '';
+      const hint = help ? '<span class="np-hint">' + esc(help) + '</span>' : '';
       const label = '<label for="' + esc(id) + '">' + esc(def.label) +
         (def.required ? '' : ' (optional)') + hint + '</label>';
       if (def.type === 'boolean') {
@@ -699,6 +705,7 @@
          A fixed list does not invite typing (plan 095): only a field with no
          list of its own takes the host's own words. */
       return '<div class="field full">' + label + '<input id="' + esc(id) + '"' +
+        (def.type === 'text' ? ' maxlength="500"' : '') +
         (def.type === 'multiselect'
           ? ' placeholder="' + (Array.isArray(def.options) && def.options.length
             ? 'Select from the list' : 'Select from the list or type your own') + '"'
