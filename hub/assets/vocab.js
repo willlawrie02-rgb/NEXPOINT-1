@@ -4,8 +4,9 @@
    terms. The worker owns the list (`/vocab`, `/attributes`); the seed below
    is the same data as migration 0031 as corrected by 0033 (the print
    materials and the two services, 8 September), 0056 (Dye colours retired,
-   plan 045) and 0087 (the Mill Hub's materials, and each material's
-   device_type, which the seed also carries; plan 080), kept here so a page
+   plan 045), 0087 (the Mill Hub's materials, and each material's
+   device_type, which the seed also carries; plan 080) and 0117 (North America in three
+   parts: Canada, USA, and Mexico and Central America), kept here so a page
    still renders a full set of choices when the routes are not deployed yet
    or the network drops. Terms are canonical: never invent one here that the
    migrations do not have, or a listing and a search will stop matching. */
@@ -24,7 +25,10 @@
     t('uk', 'UK'),
     t('ireland', 'Ireland'),
     t('europe', 'Europe'),
-    t('north_america', 'North America'),
+    /* North America in three parts since migration 0117 (14 Dec 2026) */
+    t('canada', 'Canada'),
+    t('usa', 'USA'),
+    t('mexico_central_america', 'Mexico and Central America'),
     t('south_america', 'South America'),
     t('middle_east', 'Middle East'),
     t('africa', 'Africa'),

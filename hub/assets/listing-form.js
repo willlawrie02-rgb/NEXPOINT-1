@@ -95,8 +95,9 @@
     malta: 'europe', netherlands: 'europe', 'the netherlands': 'europe', norway: 'europe',
     poland: 'europe', portugal: 'europe', romania: 'europe', slovakia: 'europe',
     slovenia: 'europe', spain: 'europe', sweden: 'europe', switzerland: 'europe',
-    'united states': 'north_america', 'united states of america': 'north_america',
-    usa: 'north_america', canada: 'north_america', mexico: 'north_america',
+    /* North America in three parts since migration 0117 (14 Dec 2026) */
+    'united states': 'usa', 'united states of america': 'usa', usa: 'usa', us: 'usa', america: 'usa',
+    canada: 'canada', ca: 'canada', mexico: 'mexico_central_america',
     brazil: 'south_america', argentina: 'south_america', chile: 'south_america',
     colombia: 'south_america',
     'united arab emirates': 'middle_east', uae: 'middle_east',
@@ -109,6 +110,54 @@
   function regionForCountry(country) {
     const k = String(country == null ? '' : country).trim().toLowerCase().replace(/\s+/g, ' ');
     return k ? (COUNTRY_REGION[k] || null) : null;
+  }
+
+  /* ── the state or province (Jeff Lewis, GOS Labs, 10 Dec 2026) ───────
+     Asked in Canada and the USA only, where one town name can be in many
+     places ("there are many Londons"): it puts the lab on the map in the
+     right place and near the right seekers. A list, not free text, so the
+     map lookup always reads a real name. Elsewhere it is not asked and not
+     sent. */
+  const STATES = {
+    canada: { label: 'Province or territory', ask: 'Which province or territory is the site in?', names: [
+      'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick', 'Newfoundland and Labrador',
+      'Northwest Territories', 'Nova Scotia', 'Nunavut', 'Ontario', 'Prince Edward Island', 'Quebec',
+      'Saskatchewan', 'Yukon'] },
+    usa: { label: 'State', ask: 'Which state is the site in?', names: [
+      'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware',
+      'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa',
+      'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota',
+      'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey',
+      'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon',
+      'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah',
+      'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming'] },
+  };
+  /* 'canada', 'usa' or null: whether the country asks for a state. */
+  function stateKind(country) {
+    const r = regionForCountry(country);
+    return r === 'canada' || r === 'usa' ? r : null;
+  }
+  function stateOptions(kind, current) {
+    const names = (STATES[kind] && STATES[kind].names) || [];
+    const cur = String(current || '').trim();
+    /* a saved name the list does not hold (typed before the list existed)
+       stays on offer, chosen, rather than being dropped on an edit */
+    const extra = cur && names.every((n) => n.toLowerCase() !== cur.toLowerCase()) ? [cur] : [];
+    return '<option value="">Choose one</option>' + extra.concat(names).map((n) =>
+      '<option' + (n.toLowerCase() === cur.toLowerCase() ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+  }
+  /* Shows, hides and refills the box when the country changes, keeping the
+     name already chosen when the new list holds it. */
+  function syncStateField(country) {
+    const box = el('siteStateField'), sel = el('siteState');
+    if (!box || !sel) return;
+    const kind = stateKind(country);
+    box.hidden = !kind;
+    if (!kind) return;
+    if (box.getAttribute('data-kind') === kind) return;
+    box.setAttribute('data-kind', kind);
+    el('siteStateLabel').textContent = STATES[kind].label;
+    sel.innerHTML = stateOptions(kind, sel.value);
   }
 
   /* ── page state ───────────────────────────────────────────────────── */
@@ -489,7 +538,8 @@
       if (f === 'attr:process') return termLabel(vocab && vocab.processes, v) || 'none';
       const t = attrValueText(v); return t === '' ? 'none' : t;
     };
-    const labels = { address_line: 'Address', town: 'Town', postcode: 'Postcode', country: 'Country', ships_to: 'Ships to',
+    const labels = { address_line: 'Address', town: 'Town', state_province: 'State or province', postcode: 'Postcode',
+      country: 'Country', ships_to: 'Ships to',
       services: 'Services', quality_notes: 'Quality systems', materials: 'Materials', notes: 'Notes', count: 'How many',
       lead_time_days: 'Lead time', 'attr:monthly_capacity': 'Capacity', 'attr:min_order': 'Minimum order', 'attr:process': 'Process' };
     if (c.field === 'machine_added') return { label: 'New ' + noun, before: 'none', after: (c.after && c.after.name) || c.machine || '', unit: '' };
@@ -577,7 +627,7 @@
   function revisionSummary(rev) {
     if (!rev) return '';
     const rows = [];
-    const address = [rev.address_line, rev.town, rev.postcode, rev.country].filter(Boolean).join(', ');
+    const address = [rev.address_line, rev.town, rev.state_province, rev.postcode, rev.country].filter(Boolean).join(', ');
     if (address) rows.push(['Address', address]);
     const ships = (rev.ships_to || []).map((t) => termLabel(vocab && vocab.regions, t));
     if (ships.length) rows.push(['Ships to', ships.join(', ')]);
@@ -987,6 +1037,13 @@
       '<input id="sitePostcode" value="' + esc((rev && rev.postcode) || '') + '"></div>' +
       '<div class="field full"><label for="siteCountry">Country</label>' +
       '<input id="siteCountry" placeholder="Start typing"></div>' +
+      /* Canada and the USA only (14 Dec 2026); filled by syncStateField */
+      (function () {
+        const kind = stateKind((rev && rev.country) || u.country || '');
+        return '<div class="field" id="siteStateField"' + (kind ? ' data-kind="' + kind + '"' : ' hidden') + '>' +
+          '<label for="siteState" id="siteStateLabel">' + esc(kind ? STATES[kind].label : 'State or province') + '</label>' +
+          '<select id="siteState">' + (kind ? stateOptions(kind, rev && rev.state_province) : '') + '</select></div>';
+      })() +
       '</div></div>' +
 
       /* The map first (decision 17, plan 055): a click on a region ticks its
@@ -1048,6 +1105,7 @@
     TA.siteCountry = NPTypeahead.attach(el('siteCountry'), {
       options: countryOptions(), allowFree: true,
       value: (rev && rev.country) || u.country || '',
+      onChange: (v) => syncStateField(v),
     });
     wireAttrFields(listingDefs, (k) => 'attr-' + k, (rev && rev.attributes) || {});
 
@@ -1293,6 +1351,10 @@
     const town = val('siteTown');
     if (!town) return { error: 'Which town or city is the site in?', focus: 'siteTown' };
     if (!country) return { error: 'Which country is the site in?', focus: 'siteCountry' };
+    syncStateField(country);
+    const kind = stateKind(country);
+    const state = kind ? val('siteState') : '';
+    if (kind && !state) return { error: STATES[kind].ask, focus: 'siteState' };
 
     const shipsTo = chosen('shipsTo', 'region');
     if (!shipsTo.length) return { error: 'Tick at least one region you ship to.', focus: 'shipsTo' };
@@ -1340,6 +1402,7 @@
       attributes: readAttrFields(listingDefs, (k) => 'attr-' + k),
       machines: machines,
     };
+    if (state) payload.address.state = state;
     if (termsRequired && hostTerms && hostTerms.id) payload.terms_version_id = hostTerms.id;
     if (!editingLive && !billed && period) payload.billing_period = period;
     return { payload: payload };

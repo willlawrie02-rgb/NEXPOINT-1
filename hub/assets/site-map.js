@@ -8,7 +8,8 @@
    path; the tiles are the one outside request, and the privacy page says so. */
 (function () {
   'use strict';
-  var REGION_LABEL = { uk: 'UK', ireland: 'Ireland', europe: 'Europe', north_america: 'North America',
+  var REGION_LABEL = { uk: 'UK', ireland: 'Ireland', europe: 'Europe',
+    canada: 'Canada', usa: 'USA', mexico_central_america: 'Mexico and Central America',
     south_america: 'South America', middle_east: 'Middle East', africa: 'Africa', asia: 'Asia', oceania: 'Oceania' };
   var TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   var ATTRIB = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
