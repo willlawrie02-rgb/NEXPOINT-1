@@ -897,6 +897,8 @@
     const editing = !!live;
     editingLive = editing;
     const invited = !editing && invitedFirst(d);
+    /* Straight from setting the password (joined=1, assets/hub-account.js). */
+    const justJoined = !editing && /(?:^|[?&])joined=1(?:&|$)/.test(location.search);
     const listingDefs = (vocab && vocab.attributes && vocab.attributes.listing) || [];
     const regions = (vocab && vocab.regions) || [];
     const services = (vocab && vocab.services) || [];
@@ -909,6 +911,8 @@
     const extraRegions = chosenRegions.filter((t) => regionTerms.indexOf(t) === -1);
 
     body().innerHTML =
+      (justJoined ? '<p class="body lform-joined" role="status"><strong>Your password is set and your account is ready.</strong> ' +
+        'Last step: fill in this form. It takes about five minutes.</p>' : '') +
       /* The note opens on the site's name alone (Will, 4 December 2026): no
          "Listing", and no email address, which the lab knows and the bar shows. */
       '<p class="body lform-intro"><strong>' + esc(u.company || 'Your site') + '</strong>, ' +
