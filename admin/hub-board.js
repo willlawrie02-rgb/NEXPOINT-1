@@ -893,7 +893,7 @@ const partyB=i=>i.hub==='opportunities'&&i.org_b?boardParty(i,i.org_b)
 
 /* No monthly capacity here since plan 055: it is a machine attribute, read
    by machineLines() and summed by capacityOf(). */
-const REV_FIELDS=[['address_line','Address'],['town','Town'],['postcode','Postcode'],
+const REV_FIELDS=[['address_line','Address'],['town','Town'],['state_province','State or province'],['postcode','Postcode'],
   ['country','Country'],['ships_to','Ships to'],['services','Services'],
   ['quality_notes','Quality notes'],['attributes','Attributes']];
 
