@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the account dashboard.
+/* NexPoint - the account dashboard.
    One page, six sections, one GET /account/summary. The logo, the reader's
    own details and the account's users live on the settings page
    (hub/account/settings/, people.js); this page only reads the logo. Every section owns its
@@ -16,10 +16,11 @@
     print: 'https://printhub.nexpoint.co.uk/offer.html',
     mill: 'https://millhub.nexpoint.co.uk/offer.html',
   };
-  /* The door with the four hub cards: where an account that has done nothing
-     yet is sent (plan 046, record B2). Spelt as the page's own links spell
-     it, so the Go to the Global Portal button and this line land in one place. */
-  var HUB_DOOR = '../index.html';
+  /* The home page, with the four areas' doors: where an account that has
+     done nothing yet is sent (plan 046, record B2; plan 110, the old door
+     page retired). Spelt as the page's own Go to the home page button
+     spells it, so the two land in one place. */
+  var HUB_DOOR = '/';
 
   /* The four steps every introduction walks, in order, the same for seekers and
      providers. CHAIN_AT is the step being waited on; introduced and every later
@@ -1711,7 +1712,7 @@
         '<p class="body" style="margin-bottom:22px">Introductions, declarations and your host standing, all in one place once you are signed in.</p>' +
         '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">' +
           '<button class="btn btn-primary" type="button" data-act="signin">Sign in</button>' +
-          '<button class="btn btn-outline" type="button" data-act="join">Create your hub account</button>' +
+          '<button class="btn btn-outline" type="button" data-act="join">Create your NexPoint account</button>' +
         '</div>' +
       '</div>');
   }
@@ -1760,7 +1761,7 @@
         ? '<p>We keep the records until ' + esc(fmtDate(c.retention_until)) + ', then delete them.</p>'
         : '<p>We keep the records for six years after the last invoice raised for the account, or for six years from closure if there was none, then delete them.</p>',
       c.reopen === false
-        ? '<p>This account was also removed from the portal by NexPoint, so it cannot be reopened from here. Email ' + HELLO + ' if you were not expecting this.</p>'
+        ? '<p>This account was also removed from the hubs by NexPoint, so it cannot be reopened from here. Email ' + HELLO + ' if you were not expecting this.</p>'
         : '<div class="modal-actions" style="margin-top:14px"><button class="btn btn-primary acct-btn-sm" type="button" data-act="reopen" id="reopenGo">Reopen your account</button></div>',
       '<p class="acct-msg" id="closedMsg" hidden></p>',
     ];
@@ -2271,7 +2272,7 @@
       '<div class="approved__inbox">' + ms('mail') + '<span><b>Check your email inbox.</b> We have sent one email to you both, with each other\'s details. Reply to all to carry on.</span></div>' +
       '<button class="btn btn-primary" type="button" data-act="approved-close">Back to my account' + ms('arrow_forward') + '</button>' +
       '<p class="approved__small">' + (first ? esc(first) + ', please declare ' : 'Please declare ') + esc(whose) +
-        ' orders on your hub account page each month, which keeps your listing in good standing.</p>' +
+        ' orders on your account page each month, which keeps your listing in good standing.</p>' +
     '</div>';
     box.hidden = false;
     document.documentElement.classList.add('np-approved-open');

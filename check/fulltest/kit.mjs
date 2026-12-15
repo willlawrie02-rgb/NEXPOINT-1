@@ -119,7 +119,7 @@ async function answer(ctx, w, id, { accept, ref, seeker, host, named = "" }) {
       const lead = await text(w.page, "#approved .approved__lead").catch(() => "");
       const small = await text(w.page, "#approved .approved__small").catch(() => "");
       if (!lead.toLowerCase().includes(`you and ${named.trim().toLowerCase()} have been introduced.`)) late = `the notice reads ${JSON.stringify(lead)}, expected it to name ${named}`;
-      else if (!/please declare .+ orders on your hub account page each month/i.test(small)) late = `the notice's small print reads ${JSON.stringify(small.slice(0, 160))}, expected the line about declaring each month`;
+      else if (!/please declare .+ orders on your account page each month/i.test(small)) late = `the notice's small print reads ${JSON.stringify(small.slice(0, 160))}, expected the line about declaring each month`;
       await w.page.click('#approved [data-act="approved-close"]');
       await w.page.locator("#approved").waitFor({ state: "hidden", timeout: 10000 })
         .catch(() => differs("Back to my account, on the notice", "the notice stayed", "the account page again"));

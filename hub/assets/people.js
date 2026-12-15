@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the account settings page (plan 052, wave 3; plan
+/* NexPoint - the account settings page (plan 052, wave 3; plan
    055, decisions 25 and 26). Three sections: "Logo", the account's mark,
    shown on the account page to everyone who signs in to it; "You", the
    signed-in user's own details with an edit form and the email change; and
@@ -384,8 +384,8 @@
     'still payable. The fee on work for customers already introduced carries on until its period ends: five years from the ' +
     'first order for an introduction on a hub, or the period we agreed in writing for one on the board. Your monthly ' +
     'declaration carries on with it, and you can still sign in to declare and to see your statements. Everything else on ' +
-    'the portal closes to you.';
-  var SEEKER_TEXT = 'Closing ends your use of the portal. Your open requests close. Introductions already made stay on record.';
+    'NexPoint closes to you.';
+  var SEEKER_TEXT = 'Closing ends your use of NexPoint. Your open requests close. Introductions already made stay on record.';
   var BOTH_TEXT = 'We keep the account\'s records for six years after the last invoice raised for it, or for six years from ' +
     'today if there was none, and then delete them. You can reopen the account at any time before then.';
   function nameMatches(typed, name) {
@@ -408,7 +408,7 @@
       return;
     }
     fill('closing',
-      head('visibility_off', 'Closing your account', 'Closing ends your use of the portal; the records are kept for six years after the last invoice, and you can reopen at any time before then.') +
+      head('visibility_off', 'Closing your account', 'Closing ends your use of NexPoint; the records are kept for six years after the last invoice, and you can reopen at any time before then.') +
       '<div class="modal-actions" style="margin-top:0">' +
         '<button class="btn btn-outline acct-btn-sm" type="button" data-act="close-open">Close this account</button>' +
       '</div>');

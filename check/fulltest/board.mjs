@@ -240,38 +240,39 @@ async function deskAdded(ctx, id, person) {
   return company ? `made ${name}, at ${company.trim()}, in Contacts` : `made ${name} in Contacts, with no company`;
 }
 
-// ================================================================ 1.4 the portal door's desk form
+// ================================================================ 1.4 the home page's desk form
+/* Plan 110 (15 December 2026): the Global Portal page and its desk form are
+   gone; the desk form a stranger meets is the home page's Talk to the desk.
+   It also sends a best-effort copy through Web3Forms, as it does for anyone. */
 const door = {
-  id: "board.door", title: "The portal door's desk form, as a stranger, to the admin's Desk", pass: "computer",
+  id: "board.door", title: "The home page's desk form, as a stranger, to the admin's Desk", pass: "computer",
   needs: ["seeker"],
   from: "action list 1.4; the Desk steps need the admin, and Add to Contacts finishes at the engine's next run",
   steps: [
-    { id: "form", once: true, does: "A stranger opens Talk to the desk on the portal door and sends it (\"ZZ Full Test Desk …\")",
-      shows: "\"Received, in confidence.\"; the desk notice",
+    { id: "form", once: true, does: "A stranger fills in Talk to the desk on the home page and sends it (\"ZZ Full Test Desk …\")",
+      shows: "\"Thanks, message received.\"; the desk notice",
       run: async (ctx) => {
         const m = made(ctx), stamp = stampOf(ctx);
         m.company = `ZZ Full Test Desk ${stamp}`;
         m.name = "ZZ Full Test Desk";
         m.email = tagged(acct(ctx, "seeker").email, `desk-${stamp.toLowerCase()}`);
-        m.notes = `${MARK} ${stamp}: a test question to the desk from the portal door, please ignore.`;
+        m.notes = `${MARK} ${stamp}: a test question to the desk from the home page, please ignore.`;
         mustBeZZ(m.company, "the company on the desk form");
         const w = ctx.lastWindow = await windowFor(ctx, "stranger");
-        await go(w.page, `${APEX}/hub/`);
-        await w.page.locator(`button[onclick*="Talk to the desk"]`).first().click();
-        await w.page.locator("#introOverlay.open #introContent form").waitFor({ state: "visible" });
-        await w.page.fill("#iName", m.name);
-        await w.page.fill("#iCompany", m.company);
-        await w.page.fill("#iEmail", m.email);
-        await w.page.fill("#iWhere", "Leeds, United Kingdom");
-        await w.page.fill("#iNotes", m.notes);
+        await go(w.page, `${APEX}/#book`);
+        await w.page.locator("#bookForm").waitFor({ state: "visible" });
+        await w.page.fill("#f-name", m.name);
+        await w.page.fill("#f-email", m.email);
+        await w.page.fill("#f-company", m.company);
+        await w.page.fill("#f-notes", m.notes);
         const sent = w.page.waitForResponse((r) => r.url() === `${API}/requests` && r.request().method() === "POST", { timeout: 30000 });
-        await w.page.click("#introContent button[type=submit]");
+        await w.page.click("#confirmBtn");
         if ((await sent).ok()) ctx.did();
-        await see(w.page, "#introContent .success", "Received, in confidence.", "after sending the desk form", 30000);
-        if (ctx.mail.s.desk) ctx.mail.expect("Desk notice: a question from the portal door", ctx.mail.s.desk, `User request: a desk enquiry from ${m.company}`);
+        await see(w.page, "#bookCard .confirmed", "Thanks, message received.", "after sending the desk form", 30000);
+        if (ctx.mail.s.desk) ctx.mail.expect("Desk notice: a question from the home page", ctx.mail.s.desk, `User request: a desk enquiry from ${m.company}`);
         return `sent as ${m.email}`;
       } },
-    { id: "row", does: "Admin, Desk: the stranger's conversation", shows: "Its row, \"DESK-…\", sent through Talk to the desk on the portal's home page, with the message",
+    { id: "row", does: "Admin, Desk: the stranger's conversation", shows: "Its row, \"DESK-…\", sent through the intro-call form on the home page, with the message",
       run: async (ctx) => {
         const m = made(ctx);
         if (isOurs(m.email)) skip(OURS_WHY);
@@ -279,7 +280,7 @@ const door = {
         const w = await deskOpen(ctx, m.thread);
         if (!same(await deskName(w), m.company)) throw new Refused("refused: the conversation is not the ZZ stranger's");
         await see(w.page, ".thread-head", /DESK-\d{4}/, "the conversation's reference");
-        await see(w.page, ".thread-head", "the NexPoint Global Portal's home page", "where it came from");
+        await see(w.page, ".thread-head", "the intro-call form on the home page", "where it came from");
         await see(w.page, ".msgs", m.notes, "the stranger's message");
         ctx.left.push(`the Desk conversation from ${m.company}`);
       } },

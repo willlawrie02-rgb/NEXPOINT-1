@@ -15,8 +15,8 @@ async function ensure(ctx, role) {
   const w = ctx.lastWindow = await windowFor(ctx, role);
   if (w.proved) return "already signed in";
   if (!m[`${role}Registered`]) {
-    await go(w.page, `${APEX}/hub/?signin=1`);
-    await w.page.locator("#signOverlay.open").waitFor({ state: "visible" });
+    await go(w.page, `${APEX}/?signin=1`);
+    await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible" });
     await w.page.fill("#sEmail", a.email);
     await w.page.fill("#sPass", a.password);
     await w.page.click("#signContent button[type=submit]");
@@ -28,7 +28,7 @@ async function ensure(ctx, role) {
     /* No such account yet: a person registers it (the human check refuses an automated browser).
        Its password is chosen from the link, so it must meet the live rule before anyone registers. */
     if (passwordProblem(a.password)) throw new Refused(`refused: the ${role}'s password in the settings ${passwordProblem(a.password)}, so the confirmation page would refuse it; run "npm run fulltest -- --setup --fresh" before registering`);
-    await registerByHand(ctx, { url: `${APEX}/hub/?join=1`, what: `the ZZ ${role} account`, fields: [
+    await registerByHand(ctx, { url: `${APEX}/?join=1`, what: `the ZZ ${role} account`, fields: [
       ["Your name", a.company], ["Company", a.company], ["Email", a.email],
       ["Country", ctx.settings.new_account.country || "United Kingdom"], ["Town", ctx.settings.new_account.town || "Leeds"]] });
     m[`${role}Registered`] = true;

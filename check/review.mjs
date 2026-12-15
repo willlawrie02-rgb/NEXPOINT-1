@@ -102,6 +102,18 @@ function returnCheck(file, fnName, call) {
     ["nexpoint.co.uk", "http://localhost:8080/anything", false],
     ["nexpoint.co.uk", "http://127.0.0.1:8080/anything", false],
     ["localhost", "http://localhost:8080/hub/account.html", true],
+    // Plan 110: a hand-made link is refused whatever it tries. Plain http is
+    // refused off a local preview, and so is any scheme but https, a foreign
+    // host, a look-alike host and a host hidden behind a user name.
+    ["nexpoint.co.uk", "http://printhub.nexpoint.co.uk/find.html", false],
+    ["nexpoint.co.uk", "javascript:alert(document.cookie)", false],
+    ["nexpoint.co.uk", "JaVaScRiPt:alert(1)//https://nexpoint.co.uk/", false],
+    ["nexpoint.co.uk", "data:text/html,<script>alert(1)</script>", false],
+    ["nexpoint.co.uk", "//example.com/", false],
+    ["nexpoint.co.uk", "https://nexpoint.co.uk.example.com/", false],
+    ["nexpoint.co.uk", "https://evilnexpoint.co.uk/", false],
+    ["nexpoint.co.uk", "https://nexpoint.co.uk@example.com/", false],
+    ["nexpoint.co.uk", "  javascript:alert(1)", false],
   ];
   for (const [host, ret, allowed] of cases) {
     const got = run(host, ret);
@@ -110,7 +122,19 @@ function returnCheck(file, fnName, call) {
   }
 }
 returnCheck("hub/confirm.html", "safeReturnTo", "safeReturnTo()");
+returnCheck("hub/reset.html", "safeReturnTo", "safeReturnTo()");
 returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
+returnCheck("hub/index.html", "safe", "safe(ret)");
+// Plan 110: the two link landings and the forwarding page follow a return only
+// through that rule, never by reading the address themselves.
+{
+  for (const [file, fn] of [["hub/confirm.html", "safeReturnTo"], ["hub/reset.html", "safeReturnTo"], ["hub/index.html", "safe"]]) {
+    const t = read(file).replace(/<!--[\s\S]*?-->/g, "");
+    const reads = (t.match(/get\('return'\)/g) || []).length;
+    if (reads !== 1) fail(`${file}: reads the return address ${reads} times; once, inside ${fn} (plan 110)`);
+    else if (!new RegExp("function " + fn + "\\([^)]*\\)\\s*\\{[^}]*get\\('return'\\)|\\b" + fn + "\\(\\w+\\.get\\('return'\\)\\)").test(t)) fail(`${file}: reads the return address outside ${fn} (plan 110)`);
+  }
+}
 
 // ---------------------------------------------------------------- the password rule
 // Plan 093 (14 November 2026): the two pages that take a password say and
@@ -500,12 +524,15 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     if (!body) fail("hub/assets/invite.js: join was not found (plan 104, R7-25)");
     else if (guard < 0 || lock < 0 || guard > lock) fail("hub/assets/invite.js: join does not leave when a send is already in flight (plan 104, R7-25)");
   }
-  // (d) The sign-in box gets its form back each time it opens: a card is put
-  // up through signShowCard, which keeps the form's own nodes.
+  // (d) The sign-in box gets its form back each time it opens. Since plan 110
+  // the box is the account module's, and it draws the form afresh each time
+  // it opens, so a card that stood in its place never leaves it half wired.
   {
-    const portal = read("hub/assets/portal.js");
-    if (!portal.includes("signFormNodes")) fail("hub/assets/portal.js: the sign-in form's nodes are not kept while a card stands in their place (plan 104, R7-25)");
-    if (portal.includes("getElementById('signContent').innerHTML =")) fail("hub/assets/portal.js: a card is written straight over the sign-in form (plan 104, R7-25)");
+    const ha = read("assets/hub-account.js");
+    if (!/A\.openSignIn = function \(\) \{[\s\S]{0,500}?content\(\)\.innerHTML = `\s*<div id="signContent">/.test(ha))
+      fail("assets/hub-account.js: openSignIn does not draw the sign-in form afresh (plan 104, R7-25; plan 110)");
+    const portalCode = read("hub/assets/portal.js").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+    if (/signContent|signOverlay/.test(portalCode)) fail("hub/assets/portal.js: draws a sign-in box of its own again; the account module's is the one (plan 110)");
   }
 
   // R7-18: a paused or hidden account is not offered buttons the worker always
@@ -609,17 +636,21 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     }
   }
 
-  // R7-26: the Global Portal's front page may be listed by search engines
-  // (the D29 gate is met at the launch). Every other hub page keeps noindex.
+  // R7-26: the front page may be listed by search engines (the D29 gate is
+  // met at the launch). Since plan 110 (15 December 2026) that is the home
+  // page alone: the old Global Portal address forwards to it, noindex, with
+  // its canonical there. Every hub page keeps noindex.
   {
+    if (/<meta\b[^>]*name="robots"[^>]*noindex/.test(read("index.html"))) fail("index.html: the front page carries noindex (plan 104, R7-26)");
     const door = read("hub/index.html");
-    if (/<meta\b[^>]*name="robots"/.test(door)) fail("hub/index.html: the front page still carries a robots meta (plan 104, R7-26)");
+    if (!/<meta\b[^>]*name="robots"[^>]*noindex/.test(door)) fail("hub/index.html: the forwarding page is not noindex (plan 110)");
     const canon = [...door.matchAll(/<link\b[^>]*rel="canonical"[^>]*>/g)];
-    if (canon.length !== 1) fail(`hub/index.html: ${canon.length} canonical links, want exactly one (plan 104, R7-26)`);
+    if (canon.length !== 1) fail(`hub/index.html: ${canon.length} canonical links, want exactly one (plan 110)`);
     else {
       const href = (canon[0][0].match(/\bhref="([^"]*)"/) || [])[1] || "";
-      if (href !== "https://nexpoint.co.uk/hub/") fail(`hub/index.html: the canonical address is "${href}", want https://nexpoint.co.uk/hub/ (plan 104, R7-26)`);
+      if (href !== "https://nexpoint.co.uk/") fail(`hub/index.html: the canonical address is "${href}", want https://nexpoint.co.uk/ (plan 110)`);
     }
+    if (/nexpoint\.co\.uk\/hub\/</.test(read("sitemap.xml"))) fail("sitemap.xml: still lists the old Global Portal address (plan 110)");
     for (const page of [
       "hub/account/index.html", "hub/account/settings/index.html",
       "printhub/index.html", "printhub/find.html", "printhub/offer.html",
@@ -667,7 +698,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   // read on the hub's pages or in the scripts that draw them, and the account
   // page reads no list of them from the summary.
   for (const f of [DASH, DECL, FIND, "hub/assets/listing-form.js", "hub/assets/match-map.js", "hub/assets/portal.js", "assets/hub-account.js",
-    "hub/account/index.html", "hub/account/declare/index.html", "hub/account/settings/index.html", "hub/index.html",
+    "hub/account/index.html", "hub/account/declare/index.html", "hub/account/settings/index.html",
     "printhub/index.html", "printhub/find.html", "printhub/offer.html", "millhub/index.html", "millhub/find.html", "millhub/offer.html"]) {
     const t = f.endsWith(".js") ? code(read(f)) : read(f).replace(/<!--[\s\S]*?-->/g, "");
     if (/strike/i.test(t)) fail(`${f}: says "strike"; a host is never shown one (plan 106, D27)`);
@@ -691,7 +722,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     "'You and ' + esc(company) + ' have been introduced.'",
     "<b>Check your email inbox.</b> We have sent one email to you both, with each other\\'s details. Reply to all to carry on.",
     "', please declare '",
-    " orders on your hub account page each month, which keeps your listing in good standing.",
+    " orders on your account page each month, which keeps your listing in good standing.",
     "Back to my account",
   ]) {
     if (!dash.includes(want)) fail(`${DASH}: the "Introduction approved" notice is missing ${want} (plan 106, CONTRACT 4)`);
@@ -770,7 +801,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     for (const want of wants) if (!t.includes(want)) fail(`${f}: missing ${want} (plan 106, W5)`);
   }
   // W4: no hub page promises that a seeker's name is kept back.
-  for (const page of ["printhub/index.html", "millhub/index.html", "printhub/find.html", "millhub/find.html", "hub/index.html"]) {
+  for (const page of ["printhub/index.html", "millhub/index.html", "printhub/find.html", "millhub/find.html"]) {
     const m = read(page).replace(/<!--[\s\S]*?-->/g, "").match(/keeps? your name back|your name is (?:never|not) (?:shown|shared)|without (?:your|a) name/i);
     if (m) fail(`${page}: says "${m[0]}"; the site a seeker picks sees its company's name (plan 106, D12)`);
   }

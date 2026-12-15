@@ -114,12 +114,12 @@ for (const p of pages) {
   // Will's Q7 (6 Oct): the preferential pricing line is off the offer page.
   if (/Preferential pricing/.test(read("printhub/offer.html"))) fail("printhub/offer.html: still promises preferential pricing (plan 045)");
   // Will, 2 Nov 2026: no founding member offer, so no founding wording on any page a visitor or member sees.
-  for (const p of ["hub/index.html", "hub/account/index.html", "hub/assets/portal.js", "hub/assets/dashboard.js",
+  for (const p of ["hub/account/index.html", "hub/assets/portal.js", "hub/assets/dashboard.js",
     "printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html", "index.html"]) {
     if (/founding/i.test(read(p))) fail(`${p}: still says "founding" (Will, 2 Nov 2026)`);
   }
   // Plan 050: the site promises no fixed price per pair while that is an open point (nexpoint.md).
-  for (const p of ["hub/index.html", "printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
+  for (const p of ["printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
     if (/standard network price/i.test(read(p))) fail(`${p}: promises a "standard network price" nobody has set (plan 050)`);
   }
   // Both offer pages are one centred column since 4 December 2026 (Will): the introduction above
@@ -129,7 +129,7 @@ for (const p of pages) {
   }
   if (/Type and press Enter/.test(read("hub/assets/find.js"))) fail('hub/assets/find.js: still says "Type and press Enter" (plan 045)');
   // Will's ruling of 6 Oct (evening): "the twenty" leaves the hub pages; the recognition lines stay.
-  for (const p of ["hub/index.html", "printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
+  for (const p of ["printhub/index.html", "printhub/offer.html", "millhub/index.html", "millhub/offer.html"]) {
     if (/\btwenty\b/i.test(read(p))) fail(`${p}: still counts "the twenty" (Will, 6 Oct)`);
   }
 }
@@ -159,7 +159,7 @@ for (const p of pages) {
   // the same base that page uses for the hub stylesheet (vendored: no CDN in
   // the loading path).
   if (!ha.includes("NPSiteMap")) fail("the site map is not wired (plan 046)");
-  for (const p of ["hub/index.html", "hub/account/index.html", "printhub/index.html", "printhub/find.html",
+  for (const p of ["hub/account/index.html", "printhub/index.html", "printhub/find.html",
     "printhub/offer.html", "millhub/index.html", "millhub/find.html", "millhub/offer.html", "opportunities/index.html"]) {
     const t = read(p);
     for (const want of ["vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js", "assets/site-map.js"]) {
@@ -179,7 +179,7 @@ for (const p of pages) {
 // ---------------------------------------------------------------- plan 046: the third hub is named like the other two
 // "Opportunities Board" (Will, 6 October 2026, Q3), in both bars of every page
 // that names 3D Print Hub and Mill Hub beside it.
-for (const p of ["hub/index.html", "hub/account/index.html", "printhub/index.html", "printhub/find.html",
+for (const p of ["hub/account/index.html", "printhub/index.html", "printhub/find.html",
   "printhub/offer.html", "millhub/index.html", "millhub/find.html", "millhub/offer.html", "opportunities/index.html"]) {
   // The board's own footer list may say Opportunities; the two bars may not.
   const bars = read(p).replace(/<footer[\s\S]*$/, "");
@@ -220,6 +220,42 @@ for (const p of ["hub/index.html", "hub/account/index.html", "printhub/index.htm
       if (/^\s*\/\//.test(line)) continue;
       for (const lit of line.match(/(['"`])(?:(?!\1)[^\\\n]|\\.)*\1/g) || []) {
         if (lit.includes(" ") && OLD.test(lit)) fail(`${p}: copy says "${lit.match(OLD)[0]}" in ${lit.slice(0, 60)} (${why})`);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the names, 15 December 2026 (plan 110)
+// Will, 15 December 2026: there is no Global Portal. There is NexPoint, one
+// NexPoint account, and four areas (the 3D Print Hub, the Mill Hub, the
+// Opportunities Board and Education); "hubs" are the two hubs alone. "Global
+// Portal", "hub account" and "portal" may not come back in anything a visitor
+// reads: visible page copy, titles, descriptions and labels, and the string
+// literals that read as copy in the shared scripts. URLs, paths, CSS classes,
+// keys and the portal@ address keep their spelling.
+{
+  const GONE = /\bGlobal Portal\b|\bhub accounts?\b|(?<![\w./@#-])portal(?![\w@./-])/i;
+  const why = "plan 110: NexPoint, one NexPoint account, the four areas";
+  for (const p of pages) {
+    const raw = read(p);
+    const text = raw
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<[^>]*>/g, " ");
+    const m = text.match(GONE);
+    if (m) fail(`${p}: visible copy says "${m[0]}" (${why})`);
+    for (const attr of raw.match(/(?:<title>[^<]*<\/title>|\b(?:content|aria-label|alt|placeholder|title)="[^"]*")/g) || []) {
+      const a = attr.match(GONE);
+      if (a) fail(`${p}: ${attr.slice(0, 50)}... says "${a[0]}" (${why})`);
+    }
+  }
+  for (const p of scripts) {
+    const src = read(p).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const line of src.split("\n")) {
+      if (/^\s*\/\//.test(line)) continue;
+      for (const lit of line.match(/(['"`])(?:(?!\1)[^\\\n]|\\.)*\1/g) || []) {
+        if (lit.includes(" ") && GONE.test(lit)) fail(`${p}: copy says "${lit.match(GONE)[0]}" in ${lit.slice(0, 60)} (${why})`);
       }
     }
   }
@@ -281,11 +317,13 @@ for (const p of ["hub/index.html", "hub/account/index.html", "printhub/index.htm
 }
 
 // ---------------------------------------------------------------- plan 046: the account page
-// The account page sends a new account to the Global Portal as its one next
-// step and cross-sells nothing (record B1, B2).
+// The account page sends a new account to the four areas as its one next
+// step and cross-sells nothing (record B1, B2). Since plan 110 (15 December
+// 2026) the button is Go to the home page, where the four areas' doors are.
 {
   const page = read("hub/account/index.html");
-  if (!page.includes('id="goHub"')) fail("hub/account/index.html: no Go to the Global Portal button (plan 046)");
+  if (!/id="goHub" href="\/"/.test(page)) fail("hub/account/index.html: no Go to the home page button at / (plan 046, plan 110)");
+  if (!/var HUB_DOOR = '\/';/.test(read("hub/assets/dashboard.js"))) fail("hub/assets/dashboard.js: HUB_DOOR is not the home page (plan 110)");
   if (page.includes('id="more"')) fail("hub/account/index.html: More of the network is gone (plan 046)");
   const dash = read("hub/assets/dashboard.js");
   if (/More of the network|renderMore|loadBriefs|HUB_TILE|opportunities\/briefs/.test(dash)) fail("hub/assets/dashboard.js: the cross-sell is gone (plan 046)");
@@ -298,7 +336,7 @@ for (const p of ["hub/index.html", "hub/account/index.html", "printhub/index.htm
 // and the old portal redirect are left out. And a link or button that carries
 // an aria-label hides its icon from assistive technology, or a screen reader
 // user hears "lock Global Portal" where the label says "Global Portal".
-const NO_DESCRIPTION = new Set(["hub/accept.html", "hub/confirm.html", "hub/email.html", "hub/invite.html", "hub/reset.html", "portal/index.html", "sign/index.html"]);
+const NO_DESCRIPTION = new Set(["hub/index.html", "hub/accept.html", "hub/confirm.html", "hub/email.html", "hub/invite.html", "hub/reset.html", "portal/index.html", "sign/index.html"]);
 const unescape = (t) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 for (const p of pages) {
   const t = read(p);
@@ -405,21 +443,16 @@ for (const p of pages) {
     if (real && Math.abs(w / h - real[0] / real[1]) > 0.01) fail(`${p}: <img src="${src}"> is sized ${w}x${h} but the file is ${real[0]}x${real[1]} (wrong shape)`);
   }
 }
-{
-  const door = read("hub/index.html");
-  const firstCard = door.match(/<img\b[^>]*src="assets\/img\/print-hub-printers\.jpg"[^>]*>/);
-  if (firstCard && !/fetchpriority="high"/.test(firstCard[0])) fail('hub/index.html: the first hub card image should carry fetchpriority="high"');
-  const thirdCard = door.match(/<img\b[^>]*src="assets\/img\/product-hub\.jpg"[^>]*>/);
-  if (thirdCard && !/loading="lazy"/.test(thirdCard[0])) fail('hub/index.html: the third hub card sits below the first screen and should be lazy');
-}
 
 // ---------------------------------------------------------------- the hub stylesheet
 for (const p of pages.filter((x) => x.startsWith("printhub/") || x.startsWith("millhub/"))) {
   const t = read(p);
   if (/insertAdjacentHTML\([^)]*portal\.css/.test(t)) fail(`${p}: the hub stylesheet is injected by a script (it should be a static link)`);
-  const css = t.indexOf('<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css">');
+  const sheet = t.match(/<link rel="stylesheet" href="https:\/\/nexpoint\.co\.uk\/hub\/assets\/portal\.css\?v=([\w.-]+)">\s*<link rel="stylesheet" href="https:\/\/nexpoint\.co\.uk\/hub\/assets\/account\.css\?v=([\w.-]+)">/);
+  const css = sheet ? sheet.index : -1;
   const font = t.indexOf("https://fonts.googleapis.com/css2");
-  if (css < 0) fail(`${p}: no static link to the hub stylesheet`);
+  if (css < 0) fail(`${p}: no static link to the hub stylesheet, by version, with the account module's sheet straight after it (plan 110)`);
+  else if (sheet[1] !== sheet[2]) fail(`${p}: portal.css is at ${sheet[1]} and account.css at ${sheet[2]}; they move together (plan 110)`);
   else if (font >= 0 && css > font) fail(`${p}: the hub stylesheet link should come before the font links`);
   if (!/window\.NP_APEX\s*=/.test(t)) fail(`${p}: window.NP_APEX is gone (portal.js needs it)`);
 }
@@ -511,38 +544,54 @@ for (const p of pages) {
 }
 
 // ---------------------------------------------------------------- the land mask
-// Plan 055: hub/assets/world-map.js carries its own copy of portal.js's land
-// mask (the pair map and the world map are drawn from the same coastline),
-// so a correction to one must land in both. The two LAND literals are
-// compared byte for byte.
+// Plan 055: hub/assets/world-map.js carries its own copy of the land mask
+// (the pair map and the world map are drawn from the same coastline), so a
+// correction to one must land in both. portal.js held the other copy until
+// plan 110 retired the Global Portal page and its globe; the home page's
+// globe holds it now. The two LAND literals are compared with their spacing
+// set aside (the home page's is indented inside its script).
 {
   const landOf = (rel) => {
     const t = read(rel);
     const i = t.indexOf("const LAND = [");
     if (i < 0) return null;
-    // the matching "];" : the first "\n];" after the opening, since the rows are one per line
-    const j = t.indexOf("\n];", i);
-    return j < 0 ? null : t.slice(i, j + 3);
+    // the matching "];" : the first "];" after the opening, since no row holds one
+    const j = t.indexOf("];", i);
+    return j < 0 ? null : t.slice(i, j + 2).replace(/\s+/g, "");
   };
-  const a = landOf("hub/assets/portal.js"), b = landOf("hub/assets/world-map.js");
-  if (!a) fail("hub/assets/portal.js: the LAND array was not found (plan 055)");
+  const a = landOf("index.html"), b = landOf("hub/assets/world-map.js");
+  if (!a) fail("index.html: the LAND array was not found (plan 055)");
   if (!b) fail("hub/assets/world-map.js: the LAND array was not found (plan 055)");
-  if (a && b && a !== b) fail("hub/assets/world-map.js: its LAND mask differs from hub/assets/portal.js's; the two copies must stay identical (plan 055)");
+  if (a && b && a !== b) fail("hub/assets/world-map.js: its LAND mask differs from the home page's; the two copies must stay identical (plan 055)");
+  if (/const LAND = \[/.test(read("hub/assets/portal.js"))) fail("hub/assets/portal.js: carries a land mask again; its globe left with the Global Portal page (plan 110)");
+  // The find page and the listing form read portal.js's REGIONS map as a
+  // global for their country lists; it stays when the globe goes (plan 110).
+  for (const f of ["hub/assets/find.js", "hub/assets/listing-form.js"]) {
+    if (/\bmap = REGIONS\b/.test(read(f)) && !/^const REGIONS = \{/m.test(read("hub/assets/portal.js")))
+      fail(`hub/assets/portal.js: no longer defines REGIONS, which ${f} reads for its country list (plan 110)`);
+  }
 }
 
-// ---------------------------------------------------------------- the door asks for its sheet and script by version
-// 13 October 2026: the hub door's hero was rebuilt (the globe gives way to the
-// film) and a browser that still held the four-hour-old stylesheet drew the
-// new markup unstyled. The door therefore names a version on portal.css and
-// portal.js, the same one on both, so the page and the files it was written
-// against always arrive together.
+// ---------------------------------------------------------------- the old addresses forward (plan 110)
+// 15 December 2026: the Global Portal page is gone. Its address forwards, so
+// old emails and links still land: ?signin=1&return=<page> to that page with
+// its sign-in box, ?join= and ?signin=1 to the home page, anything else to the
+// home page. It is noindex with its canonical at the home page, carries no
+// account module and no film, and follows a return only to a NexPoint host.
+// The older /portal/ address forwards to the home page too.
 {
-  const door = read("hub/index.html");
-  const css = door.match(/href="assets\/portal\.css\?v=([\w.-]+)"/);
-  const js = door.match(/src="assets\/portal\.js\?v=([\w.-]+)"/);
-  if (!css) fail("hub/index.html: portal.css is not asked for by version (assets/portal.css?v=...)");
-  if (!js) fail("hub/index.html: portal.js is not asked for by version (assets/portal.js?v=...)");
-  if (css && js && css[1] !== js[1]) fail(`hub/index.html: portal.css is at version ${css[1]} and portal.js at ${js[1]}; they move together`);
+  const fwd = read("hub/index.html");
+  if (!/<meta name="robots" content="noindex/.test(fwd)) fail("hub/index.html: the forwarding page is not noindex (plan 110)");
+  if (!fwd.includes('<link rel="canonical" href="https://nexpoint.co.uk/">')) fail("hub/index.html: the forwarding page's canonical is not the home page (plan 110)");
+  for (const want of ["location.replace(", "q.get('signin') === '1'", "q.get('join')", "searchParams.set('signin', '1')", "/\\.nexpoint\\.co\\.uk$/"]) {
+    if (!fwd.includes(want)) fail(`hub/index.html: the forwarding page is missing ${want} (plan 110)`);
+  }
+  const fwdLive = fwd.replace(/<!--[\s\S]*?-->/g, "");
+  for (const gone of ["hub-account.js", "portal.js", "portal.css", "data-film-tags", "signOverlay"]) {
+    if (fwdLive.includes(gone)) fail(`hub/index.html: the forwarding page still carries ${gone} (plan 110)`);
+  }
+  const old = read("portal/index.html");
+  if (!old.includes("https://nexpoint.co.uk/") || /\/hub\//.test(old.replace(/<!--[\s\S]*?-->/g, ""))) fail("portal/index.html: does not forward to the home page (plan 110)");
 }
 
 // ---------------------------------------------------------------- one version of a shared script on every page
@@ -554,7 +603,7 @@ for (const p of pages) {
 // A page that asks for either with no version is left alone here (tagging
 // every shared file everywhere is the audit's finding 10a-04, after launch).
 {
-  for (const file of ["hub-account.js", "vocab.js"]) {
+  for (const file of ["hub-account.js", "vocab.js", "portal.css", "portal.js", "account.css"]) {
     const seen = new Map();
     for (const p of pages) {
       const re = new RegExp(file.replace(".", "\\.") + "\\?v=([\\w.-]+)", "g");
@@ -585,6 +634,15 @@ for (const p of pages) {
     if (versions.size > 1) fail(`the plan 106 scripts are asked for at ${versions.size} versions: ` +
       [...versions].map(([v, xs]) => `${v} (${[...new Set(xs)].join(", ")})`).join("; ") + ". One version everywhere.");
   }
+  // Plan 110: the account module draws its box from account.css, so every page
+  // that loads hub-account.js loads the sheet too, at the same version.
+  for (const p of pages) {
+    const js = read(p).match(/hub-account\.js\?v=([\w.-]+)/);
+    if (!js) continue;
+    const css = read(p).match(/account\.css\?v=([\w.-]+)/);
+    if (!css) fail(`${p}: loads hub-account.js but not hub/assets/account.css (plan 110)`);
+    else if (css[1] !== js[1]) fail(`${p}: account.css is at ${css[1]} and hub-account.js at ${js[1]}; they move together (plan 110)`);
+  }
   /* comments name the file too, so they are set aside before the look for a bare one */
   const bare = pages.filter((p) => /hub-account\.js(?!\?v=)/.test(read(p).replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1")));
   for (const p of bare) fail(`${p}: hub-account.js is asked for with no version`);
@@ -598,7 +656,8 @@ for (const p of pages) {
   const sandbox = { window: {}, document: { querySelectorAll: () => [] } };
   vm.runInNewContext(read("assets/film-tags.js"), sandbox);
   const films = sandbox.window.NP_FILM_TAGS;
-  const FILM_PAGES = { home: "index.html", portal: "hub/index.html", print: "printhub/index.html", mill: "millhub/index.html", opportunities: "opportunities/index.html" };
+  if (films.portal) fail("assets/film-tags.js: still carries the Global Portal film's tags (plan 110, D12)");
+  const FILM_PAGES = { home: "index.html", print: "printhub/index.html", mill: "millhub/index.html", opportunities: "opportunities/index.html" };
   const HOSTS = { "nexpoint.co.uk": "", "printhub.nexpoint.co.uk": "printhub", "millhub.nexpoint.co.uk": "millhub", "opportunities.nexpoint.co.uk": "opportunities" };
   const landsOn = (page, href) => {
     const u = new URL(href, `https://nexpoint.co.uk/${page}`);
@@ -632,7 +691,7 @@ for (const p of pages) {
   // R7-01: a reset asked for an unconfirmed address now sends the confirmation
   // link, so the three pages that speak after "Forgotten your password?" say
   // "a link to set your password", which is true of both kinds of account.
-  for (const p of ["hub/assets/portal.js", "opportunities/index.html", "hub/reset.html"]) {
+  for (const p of ["assets/hub-account.js", "opportunities/index.html", "hub/reset.html"]) {
     if (read(p).includes("a reset link is on its way")) fail(`${p}: still says "a reset link is on its way"; the words are "a link to set your password is on its way" (plan 102, R7-01)`);
   }
   // R7-02: a first listing sent back for changes says one thing everywhere:
@@ -652,7 +711,7 @@ for (const p of pages) {
   for (const p of pages) {
     if (read(p).includes("matched to your profile")) fail(`${p}: still says "matched to your profile" (plan 102, R7-04)`);
   }
-  if (!read("hub/index.html").includes('id="signCreate"')) fail('hub/index.html: the sign-in box has no id="signCreate" button (plan 102, R7-04)');
+  if (!read("assets/hub-account.js").includes('id="signCreate"')) fail('assets/hub-account.js: the wall\'s sign-in box has no id="signCreate" button (plan 102, R7-04; plan 110)');
   // R7-06: change of email is limited to five requests a day for each
   // sign-in; the worker's word for the sixth is too_many_today, and the
   // settings page has a sentence for it.
@@ -662,8 +721,8 @@ for (const p of pages) {
       if (!people.includes(want)) fail(`hub/assets/people.js: missing "${want}" (plan 102, R7-06)`);
     }
   }
-  // R7-07: the launch posts give nexpoint.co.uk/hub. The door and the three
-  // hub pages carry the tags that make LinkedIn, Teams, WhatsApp or email draw
+  // R7-07: the launch posts gave nexpoint.co.uk/hub, which forwards to the home
+  // page since plan 110. The home page and the three hub pages carry the tags that make LinkedIn, Teams, WhatsApp or email draw
   // the NexPoint picture and a summary, as the home page always has. Each
   // page's preview is its own title and description, word for word, so a page
   // whose title or description changes must change its preview with it. A new
@@ -671,7 +730,6 @@ for (const p of pages) {
   {
     const PREVIEW = {
       "index.html": "https://nexpoint.co.uk/",
-      "hub/index.html": "https://nexpoint.co.uk/hub/",
       "printhub/index.html": "https://printhub.nexpoint.co.uk/",
       "millhub/index.html": "https://millhub.nexpoint.co.uk/",
       "opportunities/index.html": "https://opportunities.nexpoint.co.uk/",
