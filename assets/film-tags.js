@@ -16,20 +16,20 @@ window.NP_FILM_TAGS = {
     { from: 113.06, label: 'Request an intro call', href: '#book' },
   ] },
   /* The 3D Print Hub (v3, the film the page plays) */
-  print: { length: 89.67, tags: [
-    { from: 21.97, to: 37.09, label: 'Offer 3D print capacity', href: 'offer.html' },
-    { from: 41.8, to: 60.6, label: 'Find 3D print capacity', href: 'find.html' },
-    { from: 61.06, to: 80.42, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 80.98, label: 'Find 3D print capacity', href: 'find.html' },
-    { from: 80.98, label: 'Offer 3D print capacity', href: 'offer.html' },
+  print: { length: 85.23, tags: [
+    { from: 17.54, to: 32.66, label: 'Offer 3D print capacity', href: 'offer.html' },
+    { from: 37.37, to: 56.17, label: 'Find 3D print capacity', href: 'find.html' },
+    { from: 56.63, to: 75.99, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
+    { from: 76.55, label: 'Find 3D print capacity', href: 'find.html' },
+    { from: 76.55, label: 'Offer 3D print capacity', href: 'offer.html' },
   ] },
   /* The Mill Hub (v3) */
-  mill: { length: 84.83, tags: [
-    { from: 30.64, to: 47.8, label: 'Find milled capacity', href: 'find.html' },
-    { from: 48.14, to: 62.1, label: 'Offer milling capacity', href: 'offer.html' },
-    { from: 62.95, to: 74.91, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 75.76, label: 'Find milled capacity', href: 'find.html' },
-    { from: 75.76, label: 'Offer milling capacity', href: 'offer.html' },
+  mill: { length: 80.43, tags: [
+    { from: 26.24, to: 43.4, label: 'Find milled capacity', href: 'find.html' },
+    { from: 43.74, to: 57.7, label: 'Offer milling capacity', href: 'offer.html' },
+    { from: 58.55, to: 70.51, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
+    { from: 71.36, label: 'Find milled capacity', href: 'find.html' },
+    { from: 71.36, label: 'Offer milling capacity', href: 'offer.html' },
   ] },
   /* The Opportunities Board (v1) */
   opportunities: { length: 91.93, tags: [
