@@ -1208,24 +1208,29 @@
   function owes(m) {
     return !!m && (m.state === 'open' || m.state === 'not_declared') && (!Array.isArray(m.due) || m.due.length > 0);
   }
-  function monthToDeclare(months) { return (months || []).filter(owes)[0] || null; }
+  /* Every month still to send, oldest first: the worker lists months newest first, and a
+     month missed earlier keeps its own row and button until it is sent (R7-27, task 354). */
+  function monthsToDeclare(months) { return (months || []).filter(owes).reverse(); }
+  function monthToDeclare(months) { return monthsToDeclare(months)[0] || null; }
   function declareHref(m) { return DECLARE_PAGE + '?period=' + encodeURIComponent(m.period); }
   function introsWord(n) { return Number(n) === 1 ? 'One line for your introduction.' : 'One line for each of your ' + n + ' introductions.'; }
   function declareButton(m) {
     return '<a class="btn btn-primary acct-btn-sm acct-declare" href="' + esc(declareHref(m)) + '">Declare ' + esc(fmtPeriod(m.period)) + ms('arrow_forward') + '</a>';
   }
   function renderMonthsDeclarations(d, s, months) {
-    var m = monthToDeclare(months);
+    var owed = monthsToDeclare(months);
     var body;
-    if (m) {
-      var by = dayOf(m.declare_by, 'long');
-      var when = m.state === 'not_declared'
-        ? (by ? 'Overdue. It was due by ' + by + '.' : 'Overdue.')
-        : (by ? 'Open now. Declare by ' + by + '.' : 'Open now.');
-      var n = Array.isArray(m.due) ? m.due.length : 0;
-      body = '<div class="acct-row acct-declare-row"><div class="acct-row__meta"><b>' + esc(fmtPeriod(m.period)) + '</b>' +
-        '<span>' + esc(when + (n ? ' ' + introsWord(n) : '')) + '</span></div>' +
-        '<div class="acct-row__actions">' + declareButton(m) + '</div></div>';
+    if (owed.length) {
+      body = owed.map(function (m) {
+        var by = dayOf(m.declare_by, 'long');
+        var when = m.state === 'not_declared'
+          ? (by ? 'Overdue. It was due by ' + by + '.' : 'Overdue.')
+          : (by ? 'Open now. Declare by ' + by + '.' : 'Open now.');
+        var n = Array.isArray(m.due) ? m.due.length : 0;
+        return '<div class="acct-row acct-declare-row"><div class="acct-row__meta"><b>' + esc(fmtPeriod(m.period)) + '</b>' +
+          '<span>' + esc(when + (n ? ' ' + introsWord(n) : '')) + '</span></div>' +
+          '<div class="acct-row__actions">' + declareButton(m) + '</div></div>';
+      }).join('');
     } else {
       var last = months.filter(function (x) { return x && x.state && x.state !== 'open' && x.state !== 'not_declared'; })[0];
       body = last

@@ -8825,6 +8825,13 @@ async function walkPlan106() {
     c.querySelectorAll(".material-symbols-outlined").forEach((x) => x.remove());
     return c.textContent.replace(/\s+/g, " ").trim();
   }, selector);
+  /* Every month still to send, one row each, oldest first (R7-27, task 354). */
+  const declareRows = (page) => page.$$eval("#declarations .acct-declare-row", (rs) => rs.map((r) => {
+    const say = (n) => { const c = n.cloneNode(true); c.querySelectorAll(".material-symbols-outlined").forEach((x) => x.remove());
+      return c.textContent.replace(/\s+/g, " ").trim(); };
+    const a = r.querySelector("a.acct-declare");
+    return [say(r.querySelector(".acct-row__meta")), a ? say(a) : "", a ? a.getAttribute("href") : ""];
+  }));
   const neverSays = async (page, what) => {
     const text = await page.evaluate(() => document.body.innerText);
     for (const bad of [/undefined/, /\bNaN\b/, /\bnull\b/, /strike/i, /\[object/]) {
@@ -8923,13 +8930,13 @@ async function walkPlan106() {
     });
     await step("Declarations is one button to the declaration page: no form, no earlier list, no Keep what I sent (D5)", async () => {
       await page.waitForSelector("#declarations:not([hidden]) a.acct-declare");
-      eq(await reads(page, "#declarations .acct-declare-row .acct-row__meta"), "October 2026Open now. Declare by 15 November 2026. One line for each of your 3 introductions.", "the row");
-      eq(await reads(page, "#declarations a.acct-declare"), "Declare October 2026", "the button");
-      eq(await page.getAttribute("#declarations a.acct-declare", "href"), "declare/?period=2026-10", "where it goes");
+      eq(await declareRows(page), [["April 2026Overdue. It was due by 15 May 2026. One line for each of your 2 introductions.", "Declare April 2026", "declare/?period=2026-04"],
+        ["October 2026Open now. Declare by 15 November 2026. One line for each of your 3 introductions.", "Declare October 2026", "declare/?period=2026-10"]],
+        "one row for each month still to send, oldest first, each with its own button (R7-27)");
       eq(await page.locator("#declarations input, #declarations select, #declarations .decl-table, #declarations [data-act]").count(), 0, "a form on the account page");
       eq((await page.textContent("#declarations")).includes("Earlier declarations"), false, "the earlier list");
       const acts = await page.$$eval("#waiting .acct-action", (els) => els.map((e) => [e.querySelector("span:nth-child(2)").textContent.trim(), e.getAttribute("href")]));
-      eq(acts, [["Answer 1 introduction", "#intro-1030"], ["Send your declaration for October 2026", "declare/?period=2026-10"]], "Waiting on you");
+      eq(acts, [["Answer 1 introduction", "#intro-1030"], ["Send your declaration for April 2026, now overdue", "declare/?period=2026-04"]], "Waiting on you: the oldest month first (R7-27)");
     });
     await step("Fees and standing is a block a month, each with its state, and never the word strike (D27)", async () => {
       await page.waitForSelector("#fees:not([hidden]) .stmt");
@@ -9394,7 +9401,7 @@ async function walkPlan106() {
         eq(await page.$$eval("#declarations .acct-sub", (els) => els.map((e) => e.textContent.trim())), ["Opportunities Board"], "the board's heading");
         eq(await page.locator("#intro-2001 .intro-title").count(), 0, "the new card on a board row (D18)");
         const acts = await page.$$eval("#waiting .acct-action", (els) => els.map((e) => e.querySelector("span:nth-child(2)").textContent.trim()));
-        eq(acts, ["Answer 1 introduction", "Send your declaration for October 2026", "Send your Opportunities Board declaration for October 2026"], "Waiting on you");
+        eq(acts, ["Answer 1 introduction", "Send your declaration for April 2026, now overdue", "Send your Opportunities Board declaration for October 2026"], "Waiting on you");
       });
       clean(mixed, errors, "the host that also sells through the board");
       await context.close();
@@ -9419,9 +9426,10 @@ async function walkPlan106() {
       await step("with the board's line in the worker's months: one button, no board card, and the line named by its reference alone (D18)", async () => {
         await page.waitForSelector("#declarations a.acct-declare");
         eq(await page.locator('#declarations [data-act="decl-submit"]').count(), 0, "a board card beside the button");
-        eq(await reads(page, "#declarations .acct-declare-row .acct-row__meta"), "October 2026Open now. Declare by 15 November 2026. One line for each of your 4 introductions.", "the row");
+        eq(await declareRows(page), [["April 2026Overdue. It was due by 15 May 2026. One line for each of your 2 introductions.", "Declare April 2026", "declare/?period=2026-04"],
+          ["October 2026Open now. Declare by 15 November 2026. One line for each of your 4 introductions.", "Declare October 2026", "declare/?period=2026-10"]], "the rows");
         const acts = await page.$$eval("#waiting .acct-action", (els) => els.map((e) => e.querySelector("span:nth-child(2)").textContent.trim()));
-        eq(acts, ["Answer 1 introduction", "Send your declaration for October 2026"], "Waiting on you");
+        eq(acts, ["Answer 1 introduction", "Send your declaration for April 2026, now overdue"], "Waiting on you");
         await page.click('#fees .stmt[data-state="awaiting_payment"] summary');
         const rows = await page.$$eval('#fees .stmt[data-state="awaiting_payment"] tbody tr td:first-child', (tds) => tds.map((td) => td.textContent.replace(/\s+/g, " ").trim()));
         eq(rows[rows.length - 1], "INTRO-2001 Opportunities Board", "the board's line in the statement");
