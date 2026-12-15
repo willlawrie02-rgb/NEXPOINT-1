@@ -257,12 +257,15 @@
 
   const TICK_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg>';
 
-  function renderSuccess() {
+  /* `day` (Will, 14 December 2026): the start date a lab that found the
+     form by itself was given, in the long form, or '' for none. */
+  function renderSuccess(day) {
     body().innerHTML =
       '<div class="success">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
       '<h2>Thank you.</h2>' +
-      '<p>Received. Nothing is listed until we have checked it; you will get an email when it is live.</p>' +
+      '<p>Received. Nothing is listed until we have checked it; you will get an email when it is live.' +
+      (day ? ' Once it is approved, your membership starts on ' + esc(day) + ' and nothing is charged before then.' : '') + '</p>' +
       '<div class="modal-actions" style="justify-content:center">' +
       '<a class="btn btn-outline" href="' + ACCOUNT_URL + '">Go to your account</a></div>' +
       '</div>';
@@ -669,7 +672,10 @@
       '<div class="notice-warn notice-warn--block" id="listingLockNotice"><span>' +
       (d.live
         ? 'Under review. Your listing stays as it is until we have approved these changes; you can edit again once we have.'
-        : 'Under review. NexPoint checks every listing personally; you can edit again once it is approved.') +
+        : 'Under review. NexPoint checks every listing personally; you can edit again once it is approved.' +
+          /* Will, 14 December 2026: a lab that found the form by itself
+             reads the start date it was given, as an invited lab does. */
+          (longDay(d.paid_from) ? ' Once we approve it, your membership starts on ' + longDay(d.paid_from) + ' and nothing is charged before then.' : '')) +
       '</span></div>' +
       liveBlock +
       '<div class="lsec"><div class="lsec__h">' +
@@ -834,6 +840,11 @@
           longDay(d.paid_from) + ' and nothing is charged before then.'
         : invitedFirst(d)
         ? 'Choose one. Your listing goes live when you send this form, and you pay your first invoice on the next step.'
+        /* Will, 14 December 2026: a lab that found the form by itself is
+           given the same start date while it is in force. */
+        : longDay(d && d.paid_from)
+        ? 'Choose one. We check every listing before it goes live. Once we approve yours, your membership starts on ' +
+          longDay(d.paid_from) + ' and nothing is charged before then.'
         : 'Choose one. Nothing is charged until we approve your listing.') + '</span>';
   }
   /* The base service is fixed (Will, 6 Oct): every host prints or mills, so
@@ -1493,7 +1504,7 @@
         setReviewLine(true);
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
         renderGoingLive(lastPay, null, true, payload.billing_period || '');
-      } else renderSuccess();
+      } else renderSuccess(longDay(d && d.paid_from));
       return;
     }
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = orig; }
