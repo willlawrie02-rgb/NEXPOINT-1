@@ -94,6 +94,25 @@
   .acct-notice{border:1px solid rgba(229,72,77,.28);background:rgba(229,72,77,.06);border-radius:var(--radius-lg);padding:12px 15px;font-size:13.5px;color:#0E1626;margin-top:14px}
   .acct-notice a{color:var(--blue);font-weight:600}
 
+  /* ── Complete your profile (15 December 2026) ── */
+  .acct-setup{border:1px solid rgba(0,92,200,.22);border-radius:var(--radius-lg);background:rgba(0,92,200,.04);padding:16px 18px 6px;margin-top:18px}
+  .acct-setup__head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px;margin-bottom:6px}
+  .acct-setup__head h3{font:600 15px/1.3 var(--font-display);color:#0E1626;margin:0}
+  .acct-setup__count{font:600 12px/1 var(--font-body);color:var(--blue);font-variant-numeric:tabular-nums}
+  .acct-setup__list{list-style:none;margin:0;padding:0}
+  .acct-setup__item{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid rgba(0,92,200,.12)}
+  .acct-setup__item:first-child{border-top:none}
+  .acct-setup__tick{font-size:22px;color:rgba(14,22,38,.32);flex-shrink:0}
+  .acct-setup__item.is-done .acct-setup__tick{color:var(--green)}
+  .acct-setup__ring{width:18px;height:18px;margin:2px;border:2px solid rgba(14,22,38,.28);border-radius:50%;flex-shrink:0;box-sizing:border-box}
+  .acct-setup__text{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+  .acct-setup__text b{font:600 14px/1.35 var(--font-body);color:#0E1626}
+  .acct-setup__item.is-done .acct-setup__text b{color:var(--on-surface-var)}
+  .acct-setup__text span{font-size:13px;line-height:1.5;color:var(--on-surface-var)}
+  .acct-setup__done{font:600 12px/1 var(--font-body);color:#3d6a0e}
+  .acct-setup .acct-link{white-space:nowrap}
+  @media (max-width:560px){.acct-setup__item{flex-wrap:wrap}.acct-setup .acct-link{margin-left:34px}}
+
   /* ── rows, lists and cards ── */
   .acct-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;border:1px solid var(--border-card);border-radius:var(--radius-lg);background:var(--surface);padding:16px 18px;margin-bottom:10px}
   .acct-row__meta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 260px}

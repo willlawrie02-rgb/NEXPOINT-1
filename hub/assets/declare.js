@@ -214,6 +214,7 @@
 
   function drawForm(d, month, due) {
     view.month = month;
+    view.oddOk = false;
     view.sentHubs = {};
     var hubs = {};
     due.forEach(function (r) { if (r.hub) hubs[r.hub] = true; });
@@ -266,7 +267,11 @@
       '<div class="decl-confirm" id="declConfirm" hidden>' +
         '<p>Nothing came through any introduction in ' + esc(short) + '? Send a nil return.</p>' +
         '<div class="decl-confirm__go"><button class="btn btn-primary" type="button" data-act="nil-send">Send a nil return</button>' +
-        '<button class="btn btn-outline" type="button" data-act="nil-back">Go back</button></div></div>');
+        '<button class="btn btn-outline" type="button" data-act="nil-back">Go back</button></div></div>' +
+      '<div class="decl-confirm decl-odd" id="declOdd" hidden>' +
+        '<p id="declOddText"></p>' +
+        '<div class="decl-confirm__go"><button class="btn btn-primary" type="button" data-act="odd-send">Send it as it is</button>' +
+        '<button class="btn btn-outline" type="button" data-act="odd-back">Check the figures</button></div></div>');
     recalc();
     /* A seller holding no current Host Agreement accepts it here before its
        first line (plan 078), as on the account page. A closed account is
@@ -317,6 +322,49 @@
   /* A line with nothing to charge: ticked "No revenue", or a value of nil. */
   function isNil(l) { return l.none || l.pennies === 0; }
 
+  /* Will, 15 December 2026 (Chris on the iOrthotics call: an extra zero, with
+     no check): a month whose value in a currency is more than three times
+     this host's usual month is asked about before it goes. The usual month is
+     the average of its last three sent months with a value in that currency;
+     a first month has nothing to compare against. The engine holds the
+     month's invoice by the same rule (money_handlers.unusual_amounts) and the
+     desk's Money page says why: the three change together. */
+  var UNUSUAL_TIMES = 3, UNUSUAL_LOOKBACK = 3;
+  function unusualIn(lines) {
+    var months = ((view.summary || {}).declarations || {}).months;
+    if (!Array.isArray(months) || !view.month) return [];
+    var earlier = months.filter(function (m) { return m && m.period < view.month.period && !openState(m); })
+      .sort(function (a, b) { return a.period < b.period ? 1 : a.period > b.period ? -1 : 0; });
+    var now = {};
+    lines.forEach(function (l) { if (!isNil(l) && l.pennies != null) now[l.currency] = (now[l.currency] || 0) + l.pennies; });
+    return Object.keys(now).sort().map(function (c) {
+      var past = earlier.map(function (m) {
+        var t = (Array.isArray(m.totals) ? m.totals : []).filter(function (x) { return x && x.currency === c; })[0];
+        return t ? Math.round(Number(t.value) * 100) || 0 : 0;
+      }).filter(function (v) { return v > 0; }).slice(0, UNUSUAL_LOOKBACK);
+      if (!past.length) return null;
+      var usual = Math.round(past.reduce(function (a, v) { return a + v; }, 0) / past.length);
+      return now[c] > UNUSUAL_TIMES * usual ? { currency: c, value: now[c], usual: usual, months: past.length } : null;
+    }).filter(Boolean);
+  }
+  function oddWords(odd) {
+    return odd.map(function (u) {
+      return cash(u.value, u.currency) + ' is about ' + Math.round(u.value / u.usual) + ' times your usual month (' +
+        cash(u.usual, u.currency) + ' on average over your last ' + (u.months === 1 ? 'month' : u.months + ' months') + ')';
+    }).join('; ') + '. Is that right? A slip such as an extra zero is easy to make. If it is right, send it: we look at an unusual month before we invoice it.';
+  }
+  function showOdd(odd) {
+    el('declOddText').textContent = oddWords(odd);
+    el('declFoot').hidden = true;
+    el('declOdd').hidden = false;
+    var back = document.querySelector('[data-act="odd-back"]');
+    if (back) back.focus();
+  }
+  function hideOdd() {
+    if (el('declOdd')) el('declOdd').hidden = true;
+    if (el('declFoot')) el('declFoot').hidden = false;
+  }
+
   /* One body per hub (C11: a host on both hubs declares every introduction
      on one page) with only the lines above nil: a "No revenue" line is left
      out of lines (a stored nil line would count as trading) and named in
@@ -356,6 +404,8 @@
       if (go) go.focus();
       return;
     }
+    var odd = unusualIn(r.lines);
+    if (odd.length && !view.oddOk) { showOdd(odd); return; }
     send(r.lines);
   }
 
@@ -365,6 +415,8 @@
     if (b) { b.disabled = on; b.textContent = on ? 'Sending…' : 'Send this declaration'; }
     var n = document.querySelector('[data-act="nil-send"]');
     if (n) { n.disabled = on; n.textContent = on ? 'Sending…' : 'Send a nil return'; }
+    var o = document.querySelector('[data-act="odd-send"]');
+    if (o) { o.disabled = on; o.textContent = on ? 'Sending…' : 'Send it as it is'; }
     Array.prototype.forEach.call(document.querySelectorAll('#declCard input, #declCard select'), function (x) {
       if (x.closest('#declTerms')) return;
       if (on) x.disabled = true;
@@ -407,6 +459,7 @@
 
   function backFromConfirm() {
     if (el('declConfirm')) el('declConfirm').hidden = true;
+    if (el('declOdd')) el('declOdd').hidden = true;
     if (el('declFoot')) el('declFoot').hidden = false;
   }
 
@@ -470,6 +523,8 @@
       if (c) c.disabled = t.checked;
     }
     if (el('declMsg') && !el('declMsg').hidden) say('');
+    /* A figure changed after the question: it is asked again on send. */
+    if (view.oddOk || (el('declOdd') && !el('declOdd').hidden)) { view.oddOk = false; hideOdd(); }
     recalc();
   }
   function onClick(e) {
@@ -480,6 +535,8 @@
     if (act === 'decl-send') { gate(trySend); return; }
     if (act === 'nil-send') { gate(function () { send(readLines()); }); return; }
     if (act === 'nil-back') { backFromConfirm(); var s = el('declSend'); if (s) s.focus(); return; }
+    if (act === 'odd-send') { view.oddOk = true; gate(trySend); return; }
+    if (act === 'odd-back') { hideOdd(); var f = document.querySelector('#declCard input[data-field="value"]:not([disabled])'); if (f) f.focus(); return; }
   }
   /* No number on this page moves under the mouse wheel: the values are text
      boxes, and a focused number box anywhere gives its focus up first. */
