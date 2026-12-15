@@ -320,7 +320,9 @@
   function checkoutUrl(u) {
     return typeof u === 'string' && u.indexOf('https://checkout.stripe.com/') === 0 ? u : '';
   }
-  const CARD_NOTE = 'Card payments are taken securely by Stripe.';
+  /* Will, 15 December 2026 (task 623): Stripe may show a lab outside the UK the
+     price in its own currency, the conversion its own; the line says so. */
+  const CARD_NOTE = 'Card payments are taken securely by Stripe. Outside the UK, the card page may show this in your own currency; we receive £100.';
   const SETUP_FAILED = 'That did not work. Open your account page and try again from there.';
   function setupDoneLine(day) {
     return 'Your card is set up. Your first payment of £100 is taken on ' + day + '.';

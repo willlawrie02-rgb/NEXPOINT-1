@@ -802,7 +802,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
     "This is taking longer than usual. We will email you as soon as it is live.",
     "d.going_live !== true", "'&invoice=1'",
     "Your membership is £100 a month, paid by card.", "Set up your monthly card payment", 'id="goingLiveCard"',
-    "Card payments are taken securely by Stripe.", "Open your account page",
+    "Card payments are taken securely by Stripe.", "Outside the UK, the card page may show this in your own currency; we receive £100.", "Open your account page",
     // a yearly lab is told its invoice is being emailed (8 December 2026)
     "' is being emailed to you. '", "'You can also pay it from your account page: choose View invoice and pay.'",
     'id="goingLiveEmailed"',
