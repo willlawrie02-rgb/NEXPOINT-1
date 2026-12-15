@@ -4492,6 +4492,101 @@ async function walkAccount() {
    logo really draws without reaching past the stubs. */
 const PIXEL_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const PIXEL_URL = `data:image/png;base64,${PIXEL_PNG}`;
+/* Complete your profile (Will, 15 December 2026; the GOS Labs call of 10
+   December): a host's logo, its site on the map and a colleague, each ticked
+   from what the page reads, and the card gone once all three are done. */
+async function walkProfileSetup() {
+  area = "The account page (Complete your profile)";
+  const reads = (page, selector) => page.evaluate((s) => {
+    const n = document.querySelector(s);
+    return n ? n.textContent.replace(/\s+/g, " ").trim() : "";
+  }, selector);
+  const bothSizes = async (page, name, selector) => {
+    if (!SHOTS) return;
+    for (const [size, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 375, height: 760 }]]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => document.fonts && document.fonts.ready);
+      if (selector) await page.locator(selector).first().evaluate((n) => n.scrollIntoView({ block: "start" })).catch(() => {});
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: join(SHOTS, `${name}-${size}.png`) });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(200);
+  };
+  const HOST_SUMMARY = (site) => Object.assign({}, EMPTY_SUMMARY, {
+    org: { id: 41, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "active", founding: false, host_print: "approved", host_mill: "none", fee_exempt_note: null },
+    site: Object.assign({ org_id: 41, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: "approved", host_mill: "none",
+      sub_status: "active", founding: false, paused: false, removed: false, verified: true, on_map: true }, site),
+    listings: [{ hub: "print", status: "live", live: { approved_at: "2026-12-01T09:00:00Z" } }],
+    hubs_used: ["print"],
+  });
+  const rows = (page) => page.$$eval("#acctSetup .acct-setup__item", (els) => els.map((e) => ({
+    title: e.querySelector("b").textContent, done: e.classList.contains("is-done"),
+    link: e.querySelector("a") ? [e.querySelector("a").textContent, e.querySelector("a").getAttribute("href")] : null })));
+  {
+    const world = newWorld({ user: USER, summary: HOST_SUMMARY({ on_map: false }) });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a new host is shown what is left: its logo, its site on the map and a colleague, each with the way to do it", async () => {
+      await page.waitForSelector("#acctSetup:not([hidden])");
+      eq(await reads(page, "#acctSetup h3"), "Complete your profile", "the heading");
+      eq(await reads(page, "#acctSetup .acct-setup__count"), "0 of 3 done", "the count");
+      eq(await rows(page), [
+        { title: "Your logo", done: false, link: ["Add your logo", "settings/#logo"] },
+        { title: "Your site on the map", done: false, link: ["Add your location", "https://printhub.nexpoint.co.uk/offer.html"] },
+        { title: "A colleague on the account", done: false, link: ["Add a colleague", "settings/#users"] },
+      ], "the three lines");
+      await bothSizes(page, "account-setup");
+    });
+    clean(world, errors, "Complete your profile, nothing done");
+    await context.close();
+  }
+  {
+    const world = newWorld({ user: USER, summary: HOST_SUMMARY({}), invites: [{ id: 3, email: "orders@example.com",
+      created_at: "2026-12-14T09:00:00Z", expires_at: "2026-12-21T09:00:00Z" }] });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("what is done is ticked: a site on the map, and a colleague invited", async () => {
+      await page.waitForSelector("#acctSetup:not([hidden])");
+      eq(await reads(page, "#acctSetup .acct-setup__count"), "2 of 3 done", "the count");
+      eq((await rows(page)).map((r) => [r.title, r.done]), [["Your logo", false], ["Your site on the map", true], ["A colleague on the account", true]], "the ticks");
+    });
+    clean(world, errors, "Complete your profile, two done");
+    await context.close();
+  }
+  {
+    const world = newWorld({ user: USER, summary: HOST_SUMMARY({}), logo: PIXEL_URL, users: [
+      { user_id: USER.id, name: USER.name, email: USER.email, role: "owner", confirmed: true, joined_at: "2026-10-01T09:00:00Z", you: true },
+      { user_id: "u-2", name: "ZZ Colleague", email: "colleague@example.com", role: "member", confirmed: true, joined_at: "2026-12-10T09:00:00Z", you: false }] });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a host with all three done is shown no card", async () => {
+      await page.waitForSelector("#profile:not([hidden])");
+      await until(() => apiCalls(world, "GET /account/invites").length === 1, "the invites read");
+      await page.waitForTimeout(150);
+      eq(await page.isHidden("#acctSetup"), true, "the card");
+    });
+    clean(world, errors, "Complete your profile, all done");
+    await context.close();
+  }
+  {
+    const world = newWorld({ user: USER, summary: Object.assign(HOST_SUMMARY({}), {
+      org: { id: 41, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "none", host_print: "applied", host_mill: "none" },
+      site: { org_id: 41, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: "applied", host_mill: "none", on_map: false },
+      listings: [{ hub: "print", status: "pending", pending: { submitted_at: "2026-12-14T09:00:00Z" } }] }) });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a lab still in review, or a buyer, is shown no card", async () => {
+      await page.waitForSelector("#profile:not([hidden])");
+      await page.waitForTimeout(150);
+      eq(await page.isHidden("#acctSetup"), true, "the card");
+      eq(apiCalls(world, "GET /account/users").length, 0, "users read for the card");
+    });
+    clean(world, errors, "Complete your profile, in review");
+    await context.close();
+  }
+}
+
 async function walkLogo() {
   area = "The account settings page: the logo";
   const world = newWorld({ user: USER });
@@ -9115,6 +9210,59 @@ async function walkPlan106() {
     clean(world, errors, "the declaration page");
     await context.close();
   }
+  /* Will, 15 December 2026 (an extra zero, with no check): more than three
+     times the usual month is asked about before it goes. Here the usual CAD
+     month is CAD 4,840.00, September, August and July's average. */
+  {
+    const world = hostWorld();
+    world.api["POST /declarations"] = () => [200, { ok: true }];
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/declare/?period=2026-10`);
+    await step("a month far above the host's usual is asked about once, with the figures, before anything is sent", async () => {
+      await page.waitForSelector("#declCard .decl-table tbody tr");
+      await page.fill("#dv-0", "48,400");
+      await page.check("#dn-1");
+      await page.check("#dn-2");
+      await page.click("#declSend");
+      await page.waitForSelector("#declOdd:not([hidden])");
+      eq(await reads(page, "#declOddText"), "CAD 48,400.00 is about 10 times your usual month (CAD 4,840.00 on average over your last 3 months). " +
+        "Is that right? A slip such as an extra zero is easy to make. If it is right, send it: we look at an unusual month before we invoice it.", "the question");
+      eq(await page.isHidden("#declFoot"), true, "the send button stands aside");
+      eq(apiCalls(world, "POST /declarations").length, 0, "declarations sent");
+      await bothSizes(page, "declare-unusual");
+    });
+    await step("Check the figures goes back to the boxes; a changed figure is asked about afresh", async () => {
+      await page.click('[data-act="odd-back"]');
+      eq(await page.isHidden("#declOdd"), true, "the question");
+      eq(await page.evaluate(() => document.activeElement && document.activeElement.id), "dv-0", "the focus");
+      await page.fill("#dv-0", "4,840");
+      await page.click("#declSend");
+      await until(() => apiCalls(world, "POST /declarations").length === 2, "the two declarations");
+      eq(apiCalls(world, "POST /declarations")[0].body.lines, [{ introduction_id: 1011, value: 4840, currency: "CAD" }], "a usual month goes straight away");
+    });
+    clean(world, errors, "the declaration page, an unusual month");
+    await context.close();
+  }
+  {
+    const world = hostWorld();
+    world.api["POST /declarations"] = () => [200, { ok: true }];
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/declare/?period=2026-10`);
+    await step("Send it as it is sends the unusual month as typed", async () => {
+      await page.waitForSelector("#declCard .decl-table tbody tr");
+      await page.fill("#dv-0", "48400");
+      await page.check("#dn-1");
+      await page.check("#dn-2");
+      await page.click("#declSend");
+      await page.waitForSelector("#declOdd:not([hidden])");
+      await page.click('[data-act="odd-send"]');
+      await until(() => apiCalls(world, "POST /declarations").length === 2, "the two declarations");
+      eq(apiCalls(world, "POST /declarations")[0].body.lines, [{ introduction_id: 1011, value: 48400, currency: "CAD" }], "what was sent");
+      await page.waitForSelector("#declCard .decl-done h2");
+    });
+    clean(world, errors, "the declaration page, an unusual month sent");
+    await context.close();
+  }
   {
     const world = hostWorld();
     world.api["POST /declarations"] = () => [200, { ok: true }];
@@ -9464,6 +9612,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkSignedIn) + 1, 0, walkStea
 /* The board's Coming soon sign (1 December 2026) walks straight after the wall. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkWall) + 1, 0, walkBoardSoon);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountBoard);
+/* Complete your profile (15 December 2026) walks straight after the account page. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkProfileSetup);
 /* Closing and reopening the account (plan 069) walks straight after the settings page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkPeople) + 1, 0, walkClose);
 /* The listing form's ship picker (plan 055) walks straight after the find map. */
