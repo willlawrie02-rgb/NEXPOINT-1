@@ -215,6 +215,9 @@
       invoice: d.membership_invoice && typeof d.membership_invoice === 'object' ? d.membership_invoice : null,
       justPaid: justPaid,
       verified: !!site.verified,
+      /* Will, 15 December 2026: whether the live listing shows on the hub's
+         map. A worker from before says nothing, and the town stands in. */
+      onMap: site.on_map != null ? !!site.on_map : !!site.town,
       /* Plan 069: the closed shape, when the holder closed the account. */
       closed: d.closed && typeof d.closed === 'object' ? d.closed : null,
     };
@@ -273,9 +276,67 @@
       (badges.length && !s.closed ? '<div class="acct-badges">' + badges.join('') + '</div>' : '') +
       listingNotice(s) +
       cardSetupNotice(d, cardJust) +
-      listingRows(d, s);
+      listingRows(d, s) +
+      '<div id="acctSetup" hidden></div>';
     fill('profile', html);
-    loadLogo();
+    loadSetup(s, loadLogo());
+  }
+
+  /* ── Complete your profile (Will, 15 December 2026; the GOS Labs call of
+     10 December) ─────────────────────────────────────────────────────
+     A host's three loose ends: its logo, its site on the hub's map and a
+     colleague on the account. Each ticks itself from what this page reads,
+     and the card goes once all three are done. An item the page could not
+     read (a route that failed) is left out rather than shown as undone, and
+     a closed account or one that is not a host yet is shown no card. */
+  var setupSeq = 0;
+  function setupRow(done, title, hint, href, action) {
+    return '<li class="acct-setup__item' + (done ? ' is-done' : '') + '">' +
+      /* task_alt is in the site's one icon subset; the open ring is drawn. */
+      (done ? '<span class="material-symbols-outlined acct-setup__tick" aria-hidden="true">task_alt</span>'
+        : '<span class="acct-setup__ring" aria-hidden="true"></span>') +
+      '<div class="acct-setup__text"><b>' + esc(title) + '</b><span>' + esc(hint) + '</span></div>' +
+      (done ? '<span class="acct-setup__done">Done</span>' : '<a class="acct-link" href="' + esc(href) + '">' + esc(action) + '</a>') +
+    '</li>';
+  }
+  function drawSetup(s, logo, people) {
+    var box = el('acctSetup');
+    if (!box) return;
+    var hub = hostHubs(s)[0];
+    var rows = [];
+    if (logo !== undefined) rows.push({ done: !!logo, html: setupRow(!!logo, 'Your logo',
+      'Buyers see it with your site.', 'settings/#logo', 'Add your logo') });
+    rows.push({ done: s.onMap, html: setupRow(s.onMap, 'Your site on the map',
+      'Your town, with the state or province in Canada or the USA, puts your site on the hub\'s map.',
+      HUB_LISTING[hub] || 'settings/', 'Add your location') });
+    if (people !== undefined) rows.push({ done: !!people, html: setupRow(!!people, 'A colleague on the account',
+      'Add the person who handles orders or accounts, so nothing waits on one inbox.', 'settings/#users', 'Add a colleague') });
+    var left = rows.filter(function (r) { return !r.done; }).length;
+    if (!left) { box.hidden = true; box.innerHTML = ''; return; }
+    box.className = 'acct-setup';
+    box.innerHTML = '<div class="acct-setup__head"><h3>Complete your profile</h3>' +
+      '<span class="acct-setup__count">' + (rows.length - left) + ' of ' + rows.length + ' done</span></div>' +
+      '<ul class="acct-setup__list">' + rows.map(function (r) { return r.html; }).join('') + '</ul>';
+    box.hidden = false;
+  }
+  function loadSetup(s, logoRead) {
+    var box = el('acctSetup');
+    if (!box) return;
+    if (s.closed || !isHost(s)) return;
+    var mine = ++setupSeq;
+    Promise.all([
+      logoRead,
+      api('/account/users'),
+      api('/account/invites'),
+    ]).then(function (got) {
+      if (mine !== setupSeq) return;
+      var users = got[1] && got[1].ok && Array.isArray(got[1].users) ? got[1].users : null;
+      var invites = got[2] && got[2].ok && Array.isArray(got[2].invites) ? got[2].invites : null;
+      /* A colleague is someone else on the account, or one invited. */
+      var people = users === null && invites === null ? undefined
+        : (users || []).length > 1 || (invites || []).length > 0;
+      drawSetup(s, got[0], people);
+    });
   }
 
   /* Why a host's listing is not showing, and the membership invoice that is
@@ -404,8 +465,14 @@
       pic.innerHTML = monogram(pic.getAttribute('data-initials'));
     }
   }
+  /* Resolves the logo's link, null when there is none, or undefined when the
+     page could not tell (Complete your profile leaves the logo out then). */
   function loadLogo() {
-    api('/account/logo').then(function (d) { showLogo(d && !d.error ? d.url : null); });
+    return api('/account/logo').then(function (d) {
+      var url = d && !d.error ? d.url || null : null;
+      showLogo(url);
+      return d && !d.error ? url : undefined;
+    });
   }
 
   function listingRows(d, s) {

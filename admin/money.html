@@ -333,6 +333,33 @@ function lineRows(s){
 }
 /* Plan 106 (D10): a sent declaration is locked, and a host's correction goes
    through the desk. It is the existing pieces, in order. */
+/* Will, 15 December 2026 (an extra zero, with no check): a month whose declared
+   value in a currency is more than three times the host's usual month waits for
+   a person. The usual month is the average of the host's last three earlier
+   monthly statements with a value in that currency; its first month has none.
+   The engine holds the raise by the same rule (money_handlers.unusual_amounts)
+   and the declaration page asks the host first (declare.js): the three change
+   together. */
+const UNUSUAL_TIMES=3, UNUSUAL_LOOKBACK=3;
+function unusual(s){
+  if(!s||!s.period)return [];
+  const earlier=D.statements.filter(x=>x.org_id===s.org_id&&x.id!==s.id&&x.period&&x.period<s.period&&['issued','invoiced','paid'].includes(x.status))
+    .sort((a,b)=>String(b.period).localeCompare(String(a.period)));
+  return Object.entries(s.totals||{}).sort(([a],[b])=>a.localeCompare(b)).map(([cur,b])=>{
+    const value=Number((b||{}).value)||0;
+    if(value<=0)return null;
+    const past=earlier.map(x=>Number(((x.totals||{})[cur]||{}).value)||0).filter(v=>v>0).slice(0,UNUSUAL_LOOKBACK);
+    if(!past.length)return null;
+    const usual=past.reduce((a,v)=>a+v,0)/past.length;
+    return value>UNUSUAL_TIMES*usual?{cur,value,usual,months:past.length}:null;
+  }).filter(Boolean);
+}
+function unusualLine(s){
+  const u=unusual(s);
+  if(!u.length)return '';
+  return '<span class="st err">Unusual amount</span><span class="picker-note">'+u.map(x=>`${fee(x.value,x.cur)} is about ${Math.round(x.value/x.usual)} times this host’s usual month (${fee(x.usual,x.cur)} on average over its last ${x.months===1?'month':x.months+' months'})`).join('; ')+
+    '. Check it with the host and correct the line if it is wrong before you raise the invoice.</span>';
+}
 const CORRECT_NOTE='<span class="picker-note">To correct a line: void the invoice in Xero, record the void under Xero invoices, then edit the line here and raise the invoice again.</span>';
 function canEdit(s){return (s.status==='draft'||s.status==='issued')&&!liveFees(s).length;}
 function statementActions(s){
@@ -352,8 +379,9 @@ function statementActions(s){
       const href=d&&/^company\.html\?/.test(String(d.board||''))?d.board+'&job='+encodeURIComponent(d.item_key||''):'inbox.html';
       out.push(`<span class="st err">Held: ${held.length===1?'one line':held.length+' lines'} disputed</span>`+link(href,'Open the dispute in the Inbox','open_in_new','quiet'));
     }else{
-      const two=owed(s).length>1;
-      if(s.period&&owed(s).length)out.push('<span class="picker-note">The engine raises a month’s invoice by itself. This one waits for a person: its raise was held, or its invoice was voided to correct a line.</span>');
+      const two=owed(s).length>1, odd=unusualLine(s);
+      if(odd)out.push(odd);
+      else if(s.period&&owed(s).length)out.push('<span class="picker-note">The engine raises a month’s invoice by itself. This one waits for a person: its raise was held, or its invoice was voided to correct a line.</span>');
       out.push(btn('raiseStatement',isTestOrg(o)?'Raise invoice in Xero (test account)':'Raise invoice in Xero','receipt_long',{statement:s.id},'primary')
         +(two?`<span class="picker-note">${owed(s).length===2?'two invoices, one per currency':owed(s).length+' invoices, one per currency'}</span>`:''));
     }
