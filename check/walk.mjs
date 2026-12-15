@@ -3987,7 +3987,7 @@ async function walkAccount() {
     const notShown = async (page) => {
       const row = await page.textContent("#profile .acct-list");
       eq(row.includes("Live since"), false, "the listing row reads Live since");
-      has(row, "Approved 1 Oct 2026. Hidden from seekers for now.", "the listing row");
+      has(row, "Approved 1 Oct 2026. Hidden from search for now.", "the listing row");
       eq(await page.locator("#profile .acct-dot.is-live").count(), 0, "green dots");
     };
 
@@ -9489,7 +9489,7 @@ async function walkPlan106() {
       eq(await page.locator("#intro-1030 .intro-year, #intro-1030 .intro-logo, #intro-1011 .intro-decl").count(), 0, "a year line, a logo tile or a declarations list");
       await page.waitForSelector("#pairMap-1030 .leaflet-popup .np-need");
       eq(await page.locator("#pairMap-1030 .np-need__notes, #pairMap-1030 .np-need__company").count(), 0, "Notes or a company in the need box");
-      has(await reads(page, "#introAnswer-1030 .hint", true), "Decline and the seeker is told a site said no, and nothing else.", "the panel's words with no name");
+      has(await reads(page, "#introAnswer-1030 .hint", true), "Decline and the company that asked is told a site said no, and nothing else.", "the panel's words with no name");
       await neverSays(page, "the account page on an older worker");
     });
     await step("the account page keeps its declaration card and statements, with five currencies and the line for any other", async () => {

@@ -880,7 +880,7 @@
     },
     seeker: {
       '3': [
-        ['It costs you nothing.', 'Seekers do not pay NexPoint, provided you keep to the rules below. The provider ' +
+        ['It costs you nothing.', 'You do not pay NexPoint, provided you keep to the rules below. The provider ' +
           'you pick sees your company’s name with your request, and your contact details are shared only when ' +
           'it accepts.'],
         ['Names are for an introduction.', 'For twelve months from the last time the portal shows you a company’s ' +

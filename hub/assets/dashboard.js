@@ -489,8 +489,8 @@
       var live = l.live || {};
       var pending = l.pending || {};
       var text;
-      if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from seekers for now.';
-      else if (st === 'live_pending_edit' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from seekers for now. Pending review since ' + fmtDate(pending.submitted_at) + '.';
+      if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now.';
+      else if (st === 'live_pending_edit' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       else if (st === 'live') text = 'Live since ' + fmtDate(live.approved_at);
       else if (st === 'live_pending_edit') text = 'Live since ' + fmtDate(live.approved_at) + '. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       else if (st === 'pending') text = 'Pending review since ' + fmtDate(pending.submitted_at);
@@ -692,13 +692,13 @@
           ? 'Accept and the introduction goes to you both by email, with each other\'s details. ' +
             'Decline and the other company is told only that you said no, never why.'
           : 'Accept and the introduction goes to you both by email, with each other\'s details. ' +
-            'Decline and ' + (named ? esc(named) : 'the seeker') + ' is told a site said no, and nothing else.') + '</p>' +
+            'Decline and ' + (named ? esc(named) : 'the company that asked') + ' is told a site said no, and nothing else.') + '</p>' +
         '<div class="acct-answer__terms" id="introTerms-' + id + '"></div>' +
         '<button class="btn btn-primary acct-btn-sm" type="button" data-act="intro-accept-send" data-intro="' + id + '">Accept the introduction</button>' +
       '</div>' +
       '<div class="acct-answer" id="introDecline-' + id + '" hidden>' +
         '<label class="hint" for="introReason-' + id + '">Tell us why, if you like. This goes to the NexPoint desk, not to ' +
-          (board ? 'the other company' : named ? esc(named) : 'the seeker') + '.</label>' +
+          (board ? 'the other company' : named ? esc(named) : 'the company that asked') + '.</label>' +
         '<textarea id="introReason-' + id + '" rows="3" placeholder="' + (board ? 'Not the right fit for us at the moment'
           : 'Too far out, wrong material, no capacity that month') + '"></textarea>' +
         '<button class="btn btn-primary acct-btn-sm" type="button" data-act="intro-decline-send" data-intro="' + id + '">Send my decline</button>' +
@@ -2224,7 +2224,7 @@
         say(msg, action === 'accept'
           ? 'Accepted. The introduction is on its way to your inbox.'
           : board ? 'Declined. The other company is told only that you said no.'
-            : 'Declined. ' + (companyOf(introOf(id), offerOf(id)) || 'The seeker') + ' is told a site said no, and nothing else.');
+            : 'Declined. ' + (companyOf(introOf(id), offerOf(id)) || 'The company that asked') + ' is told a site said no, and nothing else.');
         load();
         return;
       }
