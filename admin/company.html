@@ -519,7 +519,7 @@ function subLine(o){
      the engine's rule) says so, with the day paid membership starts (always
      with its year) and the reason kept on the account. */
   const free=NXJOBS.freeUntil(o);
-  const freeLines=free?`<br><span class="muted-t">${NXJOBS.paidFrom(o)?`Paid from ${esc(NXJOBS.longDay(free))}: invited before the seeker launch`
+  const freeLines=free?`<br><span class="muted-t">${NXJOBS.paidFrom(o)?`Paid from ${esc(NXJOBS.longDay(free))}: signed up before the seeker launch`
       :`First period free. Paid membership starts ${esc(NXCRM.fmtDate(free,new Date(0)))}.`}</span>`
     +(o.fee_exempt_note?`<br><span class="muted-t">${esc(o.fee_exempt_note)}</span>`:''):'';
   return `${esc((o.sub_period==='monthly'?'Monthly':'Annual')+rate)} ${pill}${freeLines}`;
