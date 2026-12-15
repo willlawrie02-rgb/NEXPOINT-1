@@ -895,7 +895,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
         ["not done, settable", { card_setup: { paid_from: "2027-03-01", done: false, settable: true } }, false, START + " " + BTN, 1],
         ["done", { card_setup: { paid_from: "2027-03-01", done: true, settable: false } }, false, "Your card is set up. Your first payment of £100 is taken on 1 March 2027.", 0],
         ["done, settable still true", { card_setup: { paid_from: "2027-03-01", done: true, settable: true } }, false, "Your card is set up. Your first payment of £100 is taken on 1 March 2027.", 0],
-        ["not done, not settable", { card_setup: { paid_from: "2027-03-01", done: false, settable: false } }, false, "Your first invoice comes on 1 March 2027, with how to pay it.", 0],
+        ["not done, not settable", { card_setup: { paid_from: "2027-03-01", done: false, settable: false } }, false, "Your membership starts on 1 March 2027. On that day we email you your first invoice, with a button that sets up your monthly card payment.", 0],
         ["back from the card page", { card_setup: { paid_from: "2027-03-01", done: false, settable: true } }, true, "Thank you. Your card is being recorded, which can take a minute.", 0],
         ["null", { card_setup: null }, false, "", 0],
         ["absent", {}, false, "", 0],

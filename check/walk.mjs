@@ -4243,7 +4243,7 @@ async function walkAccount() {
       await page.goto(`${APEX}/hub/account/`);
       await step("a lab that can no longer set up a card reads that its first invoice comes on the day, with no button", async () => {
         await page.waitForSelector("#acctCardLater");
-        eq((await page.textContent("#acctCardLater")).trim(), "Your first invoice comes on 1 March 2027, with how to pay it.", "the words");
+        eq((await page.textContent("#acctCardLater")).trim(), "Your membership starts on 1 March 2027. On that day we email you your first invoice, with a button that sets up your monthly card payment.", "the words");
         eq(await page.locator("#profile #acctCardSetup").count(), 0, "set-up buttons");
       });
       clean(world, errors, "the host too late for a card");
