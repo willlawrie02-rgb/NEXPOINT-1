@@ -203,7 +203,7 @@ returnCheck("assets/hub-account.js", "safeReturn", "safeReturn(ret)");
   // No em-dash in any line that carries the plan's new words.
   const NEW_WORDS = [
     [dash, "hub/assets/dashboard.js", ["paused your listing", "hidden from the hubs", "embership invoice", "Paid already?",
-      "Hidden from seekers for now", "did not go", "has not gone yet", "is on its way", "Send the introduction email again",
+      "Hidden from search for now", "did not go", "has not gone yet", "is on its way", "Send the introduction email again",
       "already been answered and its email has gone", "could not check that just now"]],
     [lf, "hub/assets/listing-form.js", ["is not on the", "Select from the list"]],
   ];
