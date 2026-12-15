@@ -3315,7 +3315,7 @@ async function walkOfferCommit() {
       eq(await card.getAttribute("id"), "goingLiveCard", "the card button's id");
       eq(await card.getAttribute("href"), CARD_URL, "where it goes");
       eq(await card.getAttribute("target"), null, "it opens in this tab, so no pay step is left open behind the card page");
-      eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe.", "the quiet line under the button");
+      eq((await page.textContent("#goingLiveCardNote")).trim(), "Card payments are taken securely by Stripe. Outside the UK, the card page may show this in your own currency; we receive £100.", "the quiet line under the button");
       eq(await page.evaluate(() => {
         const b = document.getElementById("goingLiveCard").getBoundingClientRect(), n = document.getElementById("goingLiveCardNote").getBoundingClientRect();
         return n.top >= b.bottom;
@@ -3495,6 +3495,7 @@ async function walkOfferCommit() {
       const how = await page.textContent("#goingLivePay");
       has(how, START, "the words");
       has(how, "Card payments are taken securely by Stripe.", "the quiet line");
+      has(how, "Outside the UK, the card page may show this in your own currency; we receive £100.", "the line for a lab outside the UK");
       eq((how.match(/Stripe/g) || []).length, 1, "Stripe named");
       eq((await page.textContent("#goingLiveSetup")).trim(), "Set up your monthly card payment", "the button");
       eq(await page.locator("#goingLivePay button").count(), 1, "buttons");
