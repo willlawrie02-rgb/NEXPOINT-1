@@ -420,7 +420,8 @@
     if (!c || !day || (d.membership_invoice && typeof d.membership_invoice === 'object')) return '';
     var line = function (id, words) { return '<p class="hint" id="' + id + '" role="status" style="margin:14px 0 0">' + esc(words) + '</p>'; };
     if (c.done) return line('acctCardDone', 'Your card is set up. Your first payment of £100 is taken on ' + day + '.');
-    if (!c.settable) return line('acctCardLater', 'Your first invoice comes on ' + day + ', with how to pay it.');
+    if (!c.settable) return line('acctCardLater', 'Your membership starts on ' + day + '. On that day we email you your ' +
+      'first invoice, with a button that sets up your monthly card payment.');
     if (justSetUp === true) return line('acctCardJust', 'Thank you. Your card is being recorded, which can take a minute.');
     return line('acctCardStart', 'Your membership starts on ' + day + '. Nothing is taken today: your card is charged £100 on ' +
         day + ', then each month.') +
