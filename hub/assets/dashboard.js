@@ -191,7 +191,7 @@
 
   /* In page order. Waiting on you sits directly under the banner (plan 055,
      decision 10); the logo, You and Users moved to the settings page. */
-  var SECTIONS = ['profile', 'waiting', 'introductions', 'declarations', 'fees', 'yourTerms', 'education'];
+  var SECTIONS = ['profile', 'waiting', 'introductions', 'declarations', 'fees', 'membership', 'yourTerms', 'education'];
 
   /* ── the account, as this page reads it ─────────────────────────── */
   function siteOf(d) {
@@ -1624,6 +1624,91 @@
       feesBody);
   }
 
+  /* ═══════════ membership (Projects task 356) ═══════════ */
+  /* Will, 15 December 2026: the host's membership on its own, after Fees and
+     standing. The plan, how it is paid, when it starts or next falls due, and
+     each membership invoice (never a monthly fee invoice), newest first, as
+     the worker sends them in `membership`. The page shows and pays only:
+     View invoice and pay is drawn on an unpaid invoice whose link is the one
+     the invoice email carries, on this page's API address, as listingNotice
+     checks it; never on a month a card is still to take. Moving between
+     monthly and yearly, or cancelling, goes through the desk. No
+     `membership` (an older worker, a buyer, a failed read) hides the
+     section. Answers true when an invoice is owed, for the rail's dot. */
+  var MEMBER_PILL = { paid: ['is-paid', 'Paid'], overdue: ['is-bad', 'Overdue'], card: ['', 'Taken by card'] };
+  function dayBefore(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+    if (!m) return '';
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] - 1)).toISOString().slice(0, 10);
+  }
+  /* "December 2026" for a calendar month; otherwise the days it covers. */
+  function memberPeriod(v) {
+    var start = String(v.period_start || ''), last = dayBefore(v.period_end);
+    var a = /^(\d{4})-(\d{2})-01$/.exec(start), b = /^(\d{4})-(\d{2})-\d{2}$/.exec(last);
+    if (a && b && a[1] === b[1] && a[2] === b[2]) return MONTH_NAMES[+a[2] - 1] + ' ' + a[1];
+    var from = longDay(start), to = longDay(last);
+    return from && to ? from + ' to ' + to : (from ? 'From ' + from : 'Membership');
+  }
+  function memberMeta(v) {
+    var parts = v.number ? ['Invoice ' + v.number] : [];
+    if (v.state === 'paid' && longDay(v.paid_on)) parts.push('paid ' + longDay(v.paid_on));
+    else if (v.state === 'card' && longDay(v.card_on)) parts.push('taken by card on ' + longDay(v.card_on));
+    else if (v.state === 'overdue' && longDay(v.due_on)) parts.push('was due by ' + longDay(v.due_on));
+    else if (v.state === 'due' && longDay(v.due_on)) parts.push('due by ' + longDay(v.due_on));
+    var t = parts.join(' · ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function memberPayUrl(v) {
+    var prefix = API_BASE + '/membership/pay/';
+    var u = typeof v.pay_url === 'string' ? v.pay_url : '';
+    return u.indexOf(prefix) === 0 && /^[0-9a-f]{64}$/.test(u.slice(prefix.length)) ? u : '';
+  }
+  function memberRow(v, s) {
+    var owed = v.state === 'due' || v.state === 'overdue';
+    var p = v.state === 'due' ? ['is-issued', v.due_on ? 'Due by ' + dayOf(v.due_on, 'noyear') : 'Due'] : MEMBER_PILL[v.state];
+    var pay = owed && s.justPaid !== true ? memberPayUrl(v) : '';
+    return '<div class="acct-row"><div class="acct-row__meta">' +
+        '<b>' + esc(memberPeriod(v)) + '</b><span>' + esc(memberMeta(v)) + '</span>' +
+      '</div><div class="acct-row__actions">' +
+        (p ? '<span class="acct-pill' + (p[0] ? ' ' + p[0] : '') + '">' + esc(p[1]) + '</span>' : '') +
+        '<span class="acct-amount">' + esc(v.amount_text || '') + '</span>' +
+        (pay ? '<a class="btn btn-primary acct-btn-sm" href="' + esc(pay) + '" target="_blank" rel="noopener">View invoice and pay</a>' : '') +
+      '</div></div>';
+  }
+  function memberWhen(m) {
+    var lines = [];
+    var start = longDay(m.starts_on);
+    if (start) lines.push('Your membership starts on ' + start + '.' + (m.status === 'not_started' ? ' Nothing is owed until then.' : ''));
+    var next = longDay(m.next_payment_on), renews = longDay(m.renews_on);
+    if (m.period === 'monthly' && next) {
+      lines.push(m.method === 'card'
+        ? 'Your next payment of ' + m.amount_text + ' is taken by card on or about ' + next + '.'
+        : 'Your next invoice, for ' + m.amount_text + ', comes on ' + next + '.');
+    }
+    if (m.period === 'annual' && renews) lines.push('Your membership renews on ' + renews + ', when the invoice for the next year comes.');
+    if (!lines.length && m.status === 'up_to_date') lines.push('Nothing is owed today.');
+    return lines.join(' ');
+  }
+  function renderMembership(d, s) {
+    var m = d.membership && typeof d.membership === 'object' ? d.membership : null;
+    if (!m || s.closed || (m.period !== 'monthly' && m.period !== 'annual')) { hide('membership'); return false; }
+    var invoices = (Array.isArray(m.invoices) ? m.invoices : []).filter(function (v) { return v && typeof v === 'object'; });
+    var plan = (m.amount_text ? m.amount_text + (m.period === 'monthly' ? ' a month' : ' a year') + ', paid by ' : 'Paid by ') +
+      (m.method === 'card' ? 'card.' : 'invoice.');
+    var when = memberWhen(m);
+    var fees = el('fees') && !el('fees').hidden
+      ? 'Fees on your introductions are under <a class="acct-link" href="#fees">Fees and standing</a>. ' : '';
+    fill('membership',
+      head('payments', 'Membership', plan) +
+      (when ? '<p class="acct-quiet">' + esc(when) + '</p>' : '') +
+      '<h3 class="acct-sub">Membership invoices</h3>' +
+      (invoices.length ? group(invoices.map(function (v) { return memberRow(v, s); }).join(''))
+        : empty('Your membership invoices appear here once the first one is raised.', 'receipt_long')) +
+      '<p class="acct-work-note">' + fees +
+        'To move between monthly and yearly, or to cancel, <a class="acct-link" href="#" data-act="desk">talk to the desk</a>.</p>');
+    return invoices.some(function (v) { return v.state === 'due' || v.state === 'overdue'; });
+  }
+
   /* ═══════════ your terms (plan 078) ═══════════ */
   /* One row per document: the version this account accepted and when, with a
      copy to keep. A closed account is asked nothing more (Platform §9), so its
@@ -1671,7 +1756,7 @@
 
   /* ═══════════ where things are ═══════════ */
   var NAV_LABEL = { profile: 'Your site', waiting: 'Waiting on you', introductions: 'Introductions', yourTerms: 'Your terms',
-    declarations: 'Declarations', fees: 'Fees and standing', education: 'Education' };
+    declarations: 'Declarations', fees: 'Fees and standing', membership: 'Membership', education: 'Education' };
 
   /* The rail: one link per section on the page, a dot on any that has
      something waiting, and the settings page last (a page, not a section). */
@@ -1817,9 +1902,10 @@
     if (s.closed) hide('introductions'); else renderIntroductions(d, s);
     renderDeclarations(d, s, byId);
     renderFees(d, s);
+    var owed = renderMembership(d, s);
     renderYourTerms(d, s);
     renderEducation();
-    renderNav({ waiting: open > 0 });
+    renderNav({ waiting: open > 0, membership: owed });
   }
 
   /* ═══════════ loading ═══════════ */
@@ -2304,6 +2390,8 @@
     if (act === 'signin') { if (window.openSignIn) openSignIn(); return; }
     if (act === 'join') { if (window.NPAccount) NPAccount.openQuestionnaire({}); return; }
     if (act === 'education') { if (window.openEducationList) openEducationList(); return; }
+    /* the same desk the header's Talk to the desk opens */
+    if (act === 'desk') { e.preventDefault(); if (window.openIntro) openIntro('YOUR ACCOUNT', 'Talk to the desk'); return; }
     if (act === 'reopen') { reopenAccount(); return; }
     if (act === 'card-setup') { startCardSetup(btn); return; }
     if (act === 'approved-close') { closeApproved(); return; }
