@@ -1,6 +1,6 @@
 /* Plan 071 PR 3: what the Contacts page and the company page share.
 
-   Loaded after crm-shell.js as <script src="crm.js?v=109">: shared admin
+   Loaded after crm-shell.js as <script src="crm.js?v=110">: shared admin
    files are cached in browsers for up to four hours, so bump ?v= on every
    later change.
 
@@ -92,7 +92,7 @@
     if (s === 'unpaid') return pill('s-killed', 'visibility_off', isHost(o) ? 'Live host, hidden: unpaid' : 'Hidden: membership unpaid');
     if (isHost(o)) return pill('s-agreed', 'storefront', 'Live host');
     if (o.host_print === 'applied' || o.host_mill === 'applied') return pill('s-talking', 'storefront', 'Host applied');
-    return pill('s-tocontact', 'hub', 'On the portal');
+    return pill('s-tocontact', 'hub', 'On NexPoint');
   }
 
   const FIT_ICON = { '3D Print Hub provider': 'view_in_ar', 'Mill Hub provider': 'precision_manufacturing', 'Consultancy': 'handshake' };

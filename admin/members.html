@@ -46,9 +46,9 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 const isAdmin=e=>ADMIN_EMAILS.includes((e||'').toLowerCase());
 const PAGE_SECTION='contacts';
-/* Users has moved (plan 071 PR 3; Will, 22 October 2026): every portal user is
+/* Users has moved (plan 071 PR 3; Will, 22 October 2026): every account user is
    a person in Contacts, and Delete user sits on their company page. The old
-   address stays so a bookmark lands somewhere: it shows Contacts' portal
+   address stays so a bookmark lands somewhere: it shows Contacts' account
    users. */
 const MOVED_TO='contacts.html?view=people&portal=portal';
 let me=null;
@@ -72,9 +72,9 @@ async function doLogin(){
 function showAdmin(u){$('login').style.display='none';$('admin').style.display='';me=u;NXShell.mount(sb,u,PAGE_SECTION);load();}
 
 function load(){
-  $('page').innerHTML=NXShell.headHtml({title:'Users have moved to Contacts',lede:'Every portal user is a person in Contacts, and Delete user is on their company page.'})
-    +`<section class="panel"><div class="empty-state">${NXShell.ms('group')}<p>Opening the portal users in Contacts.</p>`
-    +`<div class="until"><a class="btn sm primary" href="${MOVED_TO}">Open the portal users</a></div></div></section>`;
+  $('page').innerHTML=NXShell.headHtml({title:'Users have moved to Contacts',lede:'Every account user is a person in Contacts, and Delete user is on their company page.'})
+    +`<section class="panel"><div class="empty-state">${NXShell.ms('group')}<p>Opening the account users in Contacts.</p>`
+    +`<div class="until"><a class="btn sm primary" href="${MOVED_TO}">Open the account users</a></div></div></section>`;
   location.replace(MOVED_TO);
 }
 

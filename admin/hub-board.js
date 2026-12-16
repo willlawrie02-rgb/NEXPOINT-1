@@ -4,7 +4,8 @@
    mill-hub.html and opportunities.html are pointers to Live Listings
    (listings.html?tab=print|mill|opportunities), which lists every host and
    every opportunity (D8, D9); the Opportunities list (index.html) is a
-   pointer to the Inbox. The file stays, unchanged below this note, because
+   pointer to the Inbox. The file stays, unchanged below this note but for
+   plan 110's words (the portal's labels now say NexPoint), because
    the tests still pin its behaviour until Live Listings is held to each
    piece in its place: the live host card (listingCard, offerControl,
    offerToSeeker, the linked introductions), the host column and the
@@ -59,7 +60,7 @@
    through the engine (plan 067). On the Opportunities Board (plan 070) every
    opportunity is listed with its owner (#oppRows, ended ones in #oppArchive),
    and Introduce makes the introduction in one step with the fee agreed first
-   (introduce-on-board): the owner is emailed its offer from the portal and
+   (introduce-on-board): the owner is emailed its offer by NexPoint and
    answers on its account page. No email goes out by hand. */
 
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -1120,7 +1121,7 @@ function oppRow(o){
   const q=pendingByOpp[o.id];
   const failed=failedAbove(q,'Engine could not action this');
   const owner=o.owner_company_id!=null
-    ?`<span>Owner: <strong>${esc(ownerName(o))}</strong>${o.owner_org_id?'':' (no portal account set yet)'}</span>`
+    ?`<span>Owner: <strong>${esc(ownerName(o))}</strong>${o.owner_org_id?'':' (no NexPoint account set yet)'}</span>`
     :`<span class="status fail">No owner</span>`;
   let actions;
   if(q&&!failed){
@@ -1243,7 +1244,7 @@ async function ownerSites(companyId){
     sites.map((s,ix)=>`<label style="display:flex;gap:10px;padding:4px 0;cursor:pointer">
       <input type="radio" name="ownerSite" value="${esc(s.org_id)}" ${ix===0&&sites.length===1?'checked':''}>
       <span>${esc(s.name)}</span></label>`).join('')}`
-    :'<div class="why">No site of this company has a portal account yet: introductions wait until it registers.</div>';
+    :'<div class="why">No site of this company has a NexPoint account yet: introductions wait until it registers.</div>';
 }
 function saveOwner(){
   const co=document.querySelector('input[name="owner"]:checked');
@@ -1300,7 +1301,7 @@ function openIntroduceDialog(reqId,oppId){
       <input id="i_ref" placeholder="deals/company/emails/2026-10-20_fee-agreed.md"></div>
     <div class="field" style="margin-bottom:14px"><label>Notes <span class="opt">(${r?'optional, for the desk only: the owner sees what the company asking wrote':'what the company wants, in a line: the owner reads this in its offer email, so leave out the company name and anything that identifies it'})</span></label>
       <textarea id="i_notes"></textarea></div>
-    <div class="note-box">This makes the introduction: the owner is emailed its offer from the portal, answers on its account page, and the introduction email goes to both on acceptance. No email goes out by hand.</div>
+    <div class="note-box">This makes the introduction: the owner is emailed its offer by NexPoint, answers on its account page, and the introduction email goes to both on acceptance. No email goes out by hand.</div>
     <div class="err" id="i_err" role="alert"></div>
     <div style="display:flex;justify-content:flex-end;gap:10px">
       <button class="btn btn-gh" onclick="closeIntroModal()">Cancel</button>

@@ -1,7 +1,7 @@
 /* The three pipelines' shared parts (plan 073): what the Pipelines page
    (pipelines.html) and the company page's steppers (company.html) both draw.
 
-   Loaded after crm-shell.js and crm.js as <script src="pipelines.js?v=087">:
+   Loaded after crm-shell.js and crm.js as <script src="pipelines.js?v=110">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -29,6 +29,8 @@
       invoiced: 'Invoiced', paid: 'Paid' },
   };
   const HAND = { hub: ['conversation', 'agreed'], consultancy: ['conversation'] };
+  /* The refusal's words: the engine's EVIDENCE_WORDS and the database's crm_move_card say the
+     same, so 'the portal invite' stays until a migration changes all three (plan 110 left it). */
   const EVIDENCE = {
     hub: { lead: 'an accepted prospect or a fit', contacted: 'the first email',
       account: 'the portal invite or a matching sign-up', applied: 'the listing', invoiced: 'Xero', paid: 'Xero' },
@@ -41,8 +43,8 @@
   const WHEN = {
     hub: { lead: 'An accepted prospect or a 3D Print Hub or Mill Hub fit tag', contacted: 'Outlook: we send the first email',
       conversation: 'A meeting note or transcript is filed, or by hand: we have met them', agreed: 'By hand: they agree to list',
-      account: 'Portal: the invited account is confirmed, or a sign-up matches',
-      applied: 'Portal: they submit their first listing', invoiced: 'Xero: we approve, it goes live and the invoice is raised',
+      account: 'Website: the invited account is confirmed, or a sign-up matches',
+      applied: 'Website: they submit their first listing', invoiced: 'Xero: we approve, it goes live and the invoice is raised',
       paid: 'Paid hosts move to Live Listings' },
     consultancy: { lead: 'A Consultancy fit tag', contacted: 'Outlook: we send the first email',
       conversation: 'A meeting note or transcript is filed, or by hand: we have met them', agreed: 'Agreement link: we make the link for them',
@@ -50,7 +52,7 @@
   };
   /* The stepper's one line on what moves the card. */
   const AUTO_NOTE = {
-    hub: 'Moves on its own from the evidence: the first email, a filed meeting note or transcript, the portal and Xero. In conversation and Agreed also move by hand, and any card can be moved back by hand; a card moved back stays a deal.',
+    hub: 'Moves on its own from the evidence: the first email, a filed meeting note or transcript, the website and Xero. In conversation and Agreed also move by hand, and any card can be moved back by hand; a card moved back stays a deal.',
     consultancy: 'Moves on its own from the first email, a filed meeting note or transcript, the agreement link and Xero. In conversation also moves by hand, and any card can be moved back by hand; a card moved back stays a deal.',
   };
   const AUTO = { hub: { lead: 1, contacted: 1, account: 1, applied: 1, invoiced: 1, paid: 1 },
@@ -155,8 +157,10 @@
     const what = m.how === 'created' ? `Added at ${to}` : m.how === 'dead' ? 'Marked as dead' : m.how === 'revived' ? `Revived at ${to}`
       : m.how === 'ended' ? 'Term over: moved to Ended' : m.how === 'won' ? (board === 'hub' ? 'Paid: moved to Live Listings' : 'Paid: moved to Active clients')
         : `Moved to ${to} ${HOW_WORD[m.how] || ''}`.trim();
-    /* Moves recorded before 3 November 2026 keep the old name in the record; the page says agreement link. */
-    return what + who + (m.evidence ? ` (${String(m.evidence).replace(/^signing\slink/, 'agreement link')})` : '');
+    /* Moves recorded before 3 November 2026 keep the old name in the record; the page says agreement link.
+       The engine records an invite as "portal invite <id>" (a stored record); the page says NexPoint invite (plan 110). */
+    return what + who + (m.evidence ? ` (${String(m.evidence).replace(/^signing\slink/, 'agreement link')
+      .replace(/^portal\sinvite/, 'NexPoint invite')})` : '');
   }
 
   window.NXPIPE = { STAGES, NAMES, HAND, EVIDENCE, BOARD_NAME, DEAD_REASONS, WHEN, AUTO_NOTE, AUTO, INTRO_STAGE, INTRO_NAMES, KIND_WORD,

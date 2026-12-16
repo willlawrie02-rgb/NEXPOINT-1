@@ -63,7 +63,7 @@
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="admin-auth.js"></script>
 <script src="crm-shell.js?v=6"></script>
-<script src="crm.js?v=109"></script>
+<script src="crm.js?v=110"></script>
 <script src="jobs.js?v=117a"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -247,7 +247,7 @@ function soFar(o){
 function ownerFact(o){
   const set=btn('openUi','Set the owner','business',{ui:'owner:'+o.id},'quiet');
   if(o.owner_company_id==null)return `<span class="no-owner">No owner</span> ${set}`;
-  return coLink(o.owner_company_id)+(o.owner_org_id?'':' <span class="muted-t">no portal account set</span>')+' '+set;
+  return coLink(o.owner_company_id)+(o.owner_org_id?'':' <span class="muted-t">no NexPoint account set</span>')+' '+set;
 }
 function oppCard(o){
   const q=intentByKey['opp:'+o.id];
@@ -296,7 +296,7 @@ function ownerPicker(o){
     const sites=D.sites.filter(s=>s.company_id===chosen.id&&s.org_id&&!offAccount(D.orgs[s.org_id]));
     /* Its current site when the owner is picked again; otherwise its one account, or none chosen among several. */
     const siteNow=o.owner_company_id===chosen.id&&sites.some(s=>s.org_id===o.owner_org_id)?o.owner_org_id:(sites.length===1?sites[0].org_id:'');
-    h+=`<p class="picker-note">${esc(chosen.name)}. ${sites.length?'The site whose account answers its introductions:':'No site of this company has a portal account yet: introductions wait until it registers.'}</p>`+
+    h+=`<p class="picker-note">${esc(chosen.name)}. ${sites.length?'The site whose account answers its introductions:':'No site of this company has a NexPoint account yet: introductions wait until it registers.'}</p>`+
       (sites.length?`<label class="sr" for="ow-site-${esc(o.id)}">Site</label>${select('ow-site-'+o.id,[['','No site yet']].concat(sites.map(s=>[s.org_id,s.name])),siteNow)}`:'')+
       `<div class="actions">${btn('saveOwner','Set the owner','business',{opp:o.id},'primary')}${cancel()}</div>`;
   }
@@ -324,7 +324,7 @@ function introduceForm(o,r){
     field('Agreed on (the date of the written agreement)',input('i-agreed-'+id,'Agreed on','','date'))+
     field(r&&o.source!=='desk'?'Agreement ref (optional: the written agreement this runs on, for example the email filed under the company’s folder)':'Agreement ref (required: the written agreement this runs on, for example the email filed under the company’s folder)',input('i-ref-'+id,'deals/company/emails/2026-10-20_fee-agreed.md'))+
     `</div>${field(r?'Notes (optional, for the desk only: the owner sees what the company asking wrote)':'Notes (what the company wants, in a line: the owner reads this in its offer email, so leave out the company name and anything that identifies it)',area('i-notes-'+id,'Notes'))}`+
-    `<div class="hint">${ms('info')}<span>This makes the introduction: the owner is emailed its offer from the portal, answers on its account page, and the introduction email goes to both on acceptance. No email goes out by hand.</span></div>`+
+    `<div class="hint">${ms('info')}<span>This makes the introduction: the owner is emailed its offer by NexPoint, answers on its account page, and the introduction email goes to both on acceptance. No email goes out by hand.</span></div>`+
     `<div class="actions">${btn('introduce','Introduce','handshake',{opp:id,req:r?r.id:''},'primary')}${cancel()}</div></div>`;
 }
 /* The payload from the form's fields, or the sentence that stops it: pure,
@@ -353,7 +353,7 @@ function introducePayload(f){
 }
 
 /* ---- the editor (ported from the Opportunities list, plan 070) ---- */
-/* A company's sites with an open portal account, and the one account chosen
+/* A company's sites with an open NexPoint account, and the one account chosen
    for an opportunity whose owner has no site set yet (none when it has
    several, or one already). */
 const sitesOf=companyId=>companyId==null?[]:D.sites.filter(s=>s.company_id===companyId&&s.org_id&&!offAccount(D.orgs[s.org_id]));
