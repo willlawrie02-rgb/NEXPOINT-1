@@ -183,7 +183,7 @@ let SA={ok:false,rows:[]};
 let companies={}, companyList=[], companyBySlug={};
 let deskCo={};
 /* Activity: the events of the last 14 days, and the names they need. */
-let ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{}};
+let ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{},inviteSite:{}};
 /* Declarations, while last month's window is open: how many labs are in. */
 let DECL=null;
 /* When this person last opened the page: an Activity line after it shows a blue dot. */
@@ -308,7 +308,7 @@ const hubOf=h=>HUBS[h]||'';
 const money=(v,c)=>{try{return Number(v||0).toLocaleString('en-GB',{style:'currency',currency:c||'GBP',minimumFractionDigits:0,maximumFractionDigits:2});}catch(e){return String(v);}};
 const monthOf=p=>{const d=new Date(String(p||'').slice(0,7)+'-01T12:00:00Z');return isNaN(d)?String(p||''):d.toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'});};
 async function loadActivity(since){
-  ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{}};
+  ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{},inviteSite:{}};
   DECL=null;
   const recent=(table,cols,at)=>sb.from(table).select(cols).gte(at,since).order(at,{ascending:false}).limit(200);
   const period=declPeriod();
@@ -348,7 +348,27 @@ async function loadActivity(since){
     if(i.stage==='expired'&&i.acceptance_expires_at)add(i.acceptance_expires_at,{i,what:'expired'});
   });
 
-  got(og,'new accounts').forEach(o=>add(o.created_at,{org:o.id,rest:' signed up',sub:'A new account.',icon:'person_add',tone:'acct'}));
+  /* An account one of us made by sending an invitation (the worker makes it at the send) has
+     not signed up: the line says it was invited, by whom, and whether the lab has taken it up.
+     The invitation also names the company's site, so the name is a link before the lab has
+     confirmed its email (Will, 16 December 2026). Only these columns are read: never the
+     address or the token. A read that fails leaves every line as "signed up". */
+  const newOrgs=got(og,'new accounts'), invitedBy={};
+  if(newOrgs.length){
+    const vq=await sb.from('portal_invites').select('id,site_id,sent_at,sent_by,accepted_at,accepted_org_id,revoked_at').in('accepted_org_id',newOrgs.map(o=>o.id)).order('id',{ascending:true}).limit(500);
+    (vq.error?[]:vq.data||[]).forEach(v=>{
+      const o=newOrgs.find(x=>x.id===v.accepted_org_id);
+      /* the invitation that made the account: sent in the same two minutes as the account's start */
+      if(o&&Math.abs(Date.parse(v.sent_at)-Date.parse(o.created_at))<=120000)invitedBy[o.id]=v;
+    });
+  }
+  ACT_LOG.inviteSite={};
+  newOrgs.forEach(o=>{
+    const v=invitedBy[o.id];
+    if(!v)return add(o.created_at,{org:o.id,rest:' signed up',sub:'A new account.',icon:'person_add',tone:'acct'});
+    if(v.site_id!=null)ACT_LOG.inviteSite[o.id]=v.site_id;
+    add(o.created_at,{org:o.id,rest:' was invited',sub:`Invited by ${NXShell.personOf(v.sent_by)}. ${v.accepted_at?'It has taken up the invitation.':v.revoked_at?'The invitation was withdrawn.':'Not taken up yet.'}`,icon:'forward_to_inbox',tone:'acct'});
+  });
   got(oh,'paused accounts').filter(o=>o.paused_by).forEach(o=>add(o.hidden_at,{org:o.id,rest:' was paused',sub:o.paused_reason||'',icon:'pause_circle',tone:'bad'}));
   got(mp,'confirmed emails').forEach(m=>add(m.email_confirmed_at,{org:m.org_id,name:m.org_id?null:(m.company||m.name||'A new sign-up'),rest:' confirmed its email',sub:m.name||'',icon:'mark_email_read',tone:'acct'}));
   /* The documents one person accepts together are one line. */
@@ -418,6 +438,13 @@ async function loadActivity(since){
     if(e)banners.push(['info',`Could not read the ${what} for Activity: ${e.message}.`]);
   (oq.data||[]).forEach(o=>{ACT_LOG.orgs[o.id]=o;});
   (sq.data||[]).forEach(s=>{if(s.company_id!=null)ACT_LOG.orgCompany[s.org_id]=s.company_id;});
+  /* An invited account not yet tied by crm-sync opens the company its invitation was sent for. */
+  const waiting=Object.keys(ACT_LOG.inviteSite||{}).filter(o=>ACT_LOG.orgCompany[o]==null);
+  if(waiting.length){
+    const iq2=await sb.from('crm_sites').select('id,company_id').in('id',[...new Set(waiting.map(o=>ACT_LOG.inviteSite[o]))]);
+    const bySite={};(iq2.error?[]:iq2.data||[]).forEach(x=>{bySite[x.id]=x.company_id;});
+    waiting.forEach(o=>{const c=bySite[ACT_LOG.inviteSite[o]];if(c!=null)ACT_LOG.orgCompany[o]=c;});
+  }
   (bq.data||[]).forEach(o=>{ACT_LOG.opps[o.id]=o;});
   ACT_LOG.events=events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||((b.i||{}).id||0)-((a.i||{}).id||0));
   ACT_LOG.ok=true;
@@ -591,7 +618,8 @@ function actLine(e){
    on every line, old or new. An account crm-sync has not yet tied to a
    company (a sign-up of the last two hours) has no page to open, so its name
    is plain words until the next sync ties it; it is never a link that leads
-   nowhere. */
+   nowhere. An account made by an invitation opens the company the
+   invitation was sent for, tied or not. */
 const actPage=org=>{const cid=ACT_LOG.orgCompany[org];return cid!=null?'company.html?id='+encodeURIComponent(cid):null;};
 function actLead(name,href){
   return href?`<a class="linkish qco" href="${esc(href)}">${esc(name)}</a>`:`<span class="qco">${esc(name)}</span>`;
