@@ -175,6 +175,8 @@ const EMPTY_SUMMARY = {
   orders_logged_this_month: [], fees_owed: [], open_strikes: [],
   declarations: { current: null, history: [], lines: [] }, evidence_counts: {}, statements: [],
   score: null, hubs_used: [], relationships: [],
+  // Projects task 356: the Membership section's field; null hides the section
+  membership: null,
 };
 
 /* The terms files are hard-wrapped at about 95 characters, so a paragraph, an
@@ -4802,6 +4804,186 @@ async function walkProfileSetup() {
       eq(apiCalls(world, "GET /account/users").length, 0, "users read for the card");
     });
     clean(world, errors, "Complete your profile, in review");
+    await context.close();
+  }
+}
+
+/* The Membership section (Projects task 356, Will, 15 December 2026): a host
+   sees its plan, how it pays, when it starts or next falls due, and every
+   membership invoice, newest first, with View invoice and pay on an unpaid
+   one only. It sits after Fees and standing and links across to it; changing
+   the plan or cancelling is through the desk. */
+async function walkMembership() {
+  area = "The account page (Membership)";
+  const PAY = "https://api.nexpoint.co.uk/membership/pay/" + "cd".repeat(32);
+  const text = (page, selector) => page.evaluate((sel) => {
+    const n = document.querySelector(sel);
+    return n ? n.textContent.replace(/\s+/g, " ").trim() : "";
+  }, selector);
+  const rowsOf = (page) => page.$$eval("#membership .acct-row", (els) => els.map((e) => ({
+    title: e.querySelector(".acct-row__meta b").textContent.trim(),
+    meta: e.querySelector(".acct-row__meta > span").textContent.trim(),
+    pill: e.querySelector(".acct-pill") ? e.querySelector(".acct-pill").textContent.trim() : "",
+    amount: e.querySelector(".acct-amount") ? e.querySelector(".acct-amount").textContent.trim() : "",
+    pay: e.querySelector("a.btn") ? [e.querySelector("a.btn").textContent.trim(), e.querySelector("a.btn").getAttribute("href"),
+      e.querySelector("a.btn").getAttribute("target")] : null })));
+  const navLinks = (page) => page.$$eval("#acctNav a", (els) => els.map((e) => e.textContent.trim()));
+  const host = (membership, over = {}) => newWorld({ user: USER, summary: Object.assign({}, EMPTY_SUMMARY, {
+    org: { id: 41, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "active", host_print: "approved", host_mill: "none" },
+    site: { org_id: 41, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: "approved", host_mill: "none",
+      sub_status: "active", verified: true, on_map: true },
+    listings: [{ hub: "print", status: "live", live: { approved_at: "2026-10-01T09:00:00Z" } }],
+    hubs_used: ["print"], membership,
+  }, over) });
+
+  {
+    const world = host({ period: "monthly", amount_text: "£100", method: "card", status: "up_to_date", starts_on: null,
+      next_payment_on: "2026-12-16", renews_on: null, card_saved: true, invoices: [
+        { number: "INV-0040", period: "monthly", period_start: "2026-12-01", period_end: "2027-01-01", amount_text: "£100",
+          state: "card", paid_on: null, due_on: "2026-12-30", card_on: "2026-12-16", pay_url: null },
+        { number: "INV-0031", period: "monthly", period_start: "2026-11-01", period_end: "2026-12-01", amount_text: "£100",
+          state: "paid", paid_on: "2026-11-01", due_on: "2026-11-15", card_on: null, pay_url: null },
+      ] });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a monthly card lab sees its plan, its next charge, a paid month and the month the card takes, with nothing to pay", async () => {
+      await page.waitForSelector("#membership:not([hidden])");
+      eq(await text(page, "#membership h2"), "Membership", "the heading");
+      eq(await text(page, "#membership .hint"), "£100 a month, paid by card.", "the plan line");
+      has(await text(page, "#membership"), "Your next payment of £100 is taken by card on or about 16 December 2026.", "the next charge");
+      eq(await rowsOf(page), [
+        { title: "December 2026", meta: "Invoice INV-0040 · taken by card on 16 December 2026", pill: "Taken by card", amount: "£100", pay: null },
+        { title: "November 2026", meta: "Invoice INV-0031 · paid 1 November 2026", pill: "Paid", amount: "£100", pay: null },
+      ], "the invoices, newest first");
+      eq(await page.locator("#membership a", { hasText: "View invoice and pay" }).count(), 0, "pay buttons");
+    });
+    await step("the section sits after Fees and standing, in the page and in the rail, and links across to it", async () => {
+      eq(await page.evaluate(() => { const f = document.getElementById("fees"); return !!f && f.nextElementSibling === document.getElementById("membership"); }),
+        true, "Membership straight after Fees and standing");
+      const links = await navLinks(page);
+      eq(links.indexOf("Membership"), links.indexOf("Fees and standing") + 1, "the rail's order");
+      eq(await page.getAttribute("#membership a[href='#fees']", "href"), "#fees", "the link to Fees and standing");
+      eq(await page.$$eval("#acctNav a", (els) => els.filter((e) => e.querySelector(".acct-nav__dot")).map((e) => e.textContent.trim())), [],
+        "dotted links with nothing owed");
+    });
+    await step("changing the plan or cancelling is one quiet line, and its link opens Talk to the desk", async () => {
+      has(await text(page, "#membership"), "To move between monthly and yearly, or to cancel, talk to the desk.", "the line");
+      await page.click("#membership [data-act='desk']");
+      // signed in, the header's Talk to the desk opens the account's message box; this link opens the same
+      await page.waitForSelector("#npAccountOverlay.open #npAccountContent h2");
+      eq(await text(page, "#npAccountContent h2"), "Talk to the desk", "the box that opens");
+      has(await text(page, "#npAccountContent"), "Your message goes to the NexPoint desk", "the box's line");
+      eq(new URL(page.url()).hash, "", "the page's address is left alone");
+      await page.keyboard.press("Escape");
+    });
+    // Change your card (task 356, line #660): Stripe's own page, for the account's own card.
+    let portal = 0;
+    await context.route("https://billing.stripe.com/**", (route) => { portal++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>portal</p>" }); });
+    await step("a monthly lab whose card is saved is offered Change your card; a refusal says to talk to the desk, and the page stays", async () => {
+      await page.waitForSelector("#membership:not([hidden])");
+      eq((await page.textContent("#membership [data-act='card-change']")).trim(), "Change your card", "the button");
+      world.api["POST /account/card-change"] = () => [502, { error: "card_change_failed" }];
+      await page.click("#membership [data-act='card-change']");
+      await page.waitForFunction(() => document.getElementById("memberCardMsg").textContent.trim() !== "");
+      eq(await text(page, "#memberCardMsg"), "That did not work. Talk to the desk and we will change it for you.", "the line");
+      eq(new URL(page.url()).pathname, "/hub/account/", "the page");
+      eq(await page.isEnabled("#membership [data-act='card-change']"), true, "the button, ready again");
+      eq(await text(page, "#membership [data-act='card-change']"), "Change your card", "the button's words");
+      eq(apiCalls(world, "POST /account/card-change").length, 1, "calls");
+      eq(JSON.stringify(apiCalls(world, "POST /account/card-change")[0].body || {}), "{}", "what the page sends (never a customer)");
+    });
+    await step("an address that is not Stripe's billing page is never followed", async () => {
+      world.api["POST /account/card-change"] = () => [200, { ok: true, url: "https://elsewhere.example/https://billing.stripe.com/p/x" }];
+      await page.click("#membership [data-act='card-change']");
+      await until(() => apiCalls(world, "POST /account/card-change").length === 2, "the second call");
+      await page.waitForFunction(() => document.getElementById("memberCardMsg").textContent.trim() !== ""
+        && !document.querySelector("#membership [data-act='card-change']").disabled);
+      eq(await text(page, "#memberCardMsg"), "That did not work. Talk to the desk and we will change it for you.", "the line");
+      eq(new URL(page.url()).pathname, "/hub/account/", "the page");
+      eq(portal, 0, "visits to Stripe");
+    });
+    await step("Change your card goes to Stripe's billing page the worker answers", async () => {
+      world.api["POST /account/card-change"] = () => [200, { ok: true, url: "https://billing.stripe.com/p/session/walk_1" }];
+      await page.click("#membership [data-act='card-change']");
+      await page.waitForURL("https://billing.stripe.com/p/session/walk_1");
+      eq(portal, 1, "visits to Stripe");
+    });
+    clean(world, errors, "a monthly card lab's Membership");
+    await context.close();
+  }
+  {
+    const world = host({ period: "annual", amount_text: "£1,000", method: "invoice", status: "due", starts_on: null,
+      next_payment_on: null, renews_on: "2027-12-01", card_saved: false, invoices: [
+        { number: "INV-0042", period: "annual", period_start: "2026-12-01", period_end: "2027-12-01", amount_text: "£1,000",
+          state: "due", paid_on: null, due_on: "2026-12-15", card_on: null, pay_url: PAY },
+        { number: "INV-0010", period: "annual", period_start: "2025-12-01", period_end: "2026-12-01", amount_text: "£1,000",
+          state: "paid", paid_on: "2025-12-05", due_on: "2025-12-15", card_on: null, pay_url: null },
+      ] }, { membership_invoice: { number: "INV-0042", amount_text: "£1,000", due_on: "2026-12-15", pay_url: PAY, period: "annual" } });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a yearly lab with one unpaid invoice sees Due by and View invoice and pay on that invoice alone, to the existing pay route", async () => {
+      await page.waitForSelector("#membership:not([hidden])");
+      eq(await text(page, "#membership .hint"), "£1,000 a year, paid by invoice.", "the plan line");
+      has(await text(page, "#membership"), "Your membership renews on 1 December 2027, when the invoice for the next year comes.", "the renewal");
+      eq(await rowsOf(page), [
+        { title: "1 December 2026 to 30 November 2027", meta: "Invoice INV-0042 · due by 15 December 2026", pill: "Due by 15 Dec", amount: "£1,000",
+          pay: ["View invoice and pay", PAY, "_blank"] },
+        { title: "1 December 2025 to 30 November 2026", meta: "Invoice INV-0010 · paid 5 December 2025", pill: "Paid", amount: "£1,000", pay: null },
+      ], "the invoices");
+      eq(await page.$$eval("#acctNav a", (els) => els.filter((e) => e.querySelector(".acct-nav__dot")).map((e) => e.textContent.trim())),
+        ["Membership"], "the dotted link");
+      eq(await page.locator("#membership [data-act='card-change']").count(), 0, "Change your card for a lab paying by invoice");
+    });
+    await step("an overdue invoice reads Overdue, and a pay link off the API's own address is never drawn", async () => {
+      world.summary.membership = Object.assign({}, world.summary.membership, { status: "overdue", invoices: [
+        Object.assign({}, world.summary.membership.invoices[0], { state: "overdue", due_on: "2026-12-10" }),
+        Object.assign({}, world.summary.membership.invoices[0], { number: "INV-0043", state: "due",
+          pay_url: "https://elsewhere.example/membership/pay/" + "cd".repeat(32) })] });
+      await page.reload();
+      await page.waitForSelector("#membership:not([hidden])");
+      const rows = await rowsOf(page);
+      eq([rows[0].meta, rows[0].pill, rows[0].pay && rows[0].pay[1]], ["Invoice INV-0042 · was due by 10 December 2026", "Overdue", PAY], "the overdue row");
+      eq(rows[1].pay, null, "a button to another address");
+    });
+    clean(world, errors, "a yearly lab's Membership");
+    await context.close();
+  }
+  {
+    const world = host({ period: "monthly", amount_text: "£100", method: "card", status: "not_started", starts_on: "2027-03-01",
+      next_payment_on: null, renews_on: null, card_saved: false, invoices: [] }, {
+      org: { id: 41, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "none", host_print: "applied", host_mill: "none" },
+      site: { org_id: 41, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: "applied", host_mill: "none", on_map: true },
+      listings: [{ hub: "print", status: "pending", pending: { submitted_at: "2026-12-14T09:00:00Z" } }] });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("a lab not billed yet sees its plan and the day it starts, with nothing owed and nothing to pay", async () => {
+      await page.waitForSelector("#membership:not([hidden])");
+      eq(await text(page, "#membership .hint"), "£100 a month, paid by card.", "the plan line");
+      has(await text(page, "#membership"), "Your membership starts on 1 March 2027. Nothing is owed until then.", "the start");
+      has(await text(page, "#membership .acct-empty"), "Your membership invoices appear here once the first one is raised.", "the empty list");
+      eq(await page.locator("#membership a.btn").count(), 0, "pay buttons");
+      // Fees and standing is not on this page yet, so nothing links to it
+      eq(await page.isHidden("#fees"), true, "Fees and standing");
+      eq(await page.locator("#membership a[href='#fees']").count(), 0, "links to a hidden section");
+      eq(await page.locator("#membership [data-act='card-change']").count(), 0, "Change your card with no card saved");
+    });
+    clean(world, errors, "a lab not billed yet");
+    await context.close();
+  }
+  {
+    const world = newWorld({ user: USER, summary: Object.assign({}, EMPTY_SUMMARY, {
+      org: { id: 52, name: "ZZ Buyer Ltd", role: "owner", sub_status: "none", host_print: "none", host_mill: "none" },
+      site: { org_id: 52, name: "ZZ Buyer Ltd", town: "Bristol", country: "United Kingdom", host_print: "none", host_mill: "none" },
+    }) });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await step("an account that is not a host has no Membership section, and no link to one", async () => {
+      await page.waitForSelector("#profile:not([hidden])");
+      await page.waitForSelector("#acctNav:not([hidden])");
+      eq(await page.isHidden("#membership"), true, "the section");
+      eq((await navLinks(page)).includes("Membership"), false, "a Membership link in the rail");
+    });
+    clean(world, errors, "a buyer's page");
     await context.close();
   }
 }
@@ -10063,6 +10245,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkWall) + 1, 0, walkBoardSoo
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountBoard);
 /* Complete your profile (15 December 2026) walks straight after the account page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkProfileSetup);
+/* The Membership section (Projects task 356) walks straight after Complete your profile. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkProfileSetup) + 1, 0, walkMembership);
 /* Closing and reopening the account (plan 069) walks straight after the settings page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkPeople) + 1, 0, walkClose);
 /* The listing form's ship picker (plan 055) walks straight after the find map. */
