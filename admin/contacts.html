@@ -11,22 +11,65 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300..500,0..1,0&display=block" rel="stylesheet">
 <link rel="stylesheet" href="crm.css?v=3">
 <style>
-  /* The two lists' columns, as the prototype draws them. */
-  .lrow.cos2, .lrow-head.cos2 { grid-template-columns: minmax(0, 2.1fr) 112px minmax(0, 1.7fr) minmax(0, 1.5fr) 84px; }
+  /* The two lists' columns. Companies (plan 109, Part 5): a tick, the company, its kind, how we know
+     it, its campaign, its sector and type, and when it was researched. Every colour is one of
+     crm.css's own. */
+  .lrow.cosx, .lrow-head.cosx { grid-template-columns: 22px minmax(0, 1.9fr) 104px 132px minmax(0, 1.7fr) minmax(0, 1.2fr) 92px; }
+  .lrow.cosx.closed .co-name, .lrow.cosx.closed .cell { color: var(--fg-2); }
+  .lrow.cosx a.co-name { text-decoration: none; }
+  .lrow.cosx a.co-name:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+  .lrow.cosx.picked { background: var(--info-wash); }
+  /* The marks at the end of the line (in conversation, no email address) are never cut off. */
+  .lrow.cosx .co-what { white-space: normal; }
+  .lrow.cosx .co .pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+  .lrow.cosx .cell.pills > * { min-width: 0; max-width: 100%; }
+  .lrow.cosx .cn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lrow.cosx .status-line { align-items: flex-start; }
+  .ck { width: 17px; height: 17px; margin: 0; cursor: pointer; }
+  .ck[disabled] { cursor: not-allowed; opacity: 0.35; }
+  .h-all { display: none; }
+  .stat.approve .stat-s { color: var(--on-blue); opacity: 0.85; }
+  /* The four new filters on the top line, today's three and Clear filters under them. */
+  .morefilters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: center; background: var(--bg-alt); border-radius: var(--radius-card); padding: 12px; margin-bottom: 14px; }
+  .morefilters select.input { width: 100%; min-width: 0; }
+  .morefilters .btn { justify-self: start; }
+  /* The bar that appears once a row is ticked, and the live-conversation warning inside it. */
+  .bulkbar { position: sticky; bottom: 14px; z-index: 5; margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; background: var(--rail); color: var(--toast-fg); border-radius: var(--radius-big); padding: 12px 16px; box-shadow: var(--shadow-lift); font-size: var(--t-meta); }
+  .bulkbar .bn { font: 700 var(--t-body)/1 var(--font-display); }
+  .bulkbar .or { color: var(--rail-meta); }
+  .bulkbar .bspace { flex: 1 1 0; }
+  .bulkbar select.input { flex: 0 1 230px; max-width: 260px; }
+  .bulkbar .btn.ghost { background: transparent; color: var(--toast-fg); border-color: var(--rail-meta); }
+  .bulkbar .btn.ghost:hover { border-color: var(--toast-fg); color: var(--toast-fg); }
+  .bulkwarn { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; border-radius: var(--radius); padding: 10px 12px; color: var(--fg); background: var(--surface); background-image: linear-gradient(var(--err-wash), var(--err-wash)); box-shadow: inset 0 0 0 1px var(--err-line); }
+  .bulkwarn > .ms { color: var(--err-ink); flex: 0 0 auto; }
+  .bulkwarn > span:not(.ms) { flex: 1 1 260px; }
   .lrow.ppl, .lrow-head.ppl { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.5fr) 140px 72px; }
   .lrow-edit { padding: 12px 16px; border-bottom: 1px solid var(--border-faint); background: var(--info-wash); }
   .co .fail { font-size: 12px; color: var(--err-ink); white-space: normal; }
   .cell-act { display: flex; justify-content: flex-end; }
   @media (max-width: 1080px) {
-    .lrow.cos2, .lrow-head.cos2 { grid-template-columns: minmax(0, 2.1fr) 104px minmax(0, 1.7fr) 80px; }
-    .cos2 > :nth-child(4) { display: none; }
+    .lrow.cosx, .lrow-head.cosx { grid-template-columns: 22px minmax(0, 1.8fr) 120px minmax(0, 1.6fr) 84px; }
+    .cosx > .c-kind, .cosx > .c-sect { display: none; }
     .lrow.ppl, .lrow-head.ppl { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.5fr) 130px 72px; }
     .ppl > :nth-child(3) { display: none; }
   }
   @media (max-width: 860px) {
-    .lrow.cos2, .lrow.ppl { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
-    .lrow.cos2 > .cell:nth-child(2) { display: flex; }
+    .lrow.ppl { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
     .lrow.ppl > .cell-act { display: flex; }
+    /* A company on a phone: the tick, then its name, how we know it and its campaign under one another. */
+    .lrow.cosx, .lrow-head.cosx { grid-template-columns: 22px minmax(0, 1fr); gap: 6px 10px; align-items: start; }
+    .lrow.cosx > .ck { margin-top: 2px; }
+    .lrow.cosx > .cell.keep { display: flex; grid-column: 2; }
+    .lrow-head.cosx { display: grid; align-items: center; }
+    .lrow-head.cosx > span { display: none; }
+    .h-all { display: block; }
+    .bulkbar { bottom: 8px; padding: 10px 12px; gap: 8px 10px; }
+    .bulkbar .bspace { display: none; }
+    .bulkbar select.input { flex: 1 1 100%; max-width: none; }
+    /* On a phone the warning is the whole question: the two buttons it has stopped step aside. */
+    .bulkbar[data-warned] > .btn[disabled], .bulkbar[data-warned] > select, .bulkbar[data-warned] > .or { display: none; }
+    .morefilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -91,14 +134,45 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
 /* Contacts (plan 071 PR 3): every company and every person in the crm_
    tables, searchable. A company opens its page; a person is edited in
    place. Every change is an engine_intents row the engine acts on within a
-   minute or two; nothing here writes anything else. */
+   minute or two; nothing here writes anything else.
+
+   Plan 109, Part 5 makes the Companies list the place to see which
+   companies have a suggested campaign waiting, and to add many at once.
+   Four tiles count and filter: Suggestion waiting (a waiting row in
+   crm_campaign_suggestions and no live row in campaign_members, so a
+   company already on a campaign with a newer suggestion does not count),
+   On a campaign, All companies and Not trading. A company marked not
+   trading or taken over is left out unless its tile is pressed. Seven
+   filters sit behind More filters. A ticked row joins the bar's press:
+   each company is one add-campaign-member intent, in the shape the company
+   page sends and to the person the company page would name, at most 100 a
+   press. A company in a live conversation (crm_company_talking, the facts
+   the company page reads) is named first, with Add all, Add the others and
+   Cancel: only Add all sends a company over the warning, and only a
+   company that is in conversation. An opt-out still stops the email, every
+   time: the engine holds it, and nothing on this page can lift that. */
 const esc=NXCRM.esc, ms=NXShell.ms, plural=(n,a,b)=>`${n} ${n===1?a:(b||a+'s')}`;
-const CRM_INTENTS=['add-person','edit-person','delete-user'];   // the intents this page raises, and so watches
+const CRM_INTENTS=['add-person','edit-person','delete-user','add-campaign-member'];   // the intents this page raises, and so watches
 const CAP=200;
-const UI={tab:'companies',q:'',kind:'all',fit:'all',acct:'all',pstatus:'active',pportal:'all',open:null,edit:null};
-const checkBack=NXJOBS.poll(sb,load,()=>!!(UI.open||UI.edit));
+/* Plan 109, Part 5 (W17): at most this many companies join a campaign on one press. */
+const BULK_CAP=100;
+const OVER_CAP=`Only ${BULK_CAP} companies can be added in one press.`;
+/* The statuses of a live member of a campaign list: prospects.LIVE, and the company page's list. */
+const CAMPAIGN_LIVE=['waiting','ready','in_smartlead','error'];
+/* How we know a company: config.PROSPECT_TYPES, as on the company page. */
+const KNOW=['Current customer','Former customer','Enquired','Cold','Known contact','Former contact'];
+const NOT_TRADING={closed:'Not trading',acquired:'Taken over'};
+/* The seven filters behind More filters; each is 'all' until set. */
+const FILTERS=['know','sector','ctype','camp','kind','fit','acct'];
+const UI={tab:'companies',q:'',view:null,more:false,know:'all',sector:'all',ctype:'all',camp:'all',kind:'all',fit:'all',acct:'all',
+  ticks:new Set(),bulkCamp:'',warn:null,busy:false,pstatus:'active',pportal:'all',open:null,edit:null};
+/* An open warning is a question half answered: the page does not reload under it. */
+const checkBack=NXJOBS.poll(sb,load,()=>!!(UI.open||UI.edit||UI.warn));
 let D=null, state='loading', problem='', banners=[];
 let intentById={}, pendingByPerson={}, pendingByUser={}, addsQueued=[];
+/* The intents read, and the adds on their way since: a press shows its rows queued at once. */
+let readIntents=[], sending=[], sendSeq=0, addsOf={};
+const isMissing=e=>!!e&&/does not exist|schema cache|Could not find/i.test(e.message||'');
 
 function startUi(){
   try{const t=localStorage.getItem('nx-contacts-tab');if(t==='people'||t==='companies')UI.tab=t;}catch(e){}
@@ -113,14 +187,14 @@ async function load(){
   NXSAVE.use(st.data);
   if(st.error){state=/crm_/.test(st.error.message||'')?'missing':'error';problem=st.error.message;render();return;}
   if(!(st.data||[]).some(r=>r.key==='imported_at')){state='empty';render();return;}
-  const [cq,fq,dq,tq,lq,sq,pq,eq,mq,oq,iq,uq]=await Promise.all([
-    NXCRM.readAll(()=>sb.from('crm_companies').select('id,name,slug,area,website,archived_at,archived_reason').order('id',{ascending:true})),
+  const [cq,fq,dq,tq,lq,sq,pq,eq,mq,oq,iq,uq,gq,bq,nq,rq,kq,xq]=await Promise.all([
+    NXCRM.readAll(()=>sb.from('crm_companies').select('id,name,slug,area,website,archived_at,archived_reason,prospect_type,sectors,company_types,trading').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_company_folders').select('company_id,area,slug,gone_at').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_company_domains').select('company_id,domain,retired_at').order('id',{ascending:true})),
     sb.from('crm_tags').select('id,grp,label,position,active'),
     NXCRM.readAll(()=>sb.from('crm_company_tags').select('company_id,tag_id,position,retired_at').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_sites').select('id,company_id,org_id,name,town,country').order('id',{ascending:true})),
-    NXCRM.readAll(()=>sb.from('crm_people').select('id,company_id,site_id,name,role,phones,kind,position,user_id,archived_at,archived_reason').order('id',{ascending:true})),
+    NXCRM.readAll(()=>sb.from('crm_people').select('id,company_id,site_id,name,role,phones,notes,kind,position,user_id,archived_at,archived_reason').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_person_emails').select('person_id,email,is_primary,retired_at').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_email_index').select('company_id,sent_at,gone_at').order('id',{ascending:true})),
     sb.from('organisations').select('id,name,host_print,host_mill,hidden_at,removed_at,closed_at,deleted_at,erased_at,sub_status,paused_by'),
@@ -128,6 +202,14 @@ async function load(){
       .in('status',['pending','claimed','failed','done']).in('type',CRM_INTENTS)
       .order('id',{ascending:false}).limit(1000),
     sb.from('member_profiles').select('user_id,org_id'),
+    /* Plan 109, Part 5: every company's waiting suggestion, live campaign rows, research date and
+       live-conversation facts in one read each, a thousand rows at a time. */
+    NXCRM.readAll(()=>sb.from('crm_campaign_suggestions').select('id,company_id,campaign_id,status').eq('status','waiting').order('id',{ascending:true})),
+    NXCRM.readAll(()=>sb.from('campaign_members').select('id,company,campaign_id,status').in('status',CAMPAIGN_LIVE).order('id',{ascending:true})),
+    sb.from('nx_campaigns').select('id,name,active').order('name',{ascending:true}),
+    NXCRM.readAll(()=>sb.from('crm_company_research').select('company_id,researched_at').order('company_id',{ascending:true})),
+    NXCRM.readAll(()=>sb.from('crm_company_talking').select('*').order('company_id',{ascending:true})),
+    sb.from('prospect_options').select('field,value,position,active').order('position',{ascending:true}),
   ]);
   const failed=[['companies',cq],['folders',fq],['domains',dq],['tags',tq],['tag links',lq],['sites',sq],['people',pq],['addresses',eq]].filter(([,q])=>q.error);
   if(failed.length){state='error';problem=failed.map(([w,q])=>`${w}: ${q.error.message}`).join('; ');render();return;}
@@ -136,10 +218,23 @@ async function load(){
   if(iq.error)banners.push(`Could not read the queued changes: ${iq.error.message}.`);
   if(uq.error)banners.push(`Could not read the account users: ${uq.error.message}.`);
   if((iq.data||[]).length===1000)banners.push('Showing the newest 1,000 intent rows; older ones are not on this page.');
+  /* Before migration 0121 there is no suggestions table and no view: nothing waits and nothing warns. */
+  if(gq.error)banners.push(isMissing(gq.error)?'Suggested campaigns show here once migration 0121 has been applied.'
+    :`Could not read the suggested campaigns, so none shows as waiting: ${gq.error.message}.`);
+  const noLists=bq.error||nq.error;
+  if(noLists)banners.push(`Could not read the campaign lists, so nothing can be added to a campaign from here: ${noLists.message}.`);
+  if(rq.error&&!isMissing(rq.error))banners.push(`Could not read the research dates, so Researched is blank: ${rq.error.message}.`);
+  if(kq.error&&!isMissing(kq.error))banners.push(`Could not read which companies are in a live conversation, so no warning shows before a campaign is added: ${kq.error.message}.`);
   index(cq.data,fq.data,dq.data,tq.data||[],lq.data,sq.data,pq.data,eq.data,mq.data||[],oq.data||[]);
+  indexCampaigns(fq.data,gq.error?[]:gq.data,bq.error?[]:bq.data,nq.data||[],rq.error?[]:rq.data,kq.error?[]:kq.data,xq.data||[],!noLists);
   D.profileOf={};(uq.data||[]).forEach(u=>{D.profileOf[u.user_id]=u;});
-  watch(NXSAVE.live(iq.data));
+  readIntents=NXSAVE.live(iq.data);settleSending();
+  watch(readIntents.concat(sending));
   checkBack.watch(iq.data);
+  /* The list opens on what is waiting; with nothing waiting it opens on every company. */
+  if(UI.view==null)UI.view=D.companies.some(isWaiting)?'waiting':'all';
+  /* A tick is kept only while its row can still be ticked. */
+  UI.ticks=new Set([...UI.ticks].filter(id=>D.byId[id]&&canTick(D.byId[id])));
   state='ready';render();
 }
 
@@ -159,8 +254,8 @@ function index(cos,folders,domains,tags,links,sites,people,emails,mail,orgs){
    last write wins; a done one clears it). New people still queued are
    listed above the people. */
 function watch(rows){
-  intentById={};pendingByPerson={};pendingByUser={};
-  const adds={};
+  intentById={};pendingByPerson={};pendingByUser={};addsOf={};
+  const adds={}, joins={};
   rows.slice().sort((a,b)=>a.id-b.id).forEach(i=>{
     intentById[i.id]=i;
     const p=i.payload_json||{};
@@ -168,9 +263,15 @@ function watch(rows){
     if(i.type==='edit-person'){map=pendingByPerson;key=p.person_id;}
     else if(i.type==='delete-user'){map=pendingByUser;key=p.user_id;}
     else if(i.type==='add-person'){map=adds;key=`${p.company_id}:${String(p.name||'').toLowerCase()}`;}
+    else if(i.type==='add-campaign-member'){
+      /* By the company's id, as this page and the company page send it, or by its folder, as the Campaigns page does. */
+      const cid=p.company_id!=null?p.company_id:(D?D.companyOf[p.company]:null);
+      if(cid!=null){map=joins;key=`${cid}:${p.campaign_id}`;}
+    }
     if(map&&key!=null){if(i.status==='done')delete map[key];else map[key]=i;}
   });
   addsQueued=Object.values(adds);
+  Object.entries(joins).forEach(([k,i])=>{const cid=k.split(':')[0];(addsOf[cid]=addsOf[cid]||[]).push(i);});
 }
 
 const fitOf=c=>(D.links[c.id]||[]).map(l=>D.tagById[l.tag_id]).filter(t=>t&&t.grp==='fit').map(t=>t.label);
@@ -178,19 +279,238 @@ const emailsOf=pid=>(D.emails[pid]||[]).sort((a,b)=>(b.is_primary?1:0)-(a.is_pri
 const orgsOf=c=>(D.sites[c.id]||[]).map(s=>D.orgById[s.org_id]).filter(Boolean);
 const companyName=id=>(D.byId[id]||{}).name||'';
 
-function companiesShown(){
-  const q=UI.q.trim().toLowerCase();
-  return D.companies.filter(c=>{
-    if(UI.kind!=='all'&&NXCRM.kindLabel(c)!==UI.kind)return false;
-    if(UI.fit!=='all'&&!fitOf(c).includes(UI.fit))return false;
-    const hasAccount=(D.sites[c.id]||[]).some(s=>s.org_id);
-    if(UI.acct==='with'&&!hasAccount)return false;
-    if(UI.acct==='without'&&hasAccount)return false;
-    if(!q)return true;
-    const people=(D.peopleOf[c.id]||[]).map(p=>p.name+' '+emailsOf(p.id).join(' ')).join(' ');
-    const hay=[c.name,c.website,(D.folders[c.id]||[]).map(f=>f.slug).join(' '),(D.domains[c.id]||[]).map(d=>d.domain).join(' '),people].join(' ');
-    return hay.toLowerCase().includes(q);
+/* ---------- plan 109, Part 5: the tiles, the filters, the ticks and the bar ---------- */
+/* What the list reads of the campaigns, for every company at once. A member is keyed by its
+   folder's slug: a live folder answers first, a gone one after (the Campaigns page's rule). */
+const asList=v=>Array.isArray(v)?v:[];
+function indexCampaigns(folders,suggestions,members,campaigns,research,talking,options,canAdd){
+  D.canAdd=canAdd;
+  D.companyOf={};
+  folders.slice().sort((a,b)=>(a.gone_at?1:0)-(b.gone_at?1:0)).forEach(f=>{if(!(f.slug in D.companyOf))D.companyOf[f.slug]=f.company_id;});
+  D.campaigns=campaigns.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  D.campaignById={};campaigns.forEach(c=>{D.campaignById[c.id]=c;});
+  D.suggestionOf={};suggestions.forEach(s=>{if(s.status==='waiting')D.suggestionOf[s.company_id]=s;});
+  D.membersOf={};
+  members.filter(m=>CAMPAIGN_LIVE.includes(m.status)).forEach(m=>{const id=D.companyOf[m.company];if(id!=null)(D.membersOf[id]=D.membersOf[id]||[]).push(m);});
+  D.research={};research.forEach(r=>{D.research[r.company_id]=r;});
+  /* The view says who is in a live conversation; the page works nothing out for itself. */
+  D.talking={};talking.forEach(r=>{if(r.talking)D.talking[r.company_id]=r;});
+  /* The live options first, then whatever a company still holds that has since been retired. */
+  const live=f=>options.filter(o=>o.field===f&&o.active!==false).sort((a,b)=>(a.position||0)-(b.position||0)).map(o=>o.value);
+  const held=k=>{const out=[];D.companies.forEach(c=>asList(c[k]).forEach(v=>{if(!out.includes(v))out.push(v);}));return out.sort((a,b)=>String(a).localeCompare(String(b)));};
+  const both=(a,b)=>a.concat(b.filter(v=>!a.includes(v)));
+  D.sectors=both(live('sector'),held('sectors'));
+  D.ctypes=both(live('company_type'),held('company_types'));
+}
+const notTrading=c=>c.trading==='closed'||c.trading==='acquired';
+const isArchived=c=>NXCRM.kindLabel(c)==='Archived';
+const liveOf=c=>D.membersOf[c.id]||[];
+const waitingOf=c=>D.suggestionOf[c.id]||null;
+/* Suggestion waiting (W19): a waiting suggestion and no live member. A company already on a
+   campaign with a newer suggestion does not count, and nor does one that is not trading (D6). */
+const isWaiting=c=>!!waitingOf(c)&&!liveOf(c).length&&!notTrading(c)&&!isArchived(c);
+const isOn=c=>liveOf(c).length>0&&!notTrading(c);
+const isTalking=c=>!!D.talking[c.id];
+const campaignName=id=>(D.campaignById[id]||{}).name||`Campaign ${id}`;
+const running=()=>D.campaigns.filter(c=>c.active!==false);
+/* Who a campaign's email would go to: the first person with a usable address, by the company
+   page's own rule. A person we found counts only once the email checker has verified the address.
+   FOUND_NOTE must stay the same pattern as prospects.FOUND_NOTE (prospects.py) and the company page's. */
+const FOUND_NOTE=/\bFound via\b.*\bNot yet contacted\b/i, FOUND_VERIFIED=/,\s*verified\.\s+Not yet contacted\b/i;
+const unverifiedFound=p=>FOUND_NOTE.test(p.notes||'')&&!FOUND_VERIFIED.test(p.notes||'');
+const addressedOf=c=>(D.peopleOf[c.id]||[]).filter(p=>!p.archived_at&&(D.emails[p.id]||[]).length).sort((a,b)=>(a.position||0)-(b.position||0)||a.id-b.id);
+const joinPersonOf=c=>addressedOf(c).find(p=>!unverifiedFound(p))||null;
+/* An add on its way holds its row; a failed one shows why for a week, unless the company has since joined. */
+const queuedAdd=c=>(addsOf[c.id]||[]).find(i=>i.status!=='failed')||null;
+const failedAdd=c=>(addsOf[c.id]||[]).filter(i=>i.status==='failed'&&new Date(i.requested_at).getTime()>Date.now()-7*864e5
+  &&!liveOf(c).some(m=>m.campaign_id===(i.payload_json||{}).campaign_id)).pop()||null;
+/* Why a row cannot be ticked, in a few words, or '' when it can. */
+function whyNot(c){
+  if(!D.canAdd)return 'The campaign lists could not be read';
+  if(notTrading(c))return NOT_TRADING[c.trading];
+  if(isArchived(c))return 'Archived';
+  if(queuedAdd(c))return 'Already joining a campaign';
+  if(!joinPersonOf(c))return addressedOf(c).length?'The only people with an email address here are people we found, and the email checker has not verified them yet'
+    :'Add a person with an email address first';
+  return '';
+}
+const canTick=c=>!whyNot(c);
+/* The ticked companies, in the list's order, wherever a search or a filter has left them. */
+const picked=()=>D.companies.filter(c=>UI.ticks.has(c.id)&&canTick(c));
+
+/* Which companies a tile shows. Not trading and taken over are shown by their own tile only (D6). */
+function inView(c,view){
+  if(view==='closed')return notTrading(c);
+  if(notTrading(c))return false;
+  return view==='waiting'?isWaiting(c):view==='on'?isOn(c):true;
+}
+function matches(c,q){
+  if(UI.know!=='all'&&c.prospect_type!==UI.know)return false;
+  if(UI.sector!=='all'&&!asList(c.sectors).includes(UI.sector))return false;
+  if(UI.ctype!=='all'&&!asList(c.company_types).includes(UI.ctype))return false;
+  if(UI.camp!=='all'){
+    /* Suggested or joined. */
+    const id=Number(UI.camp), s=waitingOf(c);
+    if(!(s&&s.campaign_id===id)&&!liveOf(c).some(m=>m.campaign_id===id))return false;
+  }
+  if(UI.kind!=='all'&&NXCRM.kindLabel(c)!==UI.kind)return false;
+  if(UI.fit!=='all'&&!fitOf(c).includes(UI.fit))return false;
+  const hasAccount=(D.sites[c.id]||[]).some(s=>s.org_id);
+  if(UI.acct==='with'&&!hasAccount)return false;
+  if(UI.acct==='without'&&hasAccount)return false;
+  if(!q)return true;
+  const people=(D.peopleOf[c.id]||[]).map(p=>p.name+' '+emailsOf(p.id).join(' ')).join(' ');
+  const hay=[c.name,c.website,(D.folders[c.id]||[]).map(f=>f.slug).join(' '),(D.domains[c.id]||[]).map(d=>d.domain).join(' '),people].join(' ');
+  return hay.toLowerCase().includes(q);
+}
+function companiesShown(view){
+  const q=UI.q.trim().toLowerCase(), v=view||UI.view||'all';
+  return D.companies.filter(c=>inView(c,v)&&matches(c,q));
+}
+
+/* What a press would send: one entry a company. To their suggested campaign: every ticked company
+   whose suggestion is waiting. To one chosen campaign: every ticked company not already on it; its
+   own waiting suggestion is named only when it is for that campaign, as the company page names it. */
+function sendList(kind,campaign,rows){
+  if(kind==='sug')return rows.filter(isWaiting).map(c=>({c,campaign:waitingOf(c).campaign_id,suggestion:waitingOf(c).id,suggested:true}));
+  return rows.filter(c=>!liveOf(c).some(m=>m.campaign_id===campaign)).map(c=>{
+    const s=waitingOf(c);
+    return {c,campaign,suggestion:s&&s.campaign_id===campaign?s.id:null,suggested:false};
   });
+}
+/* The company page's payload. A company goes over the warning only when the person pressed
+   Add all on it AND the company is in a live conversation; no other key is ever sent. */
+function addPayload(x,over){
+  const payload={company_id:x.c.id,campaign_id:x.campaign,person_id:joinPersonOf(x.c).id};
+  if(over&&isTalking(x.c))payload.over_warning=true;
+  if(x.suggestion!=null)payload.suggestion_id=x.suggestion;
+  return payload;
+}
+/* The first press of either button. More than the cap, or a company in a live conversation,
+   stops here: nothing is raised until the person has answered. */
+function bulk(kind){
+  const rows=picked();
+  if(UI.busy||!rows.length)return false;
+  if(rows.length>BULK_CAP){NXShell.toast(`${OVER_CAP} Nothing was added.`);return false;}
+  let campaign=null;
+  if(kind==='one'){
+    campaign=Number(UI.bulkCamp);
+    if(!running().some(c=>c.id===campaign)){const f=$('bk-camp');if(f&&f.focus)f.focus();NXShell.toast('Choose a campaign first.');return false;}
+  }
+  const send=sendList(kind,campaign,rows);
+  if(!send.length){
+    NXShell.toast(kind==='sug'?'None of the ticked companies has a suggested campaign waiting.':`Every ticked company is already on ${campaignName(campaign)}.`);
+    return false;
+  }
+  if(send.some(x=>isTalking(x.c))){UI.warn={kind,campaign};render();return false;}
+  const skipped=rows.length-send.length;
+  const note=kind==='one'&&skipped?` ${skipped} ${skipped===1?'was':'were'} already on it.`:'';
+  return joinMany(send,false,note);
+}
+/* An add this page has just raised is held through a reload until the read shows it: a newer row
+   for the same company and campaign than any the page had read when it was pressed. Until then
+   the row stays queued, so a reload that lands first cannot free it for a second press. */
+const SENDING_KEEP=10*60*1000;
+const newestRead=()=>readIntents.reduce((m,i)=>Math.max(m,Number(i.id)||0),0);
+function settleSending(){
+  const seen={};
+  readIntents.forEach(i=>{
+    if(i.type!=='add-campaign-member')return;
+    const p=i.payload_json||{}, cid=p.company_id!=null?p.company_id:D.companyOf[p.company], k=`${cid}:${p.campaign_id}`;
+    seen[k]=Math.max(seen[k]||0,Number(i.id)||0);
+  });
+  sending=sending.filter(t=>!((seen[`${t.payload_json.company_id}:${t.payload_json.campaign_id}`]||0)>t.after)&&Date.now()-t.at<SENDING_KEEP);
+}
+/* One add-campaign-member intent a company, written together: all are queued, or none is. Each
+   row shows queued at once and cannot be ticked again, so a second press raises nothing. */
+async function joinMany(send,over,note){
+  if(UI.busy||!send.length)return false;
+  if(send.length>BULK_CAP){NXShell.toast(`${OVER_CAP} Nothing was added.`);return false;}
+  const rows=send.map(x=>({type:'add-campaign-member',payload_json:addPayload(x,over),requested_by:me.email}));
+  const after=newestRead(), at=Date.now();
+  const temps=rows.map(r=>({id:1e15+(++sendSeq),type:r.type,payload_json:r.payload_json,status:'pending',requested_at:new Date().toISOString(),after,at}));
+  const was=new Set(UI.ticks), n=send.length;
+  const where=!send[0].suggested?campaignName(send[0].campaign):n===1?'its suggested campaign':'their suggested campaigns';
+  UI.busy=true;UI.warn=null;
+  send.forEach(x=>UI.ticks.delete(x.c.id));
+  sending=sending.concat(temps);watch(readIntents.concat(sending));render();
+  const {error}=await sb.from('engine_intents').insert(rows);
+  UI.busy=false;
+  if(error){
+    sending=sending.filter(t=>!temps.includes(t));watch(readIntents.concat(sending));UI.ticks=was;render();
+    NXShell.toast(`Could not queue them: ${error.message}. Nothing was added.`);
+    return false;
+  }
+  NXShell.toast(`${n} ${n===1?'company':'companies'} queued to join ${where}. The usual checks run before any email is sent, and an opt-out always stops one.${note}`);
+  checkBack.pressed();
+  checkBack.soon();
+  return true;
+}
+
+/* A company's campaign, in one of five states: not trading, an add on its way, the campaign it
+   is on, the suggestion waiting, or nothing. */
+function campaignCell(c){
+  if(notTrading(c))return `<span class="flag stale">${ms('block')}${NOT_TRADING[c.trading]}</span>`;
+  const q=queuedAdd(c), on=liveOf(c), s=waitingOf(c);
+  if(q)return `<span class="status-line">${ms('schedule','sm')}<span class="cn">Joining ${esc(campaignName((q.payload_json||{}).campaign_id))}, queued</span></span>`;
+  if(on.length){
+    const name=campaignName(on[0].campaign_id);
+    return `<span class="st ok">${ms('check')}<span class="cn" title="${esc(on.map(m=>campaignName(m.campaign_id)).join(', '))}">On: ${esc(name)}</span></span>`+(on.length>1?`<span class="tag mini">+${on.length-1}</span>`:'');
+  }
+  if(s&&!isArchived(c))return `<span class="tag ours">${ms('campaign')}<span class="cn" title="Suggested: ${esc(campaignName(s.campaign_id))}">${esc(campaignName(s.campaign_id))}</span></span>`;
+  return '<span class="muted-t">No campaign fits</span>';
+}
+/* The last thing on file with a company in a live conversation, for the warning. */
+function lastWith(c){
+  const t=D.talking[c.id]||{};
+  return t.last_email_at?`last email ${NXCRM.fmtDate(t.last_email_at)}`:t.last_meeting_on?`last meeting ${NXCRM.fmtDate(t.last_meeting_on)}`:'a card at In conversation or later';
+}
+/* The bar under the list once a row is ticked. */
+function bulkBar(shown){
+  const rows=picked(), n=rows.length;
+  if(!n)return '';
+  const away=rows.filter(c=>!shown.includes(c)).length;
+  let h=`<div class="bulkbar" role="region" aria-label="Ticked companies"${UI.warn&&n<=BULK_CAP?' data-warned':''}><span class="bn num">${n} ticked</span>`+(away?`<span class="or">${away} not in view</span>`:'');
+  const clear='<span class="bspace"></span><button type="button" class="btn ghost sm" data-act="clearTicks">Clear</button>';
+  if(n>BULK_CAP)return h+`<span>${OVER_CAP}</span><button type="button" class="btn primary" data-act="keepFirst">Keep the first ${BULK_CAP}</button>${clear}</div>`;
+  const w=UI.warn, off=w?' disabled':'', withSug=sendList('sug',null,rows).length;
+  h+=`<button type="button" class="btn primary" data-act="bulkSug"${withSug&&!w?'':' disabled'}>${ms('campaign','sm')}Add ${withSug} to ${withSug===1?'its':'their'} suggested campaign</button><span class="or">or</span>`+
+    `<label class="sr" for="bk-camp">Campaign</label><select class="input" id="bk-camp"${off}><option value="">Choose one campaign</option>${running().map(c=>`<option value="${esc(c.id)}"${String(c.id)===String(UI.bulkCamp)?' selected':''}>${esc(c.name)}</option>`).join('')}</select>`+
+    `<button type="button" class="btn ghost" data-act="bulkOne"${off}>${n===1?'Add it to that campaign':`Add all ${n} to it`}</button>${clear}`;
+  if(w){
+    const send=sendList(w.kind,w.campaign,rows), talking=send.filter(x=>isTalking(x.c)), rest=send.length-talking.length;
+    const named=talking.slice(0,6).map(x=>`${x.c.name} (${lastWith(x.c)})`).join(', ')+(talking.length>6?`, and ${talking.length-6} more marked in conversation in the list`:'');
+    h+=`<div class="bulkwarn">${ms('warning')}<span><b>${talking.length} of these ${talking.length===1?'is':'are'} in a live conversation:</b> ${esc(named)}. A campaign email could land in the middle of it. Adding to ${esc(w.kind==='sug'?'their suggested campaigns':campaignName(w.campaign))}.</span>`+
+      `<button type="button" class="btn sm primary" data-act="bulkAll">Add all ${send.length}</button>`+
+      (rest?`<button type="button" class="btn sm" data-act="bulkRest">Add the other ${rest}</button>`:'')+
+      `<button type="button" class="btn sm quiet" data-act="bulkCancel">Cancel</button></div>`;
+  }
+  return h+'</div>';
+}
+/* The four tiles: each counts what it shows, and a press shows it. */
+function tilesHtml(){
+  const n={waiting:0,on:0,all:0,closed:0};
+  D.companies.forEach(c=>{if(notTrading(c)){n.closed++;return;}n.all++;if(isWaiting(c))n.waiting++;if(isOn(c))n.on++;});
+  const tile=(id,cls,label,sub)=>`<button type="button" class="stat${cls?' '+cls:''}" data-act="view" data-v="${id}" aria-pressed="${UI.view===id}"><span class="stat-n num">${n[id].toLocaleString('en-GB')}</span><span class="stat-l">${label}</span><span class="stat-s">${sub}</span></button>`;
+  return `<div class="stat-row" role="group" aria-label="Show one group">`+
+    tile('waiting','approve','Suggestion waiting','A campaign is suggested, none joined yet')+
+    tile('on','','On a campaign','Sending, or waiting to send')+
+    tile('all','','All companies','Everything still trading')+
+    tile('closed','','Not trading','Closed or taken over, kept for the record')+'</div>';
+}
+/* The seven filters, behind one button that counts how many are set. */
+function filtersHtml(){
+  const fits=D.tags.filter(t=>t.grp==='fit'&&t.active!==false).sort((a,b)=>a.position-b.position).map(t=>[t.label,t.label]);
+  const any=(label,rows)=>[['all',label]].concat(rows);
+  return `<div class="morefilters">`+
+    sel('know',any('How we know them',KNOW.map(v=>[v,v])),UI.know,'How we know them')+
+    sel('sector',any('Sector',D.sectors.map(v=>[v,v])),UI.sector,'Sector')+
+    sel('ctype',any('Company type',D.ctypes.map(v=>[v,v])),UI.ctype,'Company type')+
+    sel('camp',any('Campaign',D.campaigns.map(c=>[String(c.id),c.name])),UI.camp,'Campaign')+
+    sel('kind',[['all','Every kind'],['Deal','Deals'],['Lead','Leads'],['Contacts only','Contacts only'],['Archived','Archived']],UI.kind,'Kind')+
+    sel('fit',[['all','Any fit']].concat(fits),UI.fit,'Fit')+
+    sel('acct',[['all','Any account'],['with','With an account'],['without','Without an account']],UI.acct,'Account')+
+    `<button type="button" class="btn quiet sm" data-act="clearFilters">Clear filters</button></div>`;
 }
 function peopleShown(){
   const q=UI.q.trim().toLowerCase();
@@ -203,19 +523,28 @@ function peopleShown(){
   }).sort((a,b)=>a.name.localeCompare(b.name));
 }
 
+/* One company: its tick, its name (the link to its page) with where it is, how many people and
+   where its account stands, then the plan's columns. A row that cannot be ticked says why. */
 function companyRow(c){
   const sites=D.sites[c.id]||[], accounts=sites.filter(s=>s.org_id).length, people=(D.peopleOf[c.id]||[]).filter(p=>!p.archived_at).length;
   const first=sites.find(s=>s.town||s.country);
   const what=[first?[first.town,first.country].filter(Boolean).join(', '):'',plural(people,'person','people'),
     sites.length?plural(sites.length,'site')+(accounts?', '+plural(accounts,'account'):''):''].filter(Boolean).join(', ');
-  const kind=NXCRM.kindLabel(c), fit=fitOf(c), pills=orgsOf(c).map(NXCRM.accountPill);
-  const last=D.lastMail[c.id];
-  return `<a class="lrow cos2" href="company.html?id=${encodeURIComponent(c.id)}"><span class="co"><span class="co-name">${esc(c.name)}</span><span class="co-what">${esc(what)}</span></span>`+
-    `<span class="cell"><span class="kindb">${esc(kind)}</span></span>`+
-    `<span class="cell pills">${pills.length?pills.join(''):'<span class="muted-t">Nothing open</span>'}</span>`+
-    `<span class="cell pills">${fit.map(NXCRM.fitTag).join('')}</span>`+
-    `<span class="cell muted num">${last?esc(NXCRM.fmtDate(last)):'None'}</span>`+
-    `<span class="row-meta">${esc([kind].concat(fit).join(', '))}</span></a>`;
+  const kind=NXCRM.kindLabel(c), pills=orgsOf(c).map(NXCRM.accountPill), why=whyNot(c), on=!why&&UI.ticks.has(c.id);
+  const gone=notTrading(c), fail=failedAdd(c), r=D.research[c.id], sect=asList(c.sectors).concat(asList(c.company_types)).join(', ');
+  const marks=[isTalking(c)?'in conversation':'',gone||isArchived(c)||joinPersonOf(c)?'':addressedOf(c).length?'email not verified':'no email address'].filter(Boolean);
+  return `<div class="lrow cosx${on?' picked':''}${gone?' closed':''}">`+
+    `<input type="checkbox" class="ck" data-act="tick" data-id="${esc(c.id)}"${on?' checked':''}`+
+      (why?` disabled title="${esc(why)}" aria-label="${esc(c.name)} cannot be ticked: ${esc(why)}">`:` aria-label="Tick ${esc(c.name)}">`)+
+    `<span class="co"><a class="co-name" href="company.html?id=${encodeURIComponent(c.id)}">${esc(c.name)}</a>`+
+      `<span class="co-what">${esc(what+marks.map(m=>' · '+m).join(''))}</span>`+
+      (pills.length?`<span class="pills">${pills.join('')}</span>`:'')+
+      (fail?`<span class="fail">Could not add to ${esc(campaignName((fail.payload_json||{}).campaign_id))}: ${esc(NXJOBS.sentence(fail.result_note))}</span>`:'')+`</span>`+
+    `<span class="cell c-kind"><span class="kindb">${esc(kind)}</span></span>`+
+    `<span class="cell keep">${c.prospect_type?esc(c.prospect_type):'<span class="muted-t">Not set</span>'}</span>`+
+    `<span class="cell pills keep">${campaignCell(c)}</span>`+
+    `<span class="cell c-sect" title="${esc(sect)}">${esc(sect)}</span>`+
+    `<span class="cell muted num">${r?esc(NXCRM.fmtDate(r.researched_at)):'Not yet'}</span></div>`;
 }
 
 function personRow(p){
@@ -246,6 +575,7 @@ function noAccountUser(p){
 }
 const moveOpts=p=>({companies:D.companies.filter(c=>!c.archived_at||c.id===p.company_id),sites:p.company_id!=null?(D.sites[p.company_id]||[]):[]});
 
+/* ---------- drawing the page ---------- */
 function listHtml(){
   if(UI.tab==='people'){
     const rows=peopleShown();
@@ -255,10 +585,18 @@ function listHtml(){
     return queued+`<div class="list"><div class="lrow-head ppl"><span>Name</span><span>Company</span><span>Role</span><span>Email</span><span>Phone</span><span></span></div>`+
       rows.slice(0,CAP).map(personRow).join('')+(rows.length>CAP?`<div class="list-foot">Showing ${CAP} of ${rows.length}. Narrow the search to see the rest.</div>`:'')+'</div>';
   }
-  const rows=companiesShown();
-  if(!rows.length)return `<div class="list"><div class="empty-state">${ms('search_off')}<span>No companies match. Try another word, or clear a filter.</span></div></div>`;
-  return `<div class="list"><div class="lrow-head cos2"><span>Company</span><span>Kind</span><span>Where it stands</span><span>Fit</span><span>Last email</span></div>`+
-    rows.slice(0,CAP).map(companyRow).join('')+(rows.length>CAP?`<div class="list-foot">Showing ${CAP} of ${rows.length}. Narrow the search to see the rest.</div>`:'')+'</div>';
+  const all=companiesShown(), rows=all.slice(0,CAP);
+  if(!all.length){
+    /* Nothing waiting at all is good news; a search or a filter that finds nothing here says where it would. */
+    const nothing=UI.view==='waiting'&&!D.companies.some(isWaiting);
+    const elsewhere=nothing||UI.view==='all'||UI.view==='closed'?0:companiesShown('all').length;
+    return `<div class="list"><div class="empty-state">${ms(nothing?'task_alt':'search_off')}<span>${nothing?'Nothing is waiting. Every suggested campaign has been decided.':'No companies match. Try another word, or clear a filter.'}</span>`+
+      (elsewhere?`<div class="until"><button type="button" class="btn sm" data-act="showAll">Show the ${elsewhere} in All companies</button></div>`:'')+`</div></div>`+bulkBar(rows);
+  }
+  const can=rows.filter(canTick), allOn=can.length>0&&can.every(c=>UI.ticks.has(c.id));
+  return `<div class="list"><div class="lrow-head cosx"><input type="checkbox" class="ck" id="tick-all" data-act="tickAll" aria-label="Tick every company shown"${allOn?' checked':''}${can.length?'':' disabled'}>`+
+    `<label class="h-all" for="tick-all">Tick every company shown</label><span>Company</span><span class="c-kind">Kind</span><span>How we know them</span><span>Campaign</span><span class="c-sect">Sector and type</span><span>Researched</span></div>`+
+    rows.map(companyRow).join('')+(all.length>CAP?`<div class="list-foot">Showing ${CAP} of ${all.length}. Narrow the search to see the rest.</div>`:'')+'</div>'+bulkBar(rows);
 }
 
 const sel=(id,opts,cur,label)=>`<label class="sr" for="${id}">${label}</label><select class="input" id="${id}">${opts.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
@@ -286,13 +624,19 @@ function render(){
   h+=`<div class="views" role="tablist" aria-label="Companies or people">`+
     [['companies','Companies',D.companies.length],['people','People',active]].map(([id,name,n])=>
       `<button type="button" role="tab" data-act="tab" data-f="${id}" aria-selected="${UI.tab===id}">${name}<span class="n num">${n.toLocaleString('en-GB')}</span></button>`).join('')+'</div>';
-  const fits=D.tags.filter(t=>t.grp==='fit'&&t.active!==false).sort((a,b)=>a.position-b.position).map(t=>[t.label,t.label]);
+  const companies=UI.tab!=='people', set=FILTERS.filter(k=>UI[k]!=='all').length;
+  if(companies)h+=tilesHtml();
   h+=`<div class="toolbar"><div class="search">${ms('search')}<label class="sr" for="cq">Search</label><input class="input" id="cq" type="search" autocomplete="off" value="${esc(UI.q)}" placeholder="${UI.tab==='people'?'Name, role, company, email or phone':'Name, website, domain, or a person’s name or email'}"></div>`+
-    (UI.tab==='people'
-      ?sel('pstatus',[['active','Active people'],['archived','Archived people']],UI.pstatus,'Status')+sel('pportal',[['all','On NexPoint or not'],['portal','Account users'],['not','Not on NexPoint']],UI.pportal,'NexPoint account')
-      :sel('kind',[['all','Every kind'],['Deal','Deals'],['Lead','Leads'],['Contacts only','Contacts only'],['Archived','Archived']],UI.kind,'Kind')
-        +sel('fit',[['all','Any fit']].concat(fits),UI.fit,'Fit')+sel('acct',[['all','Any account'],['with','With an account'],['without','Without an account']],UI.acct,'Account'))+'</div>';
+    (companies
+      ?`<button type="button" class="btn" data-act="more" aria-expanded="${UI.more}">${ms('filter_alt','sm')}More filters${set?` (${set})`:''}</button>`
+      :sel('pstatus',[['active','Active people'],['archived','Archived people']],UI.pstatus,'Status')+sel('pportal',[['all','On NexPoint or not'],['portal','Account users'],['not','Not on NexPoint']],UI.pportal,'NexPoint account'))+'</div>';
+  if(companies&&UI.more)h+=filtersHtml();
   $('page').innerHTML=h+`<div id="clist">${listHtml()}</div>`;
+}
+/* A redraw replaces the control that was pressed; the keyboard goes back to its replacement. */
+function refocus(find){
+  const el=document.querySelector(find);
+  if(el&&el.focus)el.focus();
 }
 
 async function raise(type,payload,verb){
@@ -317,7 +661,41 @@ const val=id=>String(($(id)||{}).value||'').trim();
 const personById=id=>D.people.find(p=>String(p.id)===String(id));
 
 const ACT={
-  tab(el){UI.tab=el.dataset.f;UI.edit=null;try{localStorage.setItem('nx-contacts-tab',UI.tab);}catch(e){}render();},
+  tab(el){UI.tab=el.dataset.f;UI.edit=null;UI.warn=null;try{localStorage.setItem('nx-contacts-tab',UI.tab);}catch(e){}render();},
+  /* Plan 109, Part 5. Another tile starts with nothing ticked: what is ticked is what the tile shows. */
+  view(el){UI.view=el.dataset.v;UI.ticks.clear();UI.warn=null;render();refocus(`[data-act="view"][data-v="${UI.view}"]`);},
+  showAll(){UI.view='all';UI.ticks.clear();UI.warn=null;render();},
+  more(){UI.more=!UI.more;render();refocus('[data-act="more"]');},
+  clearFilters(){FILTERS.forEach(k=>{UI[k]='all';});render();refocus('[data-act="more"]');},
+  /* A tick changed while the warning is open closes it: its answer was for the companies it named. */
+  tick(el){
+    const c=D.byId[el.dataset.id];
+    if(!c||!canTick(c))return false;
+    if(el.checked)UI.ticks.add(c.id);else UI.ticks.delete(c.id);
+    UI.warn=null;render();refocus(`[data-act="tick"][data-id="${c.id}"]`);
+  },
+  tickAll(el){
+    companiesShown().slice(0,CAP).filter(canTick).forEach(c=>{if(el.checked)UI.ticks.add(c.id);else UI.ticks.delete(c.id);});
+    UI.warn=null;render();refocus('#tick-all');
+  },
+  clearTicks(){UI.ticks.clear();UI.warn=null;render();},
+  keepFirst(){UI.ticks=new Set(picked().slice(0,BULK_CAP).map(c=>c.id));UI.warn=null;render();},
+  bulkSug(){return bulk('sug');},
+  bulkOne(){UI.bulkCamp=val('bk-camp');return bulk('one');},
+  /* The warning's three answers. Add all sends every company, those in conversation over the warning. */
+  bulkAll(){
+    const w=UI.warn;if(!w)return false;
+    const rows=picked();
+    return joinMany(sendList(w.kind,w.campaign,rows),true,'');
+  },
+  /* Add the others raises nothing at all for a company in conversation; it stays ticked, to be decided. */
+  bulkRest(){
+    const w=UI.warn;if(!w)return false;
+    const send=sendList(w.kind,w.campaign,picked()), rest=send.filter(x=>!isTalking(x.c)), out=send.length-rest.length;
+    const left=` ${out} in a live conversation ${out===1?'was':'were'} left out.`;
+    return joinMany(rest,false,left);
+  },
+  bulkCancel(){UI.warn=null;render();},
   openUi(el){UI.open=el.dataset.ui;render();const f=$('ap-name');if(f)f.focus();},
   closeUi(){UI.open=null;UI.edit=null;render();},
   editPerson(el){UI.edit=Number(el.dataset.person);render();const f=$('pe-name');if(f)f.focus();},
@@ -353,15 +731,24 @@ const ACT={
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');
-  if(!b||!ACT[b.dataset.act])return;
+  /* A tick box answers on change, below: stopping its click would stop the tick. */
+  if(!b||!ACT[b.dataset.act]||b.type==='checkbox')return;
   e.preventDefault();ACT[b.dataset.act](b);
 });
 document.addEventListener('input',e=>{if(e.target.id==='cq'&&D){UI.q=e.target.value;$('clist').innerHTML=listHtml();}});
 document.addEventListener('change',e=>{
-  const id=e.target.id;
-  if(['kind','fit','acct','pstatus','pportal'].includes(id)&&D){UI[id]=e.target.value;$('clist').innerHTML=listHtml();}
+  const t=e.target, id=t.id, act=t.dataset&&t.dataset.act;
+  if(!D)return;
+  if(act==='tick'||act==='tickAll'){ACT[act](t);return;}
+  if(id==='bk-camp'){UI.bulkCamp=t.value;return;}
+  if(FILTERS.includes(id)){UI[id]=t.value;render();refocus('#'+id);return;}
+  if(id==='pstatus'||id==='pportal'){UI[id]=t.value;$('clist').innerHTML=listHtml();}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(UI.open||UI.edit)){UI.open=null;UI.edit=null;render();}});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(UI.open||UI.edit){UI.open=null;UI.edit=null;render();}
+  else if(UI.warn){UI.warn=null;render();}
+});
 
 boot();
 </script>
