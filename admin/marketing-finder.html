@@ -89,9 +89,10 @@ async function doLogin(){
 function showAdmin(u){$('login').style.display='none';$('admin').style.display='';me=u;NXShell.mount(sb,u,PAGE_SECTION);render();load();}
 
 /* The Finder, the last of Marketing's four pages (plan 077, D9). Weekly
-   finders: each finder job, what it looks at, its last run (engine_runs) and
-   how many companies that run put on Prospects and how many of those have been
-   accepted (engine_lead_queue). Find more now: the opportunities the finders
+   finders: each finder job, what it looks at, where its results go (plan 109:
+   a company page for a company in Contacts, Prospects for a cold one), its
+   last run (engine_runs) and how many companies that run put on Prospects and
+   how many of those have been accepted (engine_lead_queue). Find more now: the opportunities the finders
    look for, switched on and off with an end date (set-opportunity), a deal to
    find partners for, and Run a finder now (plan 072's rerun-job). The finders
    take no territory: they are steered by the opportunities. Every change is an
@@ -101,13 +102,17 @@ const esc=NXCRM.esc, ms=NXShell.ms, plural=(n,a,b)=>`${n} ${n===1?a:(b||a+'s')}`
 const MARKETING_TABS=[['marketing.html','Prospects'],['marketing-campaigns.html','Campaigns'],['marketing-linkedin.html','LinkedIn'],['marketing-finder.html','Finder']];
 const sectionTabs=cur=>`<div class="views" role="tablist" aria-label="Marketing">`+MARKETING_TABS.map(([href,label])=>`<a role="tab" href="${href}" aria-selected="${href===cur}">${label}</a>`).join('')+'</div>';
 
-/* The five finder jobs in jobs.yaml, the days they run and what each one reads. */
+/* The five finder jobs in jobs.yaml, the days they run, what each one reads
+   and where its results go. Plan 109 (D12, Task 6.3): the four Fit360 finders
+   research companies that are already in Contacts and suggest a campaign on
+   each company page; only the cold run fills Prospects. */
+const ON_PAGES='Company pages', ON_PROSPECTS='Prospects';
 const FINDERS=[
-  ['finder-current-customer','Current customers','Saturdays','Fit360 current customers, against the switched-on opportunities'],
-  ['finder-former-customer','Former customers','Saturdays','Fit360 former customers, against the switched-on opportunities'],
-  ['finder-enquired','Enquirers','Sundays','Fit360 companies that enquired and never bought'],
-  ['finder-cold-pool','Cold list','Sundays',"Fit360's Cold sheet, a slice each week"],
-  ['finder-cold','New companies','Sundays','The web, for companies new to us'],
+  ['finder-current-customer','Current customers','Saturdays','Fit360 current customers, already in Contacts: researches them and suggests a campaign that fits',ON_PAGES],
+  ['finder-former-customer','Former customers','Saturdays','Fit360 former customers, already in Contacts: researches them and suggests a campaign that fits',ON_PAGES],
+  ['finder-enquired','Enquirers','Sundays','Fit360 companies that enquired and never bought, already in Contacts: researches them and suggests a campaign that fits',ON_PAGES],
+  ['finder-cold-pool','Cold list','Sundays',"Fit360's Cold sheet, already in Contacts, a slice each week: researches them and suggests a campaign that fits",ON_PAGES],
+  ['finder-cold','New companies','Sundays','The web, for cold companies that are not in Contacts',ON_PROSPECTS],
 ];
 const FINDER_JOBS=FINDERS.map(f=>f[0]);
 const FINDER_INTENTS=['set-opportunity','rerun-job'];   // the intents this page raises, and so watches
@@ -198,15 +203,15 @@ function oppState(o){
 const RUN_WORDS={succeeded:'Ran','succeeded-with-warnings':'Ran with warnings',failed:'Failed',running:'Running'};
 
 function findersHtml(){
-  const rows=FINDERS.map(([job,name,when,looks])=>{
+  const rows=FINDERS.map(([job,name,when,looks,where])=>{
     const r=runs[job],f=r?(found[r.id]||{all:0,accepted:0}):null;
     const last=r?`${esc(NXCRM.fmtDate(r.started_at))}<small>${esc(RUN_WORDS[r.status]||r.status||'')}</small>`:'<span class="muted-t">Not run yet</span>';
-    return `<tr><td class="strong">${esc(name)}<small>${esc(when)}</small></td><td>${esc(looks)}</td><td>${last}</td>`+
+    return `<tr><td class="strong">${esc(name)}<small>${esc(when)}</small></td><td>${esc(looks)}</td><td>${where===ON_PAGES?`<span class="st info">${esc(where)}</span>`:`<span class="st">${esc(where)}</span>`}</td><td>${last}</td>`+
       `<td class="r num">${f?f.all:''}</td><td class="r num">${f?f.accepted:''}</td></tr>`;
   }).join('');
   return `<section class="panel"><h2>Weekly finders <span class="n">${FINDERS.length}</span></h2>`+
-    '<p class="picker-note">Every Saturday and Sunday the finders search for companies that match the opportunities below; each find arrives on Prospects. Both columns count the finder’s last run.</p>'+
-    `<div class="tscroll"><table class="tbl"><thead><tr><th>Finder</th><th>Looks at</th><th>Last run</th><th class="r">Qualified</th><th class="r">Accepted so far</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    '<p class="picker-note">Every Saturday and Sunday the finders look for companies that match the opportunities below. The four Fit360 finders research companies that are already in Contacts, and a match is a suggested campaign on that company’s page; a fifth weekend run does the same for contacts that are not in the Fit360 database. Only the New companies finder fills Prospects. Both counts are of the finder’s last run.</p>'+
+    `<div class="tscroll"><table class="tbl"><thead><tr><th>Finder</th><th>Looks at</th><th>Results go to</th><th>Last run</th><th class="r">Put on Prospects</th><th class="r">Accepted so far</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 function runNowHtml(){
@@ -260,7 +265,7 @@ function oppHtml(o){
 }
 
 function render(){
-  let h=NXShell.headHtml({title:'Finder',lede:'The weekly finders, and what they look for. Results land in Prospects for you to accept.'});
+  let h=NXShell.headHtml({title:'Finder',lede:'The weekly finders, and what they look for. New cold companies land in Prospects for you to accept; a match on a company already in Contacts is a suggested campaign on its company page.'});
   h+=sectionTabs('marketing-finder.html');
   if(state==='loading'){$('page').innerHTML=h+`<section class="panel"><div class="empty-state">${ms('hourglass_top')}<span>Reading the finders.</span></div></section>`;return;}
   if(state==='error'){$('page').innerHTML=h+`<div class="banner err">${ms('error')}<div class="banner-text"><strong>Could not read the opportunities</strong>`+
@@ -302,7 +307,7 @@ const ACT={
   closeAsk(){UI.ask=null;render();},
   async confirmRun(){
     const job=UI.runJob||FINDER_JOBS[0];
-    if(await raise('rerun-job',{job},'Asked for a run. Results land in Prospects for you to accept.')){
+    if(await raise('rerun-job',{job},'Asked for a run. New companies land in Prospects; a match on a company in Contacts is a suggestion on its company page.')){
       rerunOf[job]={type:'rerun-job',status:'pending'};UI.ask=null;render();}
   },
   async draftDeal(){
