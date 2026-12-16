@@ -7,6 +7,16 @@
    the Account sits above its Users, and every user can do everything the
    account can.
 
+   The person who handles accounts (16 December 2026; engine migration 0122):
+   the person who pays the bills is often not the person who runs the lab, so
+   a user can be ticked "Handles accounts" and is then copied on every invoice
+   email the account is sent. The tick is offered on the invite form (sent
+   with the invitation as `handles_accounts`), and beside each person in the
+   list, the reader included, where it saves at once through
+   POST /account/users/accounts and a save that fails puts the box back. An
+   invitation still waiting says so in words, with no control. A worker that
+   does not answer `handles_accounts` yet reads as nobody ticked.
+
    They read their own routes (GET /account/logo, /account/profile,
    /account/users, /account/invites) rather than the summary, so a worker
    without one of them yet (a 404) leaves that section hidden instead of
@@ -279,6 +289,9 @@
 
   /* ═══════════ Users ═══════════ */
   function roleLabel(u) { return u.role === 'owner' ? 'Created the account' : 'Invited'; }
+  /* Only a plain `true` from the worker is a tick: a missing answer is not one. */
+  function handlesAccounts(x) { return !!x && x.handles_accounts === true; }
+  var ACCOUNTS_TICK = 'Handles accounts';
   function renderUsers() {
     var users = state.users;
     if (!users) { hide('users'); return; }
@@ -290,6 +303,8 @@
         '<div class="acct-row__meta"><b>' + esc(u.name || u.email) + (u.you ? ' <span class="acct-hub">You</span>' : '') + '</b>' +
           '<span>' + esc(bits.join(' · ')) + '</span></div>' +
         '<div class="acct-row__actions">' +
+          '<label class="np-terms-tick acct-tick"><input type="checkbox" data-accounts-for="' + esc(u.user_id) + '"' +
+            (handlesAccounts(u) ? ' checked' : '') + '> <span>' + ACCOUNTS_TICK + '</span></label>' +
           (u.you ? '' : '<button class="btn btn-outline acct-btn-sm" type="button" data-act="user-remove" ' +
             'data-user="' + esc(u.user_id) + '" data-name="' + esc(u.name || u.email) + '">Remove</button>') +
         '</div>' +
@@ -299,13 +314,15 @@
     var waiting = invites.length
       ? '<h3 class="acct-sub">Invitations waiting</h3><div class="acct-list">' + invites.map(function (i) {
           return '<div class="acct-row"><div class="acct-row__meta"><b>' + esc(i.email) + '</b>' +
-            '<span>' + esc('Sent ' + fmtDate(i.created_at) + ', open until ' + fmtDate(i.expires_at)) + '</span></div>' +
+            '<span>' + esc(['Sent ' + fmtDate(i.created_at) + ', open until ' + fmtDate(i.expires_at)]
+              .concat(handlesAccounts(i) ? [ACCOUNTS_TICK] : []).join(' · ')) + '</span></div>' +
             '<div class="acct-row__actions"><button class="btn btn-outline acct-btn-sm" type="button" data-act="invite-withdraw" ' +
               'data-invite="' + esc(i.id) + '">Withdraw</button></div></div>';
         }).join('') + '</div>'
       : '';
     fill('users',
-      head('groups', 'Users', 'Everyone who signs in to ' + company + '. Every user can do everything the account can.') +
+      head('groups', 'Users', 'Everyone who signs in to ' + company + '. Every user can do everything the account can. ' +
+        'Tick "' + ACCOUNTS_TICK + '" beside anyone who should be copied on every invoice email.') +
       '<div class="acct-list" id="userList">' + rows + '</div>' +
       '<p class="acct-msg" id="usersMsg" hidden></p>' +
       waiting +
@@ -313,6 +330,11 @@
       '<form class="acct-form acct-invite" id="inviteForm">' +
         '<div class="field"><label for="inviteEmail">Their work email</label>' +
           '<input id="inviteEmail" type="email" autocomplete="off" maxlength="200" placeholder="colleague@company.com" required></div>' +
+        '<div class="acct-invite__tick">' +
+          '<label class="np-terms-tick acct-tick" for="inviteAccounts"><input type="checkbox" id="inviteAccounts" ' +
+            'aria-describedby="inviteAccountsHint"> <span>This person handles accounts</span></label>' +
+          '<p class="np-hint" id="inviteAccountsHint">They sign in like anyone else, and are copied on every invoice email.</p>' +
+        '</div>' +
         '<button class="btn btn-primary acct-btn-sm" type="submit" id="inviteSend">Send the invitation</button>' +
       '</form>' +
       '<p class="acct-msg" id="inviteMsg" hidden></p>');
@@ -330,17 +352,54 @@
     var msg = el('inviteMsg');
     var email = (el('inviteEmail').value || '').trim();
     if (!email) { say(msg, INVITE_ERRORS['valid email required'], true); el('inviteEmail').focus(); return; }
+    var tick = el('inviteAccounts');
+    var accounts = !!(tick && tick.checked);
     var done = busy(el('inviteSend'), 'Sending…');
-    post('/account/invites', { email: email }).then(function (d) {
+    post('/account/invites', { email: email, handles_accounts: accounts }).then(function (d) {
       if (d && d.ok) {
         loadInvites().then(function () {
           renderUsers();
-          say(el('inviteMsg'), 'Invitation sent to ' + (d.invite && d.invite.email || email) + '. The link lasts seven days.');
+          say(el('inviteMsg'), 'Invitation sent to ' + (d.invite && d.invite.email || email) + '. The link lasts seven days.' +
+            (accounts ? ' They will be copied on every invoice email once they have joined and confirmed their email address.' : ''));
         });
         return;
       }
       done();
       say(msg, INVITE_ERRORS[d && d.error] || GENERIC, true);
+    });
+  }
+
+  /* The tick beside a person saves at once. The box is held while the save is
+     out, so two answers cannot cross, and it goes back to what it was if the
+     save fails; the keyboard's place is kept either way. */
+  function saveAccounts(box) {
+    var id = box.getAttribute('data-accounts-for');
+    var want = box.checked;
+    var user = (state.users || []).filter(function (u) { return u.user_id === id; })[0];
+    var focused = document.activeElement === box;
+    box.disabled = true;
+    post('/account/users/accounts', { user_id: id, handles_accounts: want }).then(function (d) {
+      box.disabled = false;
+      if (focused && (!document.activeElement || document.activeElement === document.body)) box.focus();
+      var msg = el('usersMsg');
+      if (d && d.ok) {
+        if (user) user.handles_accounts = want;
+        var you = !!(user && user.you);
+        var who = you ? 'You' : ((user && (user.name || user.email)) || 'This person');
+        /* Whoever created the account is the one an invoice email is sent to,
+           ticked or not, so the page does not say the tick changed that. */
+        say(msg, 'Saved. ' + (user && user.role === 'owner'
+          ? who + ' created the account, so ' + (you ? 'you are' : 'they are') + ' sent every invoice email either way.'
+          : !want
+          ? who + (you ? ' are' : ' is') + ' no longer copied on invoice emails.'
+          : user && user.confirmed === false
+            ? who + ' will be copied on every invoice email once ' + (you ? 'you have confirmed your' : 'they have confirmed their') + ' email address.'
+            : who + (you ? ' are' : ' is') + ' now copied on every invoice email.'));
+        return;
+      }
+      box.checked = !want;
+      say(msg, d && d.error === 'not_found'
+        ? 'That person is no longer on the account. Reload the page to see who is.' : GENERIC, true);
     });
   }
 
@@ -573,6 +632,7 @@
   }
   function onChange(e) {
     if (e.target && e.target.id === 'logoFile') gate(function () { uploadLogo(e.target); });
+    else if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-accounts-for')) saveAccounts(e.target);
   }
   function wire() {
     ['logo', 'you', 'users', 'closing', 'signInPrompt', 'closeOverlay'].forEach(function (id) {

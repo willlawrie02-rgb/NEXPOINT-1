@@ -27,6 +27,10 @@
   .offer { align-items: flex-start; flex-wrap: wrap; }
   .offer .actions { justify-content: flex-end; }
   .offer select.input { padding: 6px 28px 6px 9px; font-size: 13px; max-width: 260px; }
+  /* Plan 109, Part 4: the live-conversation warning, as the company page draws it (the shell carries no amber). */
+  .inline-choice.talking { flex: 1 1 100%; background: var(--err-wash); box-shadow: inset 0 0 0 1px var(--err-line); color: var(--fg); align-items: flex-start; }
+  .inline-choice.talking > .ms { color: var(--err-ink); flex: 0 0 auto; }
+  .inline-choice.talking > span:not(.ms) { flex: 1 1 240px; }
   @media (max-width: 860px) { .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* The section's four tabs stay one row on a phone, scrolling inside themselves. */
   @media (max-width: 560px) { .views[aria-label="Marketing"] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .views[aria-label="Marketing"] a { padding-inline: 9px; flex: none; } }
@@ -108,7 +112,13 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
    (?campaign=<id>), a campaign's list: who is on it and where each one
    stands, Remove with a reason, Add contacts from Contacts, and Put back.
    Every change but Start, Pause and Stop is an engine_intents row the engine
-   acts on; nothing here writes anything else. */
+   acts on; nothing here writes anything else.
+
+   Plan 109, Part 4: Add contacts offers any company in Contacts with a
+   person who has an email address, with a folder or without (the engine
+   makes one when it joins), and warns first about a company in a live
+   conversation, as the company page does; "Add it anyway" sends
+   over_warning: true, and an opt-out still stops the email. */
 const esc=NXCRM.esc, ms=NXShell.ms, plural=(n,a,b)=>`${n} ${n===1?a:(b||a+'s')}`;
 /* The Marketing section's four tabs (plan 077, D1): one page each, so each can be linked to. */
 const MARKETING_TABS=[['marketing.html','Prospects'],['marketing-campaigns.html','Campaigns'],['marketing-linkedin.html','LinkedIn'],['marketing-finder.html','Finder']];
@@ -132,10 +142,12 @@ const MEMBER_WORDS={waiting:'Waiting',ready:'Ready to go into Smartlead',in_smar
   remove:'Being taken out of Smartlead',removed:'Removed',replied:'Replied',error:'Smartlead refused it'};
 const CAMPAIGN_INTENTS=['link-campaign-version','approve-template','switch-campaign','delete-campaign','add-campaign-member','remove-campaign-member'];
 const OFFER_CAP=8;
-const UI={campaign:null,ask:null,adding:false,q:'',pick:{},archOpen:false,removedOpen:false,ctl:{},nc:{name:'',opp:''},rmWhy:''};
+const UI={campaign:null,ask:null,adding:false,q:'',talkAsk:null,pick:{},archOpen:false,removedOpen:false,ctl:{},nc:{name:'',opp:''},rmWhy:''};
 let state='loading',banners=[];
 let camps=[],warm=[],nx=[],nxv=[],opps=[],members=[],memberCounts={},memberHistory=[],C=null,cardsErr=null,memberErr=null;
 let pendingByVersion={},pendingByCampaign={},pendingNewCampaign={},pendingByMember={},pendingAdds={};
+/* Plan 109, Part 4: which companies are in a live conversation (crm_company_talking, migration 0121), by company id. */
+let TALK={};
 
 const isActive=s=>/ACTIVE|RUNNING|START/i.test(s||'');
 const isPaused=s=>/PAUSE/i.test(s||'');
@@ -214,6 +226,11 @@ async function loadList(){
   }
   if(kq.error){cardsErr=kq.error.message;banners.push(['info',`Could not read the pipelines, so Where it stands is blank (migration 0078 may not be applied): ${kq.error.message}.`]);}
   indexContacts(cq.data,fq.data,pq.data,eq.data,kq.error?[]:kq.data);
+  /* Before migration 0121 there is no view, and nothing warns. */
+  TALK={};
+  const tq=await NXCRM.readAll(()=>sb.from('crm_company_talking').select('*').order('company_id',{ascending:true}));
+  if(tq.error){if(!/does not exist|schema cache|Could not find/i.test(tq.error.message||''))banners.push(['info',`Could not read which companies are in a live conversation, so Add contacts warns about none: ${tq.error.message}.`]);}
+  else (tq.data||[]).forEach(r=>{if(r.talking)TALK[r.company_id]=r;});
 }
 
 function indexContacts(cos,folders,people,emails,cards){
@@ -245,7 +262,7 @@ function watch(rows){
     else if(i.type==='link-campaign-version'&&p.campaign_id!=null){map=pendingByVersion;key=p.campaign_id+':'+p.version;}
     else if(i.type==='link-campaign-version'&&p.campaign_name){map=pendingNewCampaign;key=p.campaign_name;}
     else if(i.type==='remove-campaign-member'){map=pendingByMember;key=p.member_id;}
-    else if(i.type==='add-campaign-member'){map=pendingAdds;key=p.campaign_id+':'+p.company;}
+    else if(i.type==='add-campaign-member'){map=pendingAdds;key=p.campaign_id+':'+(p.company?p.company:'#'+p.company_id);}
     else if(p.campaign_id!=null){map=pendingByCampaign;key=p.campaign_id;}
     if(!map||key==null)return;
     if(i.status==='done')delete map[key];else map[key]=i;
@@ -397,7 +414,20 @@ const FOUND_NOTE=/\bFound via\b.*\bNot yet contacted\b/i, FOUND_VERIFIED=/,\s*ve
 const unverifiedFound=p=>!!p&&FOUND_NOTE.test(p.notes||'')&&!FOUND_VERIFIED.test(p.notes||'');
 const addressedPeople=companyId=>(C.peopleOf[companyId]||[]).filter(p=>(C.emails[p.id]||[]).length&&!unverifiedFound(p))
   .sort((a,b)=>(a.position||0)-(b.position||0)||a.id-b.id);
+/* The live-conversation warning's words, naming the last email's date (plan 109, Task 4.4). The same
+   function is on the company page and the Campaigns page; tests/test_company_campaign_card.py keeps them identical. */
+function talkingWords(t,name){
+  const day=v=>Math.floor(new Date(String(v).length===10?v+'T12:00:00Z':v).getTime()/864e5);
+  const ago=v=>{const n=Math.max(0,Math.floor(Date.now()/864e5)-day(v));return n===0?'today':n===1?'yesterday':`${n} days ago`;};
+  const last=t.last_email_at?`The last email with them was on ${NXCRM.fmtDate(t.last_email_at)}, ${ago(t.last_email_at)}.`
+    :t.last_meeting_on?`No email is on file; the last meeting was on ${NXCRM.fmtDate(t.last_meeting_on)}, ${ago(t.last_meeting_on)}.`
+    :'No email is on file; it holds a card at In conversation or later.';
+  return `<b>You are in a live conversation with ${esc(name)}.</b> ${esc(last)} A campaign email could land in the middle of it.`;
+}
 const here=()=>memberHistory.filter(m=>m.campaign_id===UI.campaign);
+/* An Add on its way for a company: raised here by its folder's slug, or by its id in Contacts (a company
+   with no folder yet, and every Add from the company page). */
+const addPending=o=>pendingAdds[UI.campaign+':'+o.key]||pendingAdds[UI.campaign+':#'+o.c.id];
 const liveElsewhere=slug=>members.find(m=>m.company===slug&&LIVE.includes(m.status)&&m.campaign_id!==UI.campaign);
 
 /* Where it stands: the company's open cards on the pipelines, as 073 draws them. */
@@ -486,50 +516,58 @@ function offers(){
   if(!C)return [];
   const q=UI.q.trim().toLowerCase();
   if(!q)return [];
-  const onHere=new Set(here().filter(m=>ON_LIST.includes(m.status)).map(m=>m.company));
+  const onHere=new Set(here().filter(m=>ON_LIST.includes(m.status)).map(m=>companyIdOf(m.company)));
   const out=[];
+  /* Plan 109, Part 4: any company in Contacts with an addressed person, with a folder or without.
+     One with no live folder goes by its id, and the engine makes its leads/ folder when it joins. */
   for(const c of C.companies){
-    const f=C.folderOf[c.id];
-    if(!f||onHere.has(f.slug))continue;
+    const f=C.folderOf[c.id]||null;
+    if(onHere.has(c.id))continue;
     const people=addressedPeople(c.id);
     if(!people.length)continue;
-    const hay=[c.name,f.slug].concat(people.map(p=>p.name+' '+(C.emails[p.id]||[]).join(' '))).join(' ').toLowerCase();
+    const hay=[c.name,f?f.slug:''].concat(people.map(p=>p.name+' '+(C.emails[p.id]||[]).join(' '))).join(' ').toLowerCase();
     if(!hay.includes(q))continue;
-    out.push({c,f,people});
+    out.push({c,f,key:f?f.slug:'#'+c.id,people});
     if(out.length>=OFFER_CAP)break;
   }
   return out;
 }
-/* Plan 099: true when the search matches a lead or deal only through a found
+/* Plan 099: true when the search matches a company only through a found
    person the email checker has not passed, so the empty line can say so. */
 function foundOnlyMatch(){
   const q=UI.q.trim().toLowerCase();
-  const onHere=new Set(here().filter(m=>ON_LIST.includes(m.status)).map(m=>m.company));
+  const onHere=new Set(here().filter(m=>ON_LIST.includes(m.status)).map(m=>companyIdOf(m.company)));
   return C.companies.some(c=>{
-    const f=C.folderOf[c.id];
-    if(!f||onHere.has(f.slug))return false;
+    const f=C.folderOf[c.id]||null;
+    if(onHere.has(c.id))return false;
     const held=(C.peopleOf[c.id]||[]).filter(p=>(C.emails[p.id]||[]).length&&unverifiedFound(p));
-    return held.length>0&&[c.name,f.slug].concat(held.map(p=>p.name+' '+(C.emails[p.id]||[]).join(' '))).join(' ').toLowerCase().includes(q);
+    return held.length>0&&[c.name,f?f.slug:''].concat(held.map(p=>p.name+' '+(C.emails[p.id]||[]).join(' '))).join(' ').toLowerCase().includes(q);
   });
 }
 function offersHtml(){
   if(!C)return '<p class="picker-note">Contacts could not be read, so nobody can be added here.</p>';
-  if(!UI.q.trim())return '<p class="picker-note">Type a company or a person. Leads and deals with a person who has an email address are offered; a company only in Contacts goes through Prospects first. A person we found is offered only once the email checker has verified their address.</p>';
+  if(!UI.q.trim())return '<p class="picker-note">Type a company or a person. Any company in Contacts with a person who has an email address is offered. A person we found is offered only once the email checker has verified their address.</p>';
   const list=offers();
   if(!list.length)return '<p class="picker-note">'+(foundOnlyMatch()
     ?'A person we found matches, but the email checker has not verified their address, so they are not offered.'
-    :'No lead or deal with an email contact matches.')+'</p>';
-  return list.map(({c,f,people})=>{
-    const other=liveElsewhere(f.slug), oc=other?campaignById(other.campaign_id):null;
-    const chosen=UI.pick[f.slug]||String(people[0].id);
+    :'No company in Contacts with an email contact matches.')+'</p>';
+  return list.map(o=>{
+    const {c,f,key,people}=o;
+    const other=f?liveElsewhere(f.slug):null, oc=other?campaignById(other.campaign_id):null;
+    const chosen=UI.pick[key]||String(people[0].id);
+    const warned=UI.talkAsk===key&&TALK[c.id];
     const personPick=people.length>1
-      ?`<label class="sr" for="pick-${esc(f.slug)}">Person at ${esc(c.name)}</label><select class="input pickp" id="pick-${esc(f.slug)}" data-company="${esc(f.slug)}">`+
+      ?`<label class="sr" for="pick-${esc(key)}">Person at ${esc(c.name)}</label><select class="input pickp" id="pick-${esc(key)}" data-company="${esc(key)}">`+
         people.map(p=>`<option value="${esc(p.id)}"${String(p.id)===chosen?' selected':''}>${esc(p.name)}, ${esc((C.emails[p.id]||[])[0])}</option>`).join('')+'</select>'
       :`<span class="muted-t">${esc(people[0].name)}, ${esc((C.emails[people[0].id]||[])[0])}</span>`;
     return `<div class="mini offer"><span><span class="strong">${esc(c.name)}</span><span class="muted-t">${esc(NXCRM.kindLabel(c))}</span>`+
       (other?`<span class="muted-t">On ${esc(oc?oc.name:'another campaign')} now: this one's emails wait until that has finished.</span>`:'')+
-      `</span><span class="actions">${isQueued(pendingAdds[UI.campaign+':'+f.slug])?'<span class="status-line">Add queued</span>'
-        :`${personPick}<button type="button" class="btn sm primary" data-act="addMember" data-company="${esc(f.slug)}">${ms('person_add','sm')}Add to this list</button>`}</span></div>`;
+      (f?'':'<span class="muted-t">No workspace folder yet: the engine makes one when it joins.</span>')+
+      `</span><span class="actions">${isQueued(addPending(o))?'<span class="status-line">Add queued</span>'
+        :`${personPick}<button type="button" class="btn sm primary" data-act="addMember" data-company="${esc(key)}">${ms('person_add','sm')}Add to this list</button>`}</span>`+
+      (warned&&!isQueued(addPending(o))?`<div class="inline-choice talking">${ms('warning')}<span>${talkingWords(TALK[c.id],c.name)}</span>`+
+        `<button type="button" class="btn sm primary" data-act="addMember" data-company="${esc(key)}" data-over="1">Add it anyway</button>`+
+        `<button type="button" class="btn sm quiet" data-act="closeTalk">Cancel</button></div>`:'')+'</div>';
   }).join('');
 }
 
@@ -602,13 +640,17 @@ async function raiseIntent(type,payload,statusEl,verb){
 const val=id=>String(($(id)||{}).value||'').trim();
 /* Add contacts and Put back mark the company queued at once and redraw, so a
    second click raises nothing; the next read replaces the mark with the row. */
-async function raiseAdd(company,personId,verb){
+/* `company` is the folder's slug, or '#'+id for a company in Contacts with no folder yet (plan 109,
+   Part 4), which goes by its id. `over` is the press of "Add it anyway" on the live-conversation warning. */
+async function raiseAdd(company,personId,verb,over){
   const key=UI.campaign+':'+company;
   if(isQueued(pendingAdds[key]))return false;
   const was=pendingAdds[key];
-  const payload={campaign_id:Number(UI.campaign),company,person_id:personId};
+  const payload={campaign_id:Number(UI.campaign),person_id:personId};
+  if(company.charAt(0)==='#')payload.company_id=Number(company.slice(1));else payload.company=company;
+  if(over)payload.over_warning=true;
   pendingAdds[key]={id:0,type:'add-campaign-member',payload_json:payload,status:'pending'};render();
-  const ok=await raiseIntent('add-campaign-member',{campaign_id:Number(UI.campaign),company:company,person_id:personId},null,verb);
+  const ok=await raiseIntent('add-campaign-member',payload,null,verb);
   if(!ok){if(was)pendingAdds[key]=was;else delete pendingAdds[key];render();}
   return ok;
 }
@@ -704,15 +746,20 @@ const ACT={
     ask('ctl:'+el.dataset.id,`${verb} “${(c&&c.name)||'this campaign'}”? It takes effect in Smartlead at once.`,`${verb} campaign`,'control',[el.dataset.id,action],action==='stop');
   },
   openAdd(){UI.adding=true;render();const f=$('addq');if(f&&f.focus)f.focus();},
-  closeAdd(){UI.adding=false;UI.q='';render();},
+  closeAdd(){UI.adding=false;UI.q='';UI.talkAsk=null;render();},
+  closeTalk(){UI.talkAsk=null;const o=$('offers');if(o)o.innerHTML=offersHtml();},
   async addMember(el){
     const slug=el.dataset.company;
-    if(isQueued(pendingAdds[UI.campaign+':'+slug]))return;
-    const offer=offers().find(o=>o.f.slug===slug);
+    const offer=offers().find(o=>o.key===slug);
     if(!offer)return NXShell.toast('That company is no longer offered. Search again.');
+    if(isQueued(addPending(offer)))return;
+    /* A company in a live conversation is warned about first; only "Add it anyway" sends. */
+    const over=el.dataset.over==='1';
+    if(TALK[offer.c.id]&&!over){UI.talkAsk=slug;const o=$('offers');if(o)o.innerHTML=offersHtml();return;}
     const personId=Number(UI.pick[slug]||val('pick-'+slug)||offer.people[0].id);
     const person=offer.people.find(p=>p.id===personId)||offer.people[0];
-    if(await raiseAdd(slug,person.id,`${offer.c.name} added to the list`)){UI.q='';render();}
+    UI.talkAsk=null;
+    if(await raiseAdd(slug,person.id,`${offer.c.name} added to the list`,over&&!!TALK[offer.c.id])){UI.q='';render();}
   },
   removeMember(el){if(!UI.ask||UI.ask.key!=='rm:'+el.dataset.member)UI.rmWhy='';UI.ask={key:'rm:'+el.dataset.member};render();const f=$('rm-why');if(f&&f.focus)f.focus();},
   async confirmRemove(el){

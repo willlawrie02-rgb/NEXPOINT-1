@@ -48,7 +48,9 @@ for (const p of pages) {
   // home page, so the Services section has two rows and says so. (Until then
   // this rule held the page to three.)
   if (/Three services/.test(home)) fail('index.html: still says "Three services" (there are two service rows since 13 Oct 2026)');
-  if (!/Two services/.test(home)) fail('index.html: the services heading does not say "Two services"');
+  // Chris's wording of 16 December 2026: the heading is "Two sales and marketing
+  // services for one to one projects."
+  if (!/Two sales and marketing services for one to one projects\./.test(home)) fail('index.html: the services heading does not say "Two sales and marketing services for one to one projects."');
   if (/Hub Management &amp; Development/.test(home)) fail("index.html: the Hub Management & Development row is back; Will removed it on 13 Oct 2026");
   if ((home.match(/<li class="svc-row/g) || []).length !== 2) fail("index.html: the Services section should hold exactly two rows");
   const priv = read("hub/privacy.html");

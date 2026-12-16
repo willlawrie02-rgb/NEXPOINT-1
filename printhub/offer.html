@@ -9,8 +9,8 @@
 <link rel="icon" href="assets/nexpoint-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css?v=20261216-membership">
-<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/account.css?v=20261216-membership">
+<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css?v=20261216-cards">
+<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/account.css?v=20261216-cards">
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.css">
 <script src="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="https://nexpoint.co.uk/hub/assets/site-map.js" defer></script>
@@ -23,6 +23,11 @@
   .offer-head{text-align:center}
   .offer-head .lede{max-width:720px;margin:0 auto 10px;text-wrap:balance}
   .offer-head .lede:last-child{margin-bottom:0}
+  /* Chris's three points under the introduction (16 December 2026): the hub
+     pages' chip list, three across at the form's width, one column on a phone. */
+  .offer-points{grid-template-columns:repeat(3,minmax(0,1fr));max-width:800px;margin:22px auto 0;text-align:left}
+  .offer-points li{font-size:14px;line-height:1.45}
+  @media(max-width:760px){.offer-points{grid-template-columns:minmax(0,1fr);max-width:520px}}
   .offer-col{max-width:800px;margin:0 auto}
   .offer-alt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px;
     margin-top:clamp(32px,4vh,48px);padding-top:clamp(22px,3vh,30px);border-top:1px solid var(--border)}
@@ -190,9 +195,14 @@ fee) so a host knows the structure before committing.
 <section class="page-head offer-head">
   <div class="container">
     <span class="eyebrow"><span class="live-dot"></span>I have capacity</span>
-    <h1>Own 3D printers? <em>Host work for the network.</em></h1>
-    <p class="lede">List your spare 3D print capacity, and the clinics and labs that need it can pick you directly.</p>
-    <p class="lede" data-review-line>Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.</p>
+    <h1>Do you have 3D printers? <em>Offer your capacity to the network.</em></h1>
+    <p class="lede">List your spare 3D print capacity, allowing other clinics and labs to find you and connect directly.</p>
+    <p class="lede" data-review-line>Tell us about your lab and machines. Every listing is reviewed personally by NexPoint before it goes live.</p>
+    <ul class="chip-list offer-points">
+      <li><span class="material-symbols-outlined" aria-hidden="true">handshake</span>Your contact details are released to a lab or clinic only after you accept the introduction</li>
+      <li><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>Use the 3D Print Hub to find capacity when you cannot meet demand, in spikes or downtime</li>
+      <li><span class="material-symbols-outlined" aria-hidden="true">public</span>Build a network of labs 3D printing your products in different countries, simplifying logistics</li>
+    </ul>
   </div>
 </section>
 
@@ -269,13 +279,13 @@ fee) so a host knows the structure before committing.
   (function () {
     var apex = window.NP_APEX || '';
     var srcs = [
-      '/assets/hub-account.js?v=20261216-membership',
-      '/hub/assets/portal.js?v=20261216-membership',
-      '/hub/assets/vocab.js?v=20261216-membership',
-      '/hub/assets/typeahead.js?v=20261216-membership',
-      '/hub/assets/world-map.js?v=20261216-membership',
-      '/hub/assets/typed-numbers.js?v=20261216-membership',
-      '/hub/assets/listing-form.js?v=20261216-membership'
+      '/assets/hub-account.js?v=20261216-cards',
+      '/hub/assets/portal.js?v=20261216-cards',
+      '/hub/assets/vocab.js?v=20261216-cards',
+      '/hub/assets/typeahead.js?v=20261114-095',
+      '/hub/assets/world-map.js?v=20261216-cards',
+      '/hub/assets/typed-numbers.js?v=20261216-cards',
+      '/hub/assets/listing-form.js?v=20261216-cards'
     ];
     (function next(i) {
       if (i >= srcs.length) { done(); return; }
