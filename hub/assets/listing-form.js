@@ -294,14 +294,17 @@
      is not so (Will, 9 December 2026, from the walk with a pretend lab), so
      the sentence is left out while that is the face, and put back for every
      other. The line is the offer page's `[data-review-line]`; a page from
-     before this has none, and nothing changes. */
+     before this has none, and nothing changes. The sentence is the Mill
+     Hub page's or the 3D Print Hub page's (Chris's words, 16 December
+     2026), and check/review.mjs holds each page to its own. */
+  const REVIEW_SENTENCES = /\s*(?:NexPoint reviews every host before its listing goes live\.|Every listing is reviewed personally by NexPoint before it goes live\.)/;
   let reviewLineText = null;
   function setReviewLine(invited) {
     const el = document.querySelector('[data-review-line]');
     if (!el) return;
     if (reviewLineText === null) reviewLineText = el.textContent;
     el.textContent = invited
-      ? reviewLineText.replace(/\s*NexPoint reviews every host before its listing goes live\./, '')
+      ? reviewLineText.replace(REVIEW_SENTENCES, '')
       : reviewLineText;
   }
 

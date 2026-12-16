@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css?v=20261216-accounts">
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/account.css?v=20261216-accounts">
 <link rel="stylesheet" href="https://nexpoint.co.uk/assets/film-tags.css?v=1">
-<script src="https://nexpoint.co.uk/assets/film-tags.js?v=4" defer></script>
+<script src="https://nexpoint.co.uk/assets/film-tags.js?v=20261216-accounts" defer></script>
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.css">
 <script src="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="https://nexpoint.co.uk/hub/assets/site-map.js" defer></script>
@@ -143,6 +143,8 @@
     .net:nth-child(odd) { border-left: 0; padding-left: 0; }
     .net:nth-child(n+3) { border-top: 1px solid var(--border); }
   }
+  /* the strip's footnote (Chris, 16 December 2026): the film note's size and colour, under the strip's left edge */
+  .net-note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #4A5462; }
 
   /* steps and storyboard panels: a dark rule, then the numeral in NexPoint Blue */
   .step { border-top: 2px solid #0E1626; padding-top: 18px; }
@@ -227,8 +229,8 @@ capacity CTAs collapsed into one door · logo path fixed.
     <div class="grid">
       <div>
         <span class="eyebrow"><span class="live-dot"></span>Mill Hub</span>
-        <h1>Your production line.<br><em>Inside someone else's factory.</em></h1>
-        <p class="lede">The world's biggest sportswear brands haven't owned their factories for decades. What they own is a dedicated line, a team and a quality standard inside someone else's. The Mill Hub brings that model to milled orthotics.</p>
+        <h1>Your production line and brand.<br><em>Inside an economically viable factory.</em></h1>
+        <p class="lede">The world's biggest sportswear brands don't always own their factories. Instead, they own a dedicated line, a team and a quality standard inside someone else's. The Mill Hub brings that model to milled orthotics.</p>
       </div>
       <!-- The two sides of the network, in the first screen (Will, 12 Oct 2026,
            plan 055): the choice is the whole point of the page, so it replaces
@@ -237,18 +239,18 @@ capacity CTAs collapsed into one door · logo path fixed.
         <a class="door door--row door--pic enter enter--right" style="--d:0ms" href="find.html">
           <div class="door__body">
             <span class="door__kicker">I need capacity</span>
-            <h3>Find milled capacity</h3>
-            <p>Tell us what you need made, how many and how soon. We show you the cells that fit best, up to three. Pick one and your request goes straight to it.</p>
-            <span class="go">Find milled capacity <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            <h3>Find mill capacity</h3>
+            <p>Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.</p>
+            <span class="go">Find mill capacity <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
           </div>
           <div class="door__media"><img src="assets/img/mill-need.jpg?v=2" alt="Illustration of an open box holding a pair of blue milled insoles" width="720" height="720"></div>
         </a>
         <a class="door door--row door--pic enter enter--right" style="--d:70ms" href="offer.html">
           <div class="door__body">
             <span class="door__kicker">I have capacity</span>
-            <h3>Offer milling capacity</h3>
-            <p>Own machines? List your capacity, materials and the regions you supply. We review every listing before it appears.</p>
-            <span class="go">Offer milling capacity <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            <h3>Offer mill capacity</h3>
+            <p>Do you have milling or design capacity for rigid or soft O&amp;P products (insoles, AFOs, braces and prosthetics)? If so, let the community know.</p>
+            <span class="go">Offer mill capacity <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
           </div>
           <div class="door__media"><img src="assets/img/mill-have-mills.jpg" alt="Illustration of a white gantry router carving insoles from a blue foam block, with its control cabinet beside it and more mills behind" width="720" height="720"></div>
         </a>
@@ -261,11 +263,12 @@ capacity CTAs collapsed into one door · logo path fixed.
 <section>
   <div class="container">
     <div class="net-band">
-      <div class="net enter enter--up" style="--d:0ms"><b>1</b><span>verified node<br>seen first-hand</span></div>
-      <div class="net enter enter--up" style="--d:60ms"><b>2</b><span>continents<br>cells mirrored</span></div>
-      <div class="net enter enter--up" style="--d:120ms"><b>~1,000</b><span>pairs a day<br>combined capacity</span></div>
-      <div class="net enter enter--up" style="--d:180ms"><b>2</b><span>regions next<br>Europe · Australia</span></div>
+      <div class="net enter enter--up" style="--d:0ms"><b>~1,000</b><span>pairs a day<br>combined capacity</span></div>
+      <div class="net enter enter--up" style="--d:60ms"><b>5</b><span>day turnaround<br>from order to delivery*</span></div>
+      <div class="net enter enter--up" style="--d:120ms"><b>1</b><span>cell and production manager<br>controlling your brand</span></div>
+      <div class="net enter enter--up" style="--d:180ms"><b>7</b><span>continents<br>supported</span></div>
     </div>
+    <p class="net-note">*Average achieved time. Maximum lead time is 7 days.</p>
   </div>
 </section>
 
@@ -275,7 +278,7 @@ capacity CTAs collapsed into one door · logo path fixed.
     <div class="enter enter--up">
       <span class="eyebrow">Ninety seconds</span>
       <h2>The Mill Hub, explained.</h2>
-      <p class="sub">What the hub is, how to find milled capacity or offer it, and your account page, walked through on screen.</p>
+      <p class="sub">Watch our video to learn what the Mill Hub is, how to find capacity and how to create an account.</p>
     </div>
     <figure class="film__frame enter enter--up">
       <video class="film__video" data-film-tags="mill" controls preload="metadata" playsinline poster="https://nexpoint.co.uk/assets/video/nexpoint-mill-hub-film-poster.jpg?v=3" aria-label="The Mill Hub in ninety seconds: a space to provide and seek milled capacity, how to find or offer it, and your account page, with captions">
@@ -295,7 +298,7 @@ capacity CTAs collapsed into one door · logo path fixed.
   <div class="container">
     <div class="enter enter--up">
     <h2>A cell of your own, without the overhead.</h2>
-    <p class="sub">An established multi-site manufacturer allocates a section of its production floor to you alone, trained on your product, your styles, your top covers and your packaging, and held to your standard.</p>
+    <p class="sub">An established multi-site manufacturer will allocate a section of its production floor to you alone, trained on your product, your clinical styles, your brand and your packaging, and held to your standard.</p>
     </div>
     <div class="rows">
       <div class="row enter enter--up" style="--d:0ms">
@@ -306,22 +309,22 @@ capacity CTAs collapsed into one door · logo path fixed.
       <div class="row enter enter--up" style="--d:70ms">
         <span class="material-symbols-outlined" aria-hidden="true">sync_alt</span>
         <span class="lead">Redundancy, built in</span>
-        <p>Production mirrored across facilities on different continents. If a storm, a materials shortage or a shutdown stops one region, the work moves to another and your customers still get their orders.</p>
+        <p>The milling provider's capacity is mirrored across facilities on different continents. If a storm, a materials shortage or a power outage stops one region, the work moves to another so your customers can still get their orders.</p>
       </div>
       <div class="row enter enter--up" style="--d:140ms">
         <span class="material-symbols-outlined" aria-hidden="true">tune</span>
-        <span class="lead">Control you keep</span>
-        <p>One named production manager, as accountable to you as your own factory floor. "Rush this one through", "change how we do the heels", and it happens. The brand and the relationships stay yours.</p>
+        <span class="lead">You keep control</span>
+        <p>One named production manager, as accountable to you as your own in-house factory floor team. The brand and the relationships stay yours, but the stress and staffing challenges move.</p>
       </div>
     </div>
     <div class="cta-band enter enter--up">
       <div class="cta-band__text">
         <span class="material-symbols-outlined" aria-hidden="true">arrow_outward</span>
-        <span>Ready to run a line of your own, or to host one?</span>
+        <span>Ready to find, or offer, cost-effective mill capacity?</span>
       </div>
       <div class="cta-band__actions">
-        <a class="btn btn-primary" href="find.html">Find milled capacity</a>
-        <a class="btn btn-outline" href="offer.html">Offer milling capacity</a>
+        <a class="btn btn-primary" href="find.html">Find mill capacity</a>
+        <a class="btn btn-outline" href="offer.html">Offer mill capacity</a>
       </div>
     </div>
   </div>
@@ -331,14 +334,14 @@ capacity CTAs collapsed into one door · logo path fixed.
     <div class="split rev">
       <div class="enter enter--left">
         <h2>Built for labs in a time of change.</h2>
-        <p class="sub" style="margin-bottom:24px">The model is most useful when a lab is going through a big change, growing or shrinking. If any of these sounds like you, talk to us.</p>
+        <p class="sub" style="margin-bottom:24px">The model is most useful when a lab is going through a big change, growing or shrinking. If any of these sounds like you, please contact us.</p>
         <ul class="chip-list">
-          <li><span class="material-symbols-outlined" aria-hidden="true">group_off</span>Skilled fabrication staff getting harder to hire and keep</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>Growth your current production can't keep up with</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">family_restroom</span>An owner retiring, with the next generation taking over</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">storefront</span>A lab being sold, merged or restructured</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">warehouse</span>Facilities changing: moving, outgrowing, downsizing</li>
-          <li><span class="material-symbols-outlined" aria-hidden="true">gavel</span>Regulation making it harder to operate where you are</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">group_off</span>Finding and keeping skilled fabrication staff is getting harder</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">family_restroom</span>A new generation of ownership is driving radical change</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">warehouse</span>Your outdated facilities need to be revamped</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>Your current production cannot meet your growth goals</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">conveyor_belt</span>Outsourcing is needed to fulfil spikes in demand</li>
+          <li><span class="material-symbols-outlined" aria-hidden="true">gavel</span>Regulation and cost are making it harder to operate where you are</li>
         </ul>
       </div>
       <div class="media enter enter--right">
@@ -352,13 +355,13 @@ capacity CTAs collapsed into one door · logo path fixed.
 <section class="section alt">
   <div class="container">
     <div class="enter enter--up">
-    <h2>How a mill introduction runs</h2>
+    <h2>How a mill introduction works</h2>
     <p class="sub">Three steps, from your request to a direct conversation.</p>
     </div>
     <div class="steps three">
-      <div class="step enter enter--up" style="--d:0ms"><span class="n">01</span><h3>Tell us what you need</h3><p>Rigid, soft or both, how many, how soon and where it lands.</p></div>
-      <div class="step enter enter--up" style="--d:70ms"><span class="n">02</span><h3>See who fits</h3><p>Accept the terms and we show you the cells that fit best, up to three, by name, ranked on capacity, location and lead time.</p></div>
-      <div class="step enter enter--up" style="--d:140ms"><span class="n">03</span><h3>Pick one and talk directly</h3><p>Your request goes straight to the cell you pick. It sees your company's name with your request and has 14 days to answer. Contact details are exchanged only once it accepts, and you agree the exact per-pair number between you.</p></div>
+      <div class="step enter enter--up" style="--d:0ms"><span class="n">01</span><h3>Tell us what you need</h3><p>Rigid or soft insoles or something else, how many, how soon and where it lands.</p></div>
+      <div class="step enter enter--up" style="--d:70ms"><span class="n">02</span><h3>Search for a fit</h3><p>Accept the terms and we show you the cells that fit best, up to three, by name, ranked on capacity, location and lead time.</p></div>
+      <div class="step enter enter--up" style="--d:140ms"><span class="n">03</span><h3>Pick one and talk directly</h3><p>Your request goes straight to the cell you picked. It sees your company's name with your request and has 14 days to answer. Contact details are exchanged once it accepts, and you begin a conversation immediately.</p></div>
     </div>
   </div>
 </section>
@@ -368,8 +371,7 @@ capacity CTAs collapsed into one door · logo path fixed.
   <div class="container">
     <a class="enter enter--rise" href="https://printhub.nexpoint.co.uk/">
       <div class="txt">
-        <span class="kicker">Next door</span>
-        <h3>3D print capacity from qualified labs, worldwide: the 3D Print Hub <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h3>
+        <h3>3D print capacity from labs and bureaus worldwide: the 3D Print Hub <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h3>
       </div>
       <img src="assets/img/print-hub-printers.jpg" alt="Illustration of three kinds of 3D printer: a white desktop FDM printer printing a blue insole in front, with a powder-bed SLS printer and a large industrial multi-jet fusion printer behind it" width="1600" height="893" loading="lazy">
     </a>
@@ -379,9 +381,9 @@ capacity CTAs collapsed into one door · logo path fixed.
 <section class="post" style="padding-top:clamp(24px,3vh,40px)">
   <div class="container">
     <div class="post-inner enter enter--rise">
-      <h2>A production line to hand over, or a quiet exit to plan?</h2>
-      <p>Tell us once. We put the request to the network and come back with conversations that fit, so you don't have to knock on doors one at a time.</p>
-      <button class="btn btn-primary" onclick="openIntro('MILL HUB','Start at the desk')">Start at the desk, two minutes</button>
+      <h2>Do you have a production line to hand over, or a quiet exit to plan?</h2>
+      <p>Tell us what you need in confidence. We discreetly put the request to the network and come back with conversations that fit, so you don't have to knock on doors one at a time.</p>
+      <button class="btn btn-primary" onclick="openIntro('MILL HUB','Contact the desk')">Contact the desk, it takes two minutes</button>
     </div>
   </div>
 </section>
@@ -395,8 +397,8 @@ capacity CTAs collapsed into one door · logo path fixed.
     <div class="footer__col">
       <h5>Mill Hub</h5>
       <ul>
-        <li><a href="find.html">Find milled capacity</a></li>
-        <li><a href="offer.html">Offer milling capacity</a></li>
+        <li><a href="find.html">Find mill capacity</a></li>
+        <li><a href="offer.html">Offer mill capacity</a></li>
         <li><a href="https://nexpoint.co.uk/">NexPoint home</a></li>
         <li><a href="https://printhub.nexpoint.co.uk/">3D Print Hub</a></li>
       </ul>
