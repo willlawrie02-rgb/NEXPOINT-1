@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
-<link rel="stylesheet" href="../../assets/portal.css?v=20261215-oneaccount">
-<link rel="stylesheet" href="../../assets/account.css?v=20261215-oneaccount">
+<link rel="stylesheet" href="../../assets/portal.css?v=20261216-accounts">
+<link rel="stylesheet" href="../../assets/account.css?v=20261216-accounts">
 <style>
   /* The account settings page (plan 055, decisions 25 and 26): the logo, the
      reader's own details and the account's users, drawn by
@@ -77,6 +77,19 @@
   #users .acct-form{margin-top:0;padding-top:0;border-top:none}
   .acct-invite{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
   .acct-invite .field{flex:1 1 260px}
+  /* The person who handles accounts (16 December 2026): a tick box on the
+     invite form, on its own line between the address and the button, and one
+     beside each person in the list. The box and its words are the hub's own
+     tick (.np-terms-tick, ../../assets/portal.css), sized as the account
+     page's boxes are. */
+  .acct-wrap input[type="checkbox"]{width:17px;height:17px;flex-shrink:0;accent-color:var(--blue)}
+  .acct-tick{font-weight:500;color:var(--on-surface)}
+  .acct-tick input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .acct-tick input:disabled{cursor:progress}
+  .acct-invite__tick{flex:1 0 100%}
+  .acct-invite__tick .np-hint{margin:4px 0 0 27px;font-size:12.5px;color:var(--on-surface-var)}
+  .acct-row__actions .acct-tick{align-items:center;margin-right:4px}
+  .acct-row__actions .acct-tick input{margin-top:0}
   @media(max-width:560px){
     .acct-row{flex-direction:column;align-items:flex-start}
     .acct-row__meta{flex:0 0 auto;width:100%}
@@ -226,9 +239,9 @@ Nothing here renders from inline script.
      the shared portal module, then this page's own module. The page is on the
      apex, so the tags are plain and ordered; np:modules is what starts the
      page module (portal.js boots NPPeople on it). No Leaflet, no dashboard. -->
-<script src="../../../assets/hub-account.js?v=20261215-oneaccount"></script>
-<script src="../../assets/portal.js?v=20261215-oneaccount"></script>
-<script src="../../assets/people.js?v=20261215-oneaccount"></script>
+<script src="../../../assets/hub-account.js?v=20261216-accounts"></script>
+<script src="../../assets/portal.js?v=20261216-accounts"></script>
+<script src="../../assets/people.js?v=20261216-accounts"></script>
 <script>
 (function(){
   function fire(){ document.dispatchEvent(new CustomEvent('np:modules')); }
