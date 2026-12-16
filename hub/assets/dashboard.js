@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the account dashboard.
+/* NexPoint - the account dashboard.
    One page, six sections, one GET /account/summary. The logo, the reader's
    own details and the account's users live on the settings page
    (hub/account/settings/, people.js); this page only reads the logo. Every section owns its
@@ -16,10 +16,11 @@
     print: 'https://printhub.nexpoint.co.uk/offer.html',
     mill: 'https://millhub.nexpoint.co.uk/offer.html',
   };
-  /* The door with the four hub cards: where an account that has done nothing
-     yet is sent (plan 046, record B2). Spelt as the page's own links spell
-     it, so the Go to the Global Portal button and this line land in one place. */
-  var HUB_DOOR = '../index.html';
+  /* The home page, with the four areas' doors: where an account that has
+     done nothing yet is sent (plan 046, record B2; plan 110, the old door
+     page retired). Spelt as the page's own Go to the home page button
+     spells it, so the two land in one place. */
+  var HUB_DOOR = '/';
 
   /* The four steps every introduction walks, in order, the same for seekers and
      providers. CHAIN_AT is the step being waited on; introduced and every later
@@ -420,7 +421,8 @@
     if (!c || !day || (d.membership_invoice && typeof d.membership_invoice === 'object')) return '';
     var line = function (id, words) { return '<p class="hint" id="' + id + '" role="status" style="margin:14px 0 0">' + esc(words) + '</p>'; };
     if (c.done) return line('acctCardDone', 'Your card is set up. Your first payment of £100 is taken on ' + day + '.');
-    if (!c.settable) return line('acctCardLater', 'Your first invoice comes on ' + day + ', with how to pay it.');
+    if (!c.settable) return line('acctCardLater', 'Your membership starts on ' + day + '. On that day we email you your ' +
+      'first invoice, with a button that sets up your monthly card payment.');
     if (justSetUp === true) return line('acctCardJust', 'Thank you. Your card is being recorded, which can take a minute.');
     return line('acctCardStart', 'Your membership starts on ' + day + '. Nothing is taken today: your card is charged £100 on ' +
         day + ', then each month.') +
@@ -489,8 +491,8 @@
       var live = l.live || {};
       var pending = l.pending || {};
       var text;
-      if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from seekers for now.';
-      else if (st === 'live_pending_edit' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from seekers for now. Pending review since ' + fmtDate(pending.submitted_at) + '.';
+      if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now.';
+      else if (st === 'live_pending_edit' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       else if (st === 'live') text = 'Live since ' + fmtDate(live.approved_at);
       else if (st === 'live_pending_edit') text = 'Live since ' + fmtDate(live.approved_at) + '. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       else if (st === 'pending') text = 'Pending review since ' + fmtDate(pending.submitted_at);
@@ -692,13 +694,13 @@
           ? 'Accept and the introduction goes to you both by email, with each other\'s details. ' +
             'Decline and the other company is told only that you said no, never why.'
           : 'Accept and the introduction goes to you both by email, with each other\'s details. ' +
-            'Decline and ' + (named ? esc(named) : 'the seeker') + ' is told a site said no, and nothing else.') + '</p>' +
+            'Decline and ' + (named ? esc(named) : 'the company that asked') + ' is told a site said no, and nothing else.') + '</p>' +
         '<div class="acct-answer__terms" id="introTerms-' + id + '"></div>' +
         '<button class="btn btn-primary acct-btn-sm" type="button" data-act="intro-accept-send" data-intro="' + id + '">Accept the introduction</button>' +
       '</div>' +
       '<div class="acct-answer" id="introDecline-' + id + '" hidden>' +
         '<label class="hint" for="introReason-' + id + '">Tell us why, if you like. This goes to the NexPoint desk, not to ' +
-          (board ? 'the other company' : named ? esc(named) : 'the seeker') + '.</label>' +
+          (board ? 'the other company' : named ? esc(named) : 'the company that asked') + '.</label>' +
         '<textarea id="introReason-' + id + '" rows="3" placeholder="' + (board ? 'Not the right fit for us at the moment'
           : 'Too far out, wrong material, no capacity that month') + '"></textarea>' +
         '<button class="btn btn-primary acct-btn-sm" type="button" data-act="intro-decline-send" data-intro="' + id + '">Send my decline</button>' +
@@ -1795,7 +1797,7 @@
         '<p class="body" style="margin-bottom:22px">Introductions, declarations and your host standing, all in one place once you are signed in.</p>' +
         '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">' +
           '<button class="btn btn-primary" type="button" data-act="signin">Sign in</button>' +
-          '<button class="btn btn-outline" type="button" data-act="join">Create your hub account</button>' +
+          '<button class="btn btn-outline" type="button" data-act="join">Create your NexPoint account</button>' +
         '</div>' +
       '</div>');
   }
@@ -1844,7 +1846,7 @@
         ? '<p>We keep the records until ' + esc(fmtDate(c.retention_until)) + ', then delete them.</p>'
         : '<p>We keep the records for six years after the last invoice raised for the account, or for six years from closure if there was none, then delete them.</p>',
       c.reopen === false
-        ? '<p>This account was also removed from the portal by NexPoint, so it cannot be reopened from here. Email ' + HELLO + ' if you were not expecting this.</p>'
+        ? '<p>This account was also removed from the hubs by NexPoint, so it cannot be reopened from here. Email ' + HELLO + ' if you were not expecting this.</p>'
         : '<div class="modal-actions" style="margin-top:14px"><button class="btn btn-primary acct-btn-sm" type="button" data-act="reopen" id="reopenGo">Reopen your account</button></div>',
       '<p class="acct-msg" id="closedMsg" hidden></p>',
     ];
@@ -2310,7 +2312,7 @@
         say(msg, action === 'accept'
           ? 'Accepted. The introduction is on its way to your inbox.'
           : board ? 'Declined. The other company is told only that you said no.'
-            : 'Declined. ' + (companyOf(introOf(id), offerOf(id)) || 'The seeker') + ' is told a site said no, and nothing else.');
+            : 'Declined. ' + (companyOf(introOf(id), offerOf(id)) || 'The company that asked') + ' is told a site said no, and nothing else.');
         load();
         return;
       }
@@ -2356,7 +2358,7 @@
       '<div class="approved__inbox">' + ms('mail') + '<span><b>Check your email inbox.</b> We have sent one email to you both, with each other\'s details. Reply to all to carry on.</span></div>' +
       '<button class="btn btn-primary" type="button" data-act="approved-close">Back to my account' + ms('arrow_forward') + '</button>' +
       '<p class="approved__small">' + (first ? esc(first) + ', please declare ' : 'Please declare ') + esc(whose) +
-        ' orders on your hub account page each month, which keeps your listing in good standing.</p>' +
+        ' orders on your account page each month, which keeps your listing in good standing.</p>' +
     '</div>';
     box.hidden = false;
     document.documentElement.classList.add('np-approved-open');

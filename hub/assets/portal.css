@@ -652,12 +652,13 @@ button.notice-warn:hover,a.notice-warn:hover{background:rgba(245,166,35,.22)}
 .lmach b{color:#0E1626}
 
 /* The wall (one-door register, 2026-09-17): a walled page is hidden until the
-   account module has answered; a stranger is redirected before it shows. */
+   account module has answered. A stranger then sees its empty shell blurred
+   behind the account box (plan 110: account.css, data-np-walled). */
 body[data-np-wall]:not([data-np-open]){visibility:hidden}
-/* The door's stranger-only lines hide once someone is signed in. */
+/* Stranger-only lines hide once someone is signed in. */
 body[data-np-signed-in] .np-stranger{display:none}
 /* And their counterpart (audit plan 015): a line only an account holder sees,
-   so the door stops inviting a signed-in visitor to sign in and points them
+   so a page stops inviting a signed-in visitor to sign in and points them
    at their account instead. */
 .np-holder{display:none}
 body[data-np-signed-in] .np-holder{display:block}
@@ -729,56 +730,6 @@ body[data-np-signed-in] .np-holder{display:block}
 .film__frame{margin:clamp(20px,3vh,28px) auto 0;max-width:min(860px,calc((100vh - 300px) * 16 / 9));border:1px solid #E3E7ED;border-radius:12px;overflow:hidden;background:#F5F7FA;box-shadow:0 24px 64px rgba(14,22,38,.14)}
 .film__video{display:block;width:100%;aspect-ratio:16/9;background:#F5F7FA}
 .film__note{margin:12px auto 0;max-width:min(860px,calc((100vh - 300px) * 16 / 9));font-size:13px;line-height:1.5;color:#4A5462;text-align:center}
-
-/* The globe gives way to the film (plan 055, point 6; Will, 12 and 13 October
-   2026). The film's frame is the hero's right-hand column from the start, so
-   the page never moves; the globe sits over it at the frame's own height,
-   then rises and fades, and the film arrives where it stood. Pure CSS, so the
-   film is revealed even if the scripts never load; html.np-reveal is set in
-   the head, and without it (reduced motion, no script) there is no globe and
-   the film simply stands there. One play button: sound is on when it is
-   pressed, and the browser's own controls take over from there. */
-.hero-reveal{position:relative}
-.hero-film{position:relative;margin:0 auto;max-width:none}
-.hero-film .film__video{background:#0d1424}
-.hero-film__play{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;display:inline-flex;align-items:center;gap:10px;
-  padding:14px 22px 14px 18px;border:0;border-radius:9999px;cursor:pointer;background:var(--blue);color:#fff;
-  font:600 15px/1 var(--font-body);box-shadow:0 12px 32px rgba(0,92,200,.35);
-  transition:background var(--dur) var(--ease),transform var(--dur) var(--ease)}
-.hero-film__play:hover{background:var(--blue-hover)}
-.hero-film__play:active{transform:scale(.97)}
-.hero-film__play:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.hero-film.is-playing .hero-film__play{display:none}
-.hero-globe{display:none}
-/* The globe, remade (Will, 1 December 2026, after the home page's of 30 November): it swells
-   into place at the home page's own speed (Will, 2 December 2026: 1.1 s after a 0.1 s wait,
-   the same curve), then at once rises and fades as before (it rises at 1.2 s, as it lands);
-   the film arrives half a second after it starts to go. It is centred by the translate
-   property, so the leaving animation's transform still applies on top, and side by side with
-   the copy it stands taller than the film it covers (below). No disc and no ring round it
-   (Will, 8 December 2026): the dark sphere drawn on the canvas is the globe, shadow and all. */
-html.np-reveal .hero-globe{display:block;position:absolute;top:50%;left:50%;translate:-50% -50%;height:100%;max-height:520px;aspect-ratio:1/1;
-  border-radius:9999px;overflow:hidden;pointer-events:none;
-  animation:np-globe-in 1.1s cubic-bezier(.2,.8,.2,1) .1s backwards,np-globe-leave 1.2s cubic-bezier(.5,0,.2,1) 1.2s forwards}
-@media (min-width:961px){
-  /* 125% of the film's height, at most 560px, and never taller than the screen below the header.
-     It was 146% and 640px, the home page's size (1 December 2026); Will, 3 December 2026: slightly
-     too large next to the words, so it now stands about as tall as the copy beside it. */
-  html.np-reveal .hub-hero .hero-globe{height:min(125%,560px,calc(100vh - 150px));height:min(125%,560px,calc(100svh - 150px));max-height:none}
-}
-html.np-reveal .hero-globe canvas{display:block;width:100%;height:100%}
-html.np-reveal .hero-film{animation:np-film-arrive .9s cubic-bezier(.2,.8,.2,1) 1.7s both}
-@keyframes np-globe-in{from{opacity:0;scale:.88}}
-@keyframes np-globe-leave{
-  from{opacity:1;transform:none;visibility:visible}
-  to{opacity:0;transform:translate3d(0,-70%,0) scale(.9);visibility:hidden}}
-@keyframes np-film-arrive{
-  from{opacity:0;transform:translate3d(0,14px,0);visibility:hidden}
-  to{opacity:1;transform:none;visibility:visible}}
-@media (prefers-reduced-motion:reduce){
-  html.np-reveal .hero-globe{display:none;animation:none}
-  html.np-reveal .hero-film{animation:none}
-}
 
 /* ─── The floating bar, as on the home page (7 December 2026) ───
    Will, 7 December 2026: the home page's new top bar, "clean, professional and uniform", on the

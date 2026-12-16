@@ -169,6 +169,13 @@ async function load(){
      still shows every account, and an account then reads as it did. */
   const paidq=await all('organisations','id,paid_from');
   if(!paidq.error)(paidq.data||[]).forEach(o=>{if(D.orgs[o.id])D.orgs[o.id].paid_from=o.paid_from;});
+  /* The cards labs have saved with Stripe before their first charge
+     (migration 0116), by account. Read on their own: when they cannot be
+     read the page says so and claims nothing about any lab's card. */
+  const cardq=await all('membership_card_setups','id,org_id,first_charge_on,set_up_at,cancelled_at');
+  D.cards=null;
+  if(cardq.error)banners.push(`Could not read the saved cards: ${cardq.error.message}.`);
+  else{D.cards={};(cardq.data||[]).forEach(c=>{(D.cards[c.org_id]=D.cards[c.org_id]||[]).push(c);});}
   (dq.data||[]).forEach(d=>{D.declarations[d.id]=d;});
   (iq.data||[]).forEach(i=>{D.intros[i.id]=i;});
   (bq.data||[]).forEach(o=>{D.opps[o.id]=o;});
@@ -221,25 +228,54 @@ const val=id=>String(($(id)||{}).value||'').trim();
 /* Every host: its newest membership invoice, or none (billed before Xero by
    hand, or not billed yet). Erased and deleted accounts are left out. */
 function hosts(){
-  const byOrg={};
-  D.invoices.slice().sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start))||b.id-a.id).forEach(r=>{if(!byOrg[r.org_id])byOrg[r.org_id]=r;});
+  const byOrg={}, liveByOrg={};
+  D.invoices.slice().sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start))||b.id-a.id).forEach(r=>{
+    if(!byOrg[r.org_id])byOrg[r.org_id]=r;
+    if(!r.voided_at&&!liveByOrg[r.org_id])liveByOrg[r.org_id]=r;
+  });
   const unpaidOf=id=>D.invoices.filter(r=>r.org_id===id&&!r.paid_at&&!r.voided_at&&r.invoiced_at).sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
   return Object.values(D.orgs).filter(o=>!o.erased_at&&!o.deleted_at&&(byOrg[o.id]||o.host_print==='approved'||o.host_mill==='approved'||(o.sub_status&&o.sub_status!=='none')))
-    .map(o=>({org:o,newest:byOrg[o.id]||null,unpaid:unpaidOf(o.id)})).sort((a,b)=>String(a.org.name||'').localeCompare(String(b.org.name||'')));
+    .map(o=>({org:o,newest:byOrg[o.id]||null,live:liveByOrg[o.id]||null,unpaid:unpaidOf(o.id)})).sort((a,b)=>String(a.org.name||'').localeCompare(String(b.org.name||'')));
 }
 /* Plan 103: a host approved with its first period free has no invoice until
    the day paid membership starts (NXJOBS.freeUntil, the engine's rule). It
    reads so, shows the reason kept on the account, and has no button:
    nothing changes or ends a free period once it is given. The day always
    carries its year. */
-const freeDay=h=>h.newest?null:NXJOBS.freeUntil(h.org);
+/* A voided invoice does not end it: the engine counts only the invoices that
+   are not voided (Queensland Orthotic Lab, 14 December 2026: billed at
+   Approve, the invoice voided, the account moved to 1 February 2027). */
+const freeDay=h=>h.live?null:NXJOBS.freeUntil(h.org);
 const fmtYear=v=>NXCRM.fmtDate(v,new Date(0));
+/* Will, 15 December 2026: a monthly lab with a start date is charged on the
+   day by the card it saves with Stripe beforehand, so its row says whether it
+   has saved one. Stripe shows a saved card as a subscription on trial; until
+   it is saved Stripe has nothing for the lab. A lab paying yearly pays the
+   invoice raised at sign-up, so it has no line, and nothing is said when the
+   saved cards could not be read. A lab may set up its card until three days
+   before the day (membership.card_setup_open in the engine). */
+function cardLine(o,day){
+  if(o.sub_period!=='monthly'||!D.cards)return '';
+  const mine=(D.cards[o.id]||[]).slice().sort((a,b)=>String(b.set_up_at).localeCompare(String(a.set_up_at)));
+  const saved=mine.find(c=>!c.cancelled_at);
+  const pill=saved?`<span class="st ok">${ms('credit_card','sm')}Card saved ${esc(fmt(saved.set_up_at))}: first charge ${esc(NXJOBS.longDay(saved.first_charge_on))}</span>`
+    :`<span class="st err">${ms('credit_card_off','sm')}${mine.length?`Card cancelled ${esc(fmt(mine[0].cancelled_at))}`:'No card saved yet'}</span>`;
+  let hint='';
+  if(!saved){
+    const last=new Date(day+'T12:00:00Z');last.setUTCDate(last.getUTCDate()-3);
+    const lastIso=last.toISOString().slice(0,10);
+    hint=`<br><span class="muted-t">${todayIso()<=lastIso
+      ?`Ask the lab to set up its card payment from its account page by ${esc(NXJOBS.longDay(lastIso))}.`
+      :`Its first invoice on ${esc(NXJOBS.longDay(day))} comes with a link to pay by card.`}</span>`;
+  }
+  return `<div style="margin-top:6px">${pill}${hint}</div>`;
+}
 function membershipStatus(h){
-  const r=h.unpaid[0]||h.newest;
   const free=freeDay(h);
-  if(!r)return free?(NXJOBS.paidFrom(h.org)?`<span class="st info">Paid from ${esc(NXJOBS.longDay(free))}: invited before the seeker launch</span>`
-      :`<span class="st info">First period free: paid from ${esc(fmtYear(free))}</span>`)
-    :h.org.sub_status&&h.org.sub_status!=='none'?'<span class="st">Billed before Xero, by hand</span>':'<span class="st">Not billed yet</span>';
+  if(free)return NXJOBS.paidFrom(h.org)?`<span class="st info">Paid from ${esc(NXJOBS.longDay(free))}: signed up before the seeker launch</span>${cardLine(h.org,free)}`
+    :`<span class="st info">First period free: paid from ${esc(fmtYear(free))}</span>`;
+  const r=h.unpaid[0]||h.newest;
+  if(!r)return h.org.sub_status&&h.org.sub_status!=='none'?'<span class="st">Billed before Xero, by hand</span>':'<span class="st">Not billed yet</span>';
   if(r.voided_at)return `<span class="st">Void ${esc(fmt(r.voided_at))}</span>`;
   if(r.paid_at)return `<span class="st ok">Paid ${esc(fmt(r.paid_at))}${r.paid_source==='hand'?' (by hand)':r.paid_source==='card'?' (by card)':''}</span>`;
   if(!r.invoiced_at)return r.last_error?`<span class="st err">Not raised: ${esc(r.last_error)}</span>`:'<span class="st">Being raised in Xero</span>';
@@ -281,7 +317,7 @@ function membershipsTab(){
   const rows=hosts();
   if(!rows.length)return '<section class="panel"><div class="empty-state">'+ms('payments')+'<h3>No memberships yet</h3><p>A host’s membership shows here once its listing is approved.</p></div></section>';
   return `<section class="panel"><h2>Memberships <span class="n num">${rows.length}</span></h2><div class="tscroll"><table class="tbl"><thead><tr><th>Host</th><th>Plan</th><th class="num">Amount</th><th>Invoiced</th><th>Status</th><th></th></tr></thead><tbody>`+
-    rows.map(h=>{const o=h.org, r=h.unpaid[0]||h.newest;
+    rows.map(h=>{const o=h.org, r=freeDay(h)?null:(h.unpaid[0]||h.newest);
       const plan=o.sub_period==='monthly'?'Monthly':o.sub_period==='annual'?'Yearly':'';
       const row=`<tr><td>${orgLink(o.id)}${isTestOrg(o)?' <span class="tag mini">Test account</span>':''}</td><td>${esc(plan)}${o.sub_rate_gbp!=null?` ${esc(pounds(o.sub_rate_gbp))}`:''}${o.billing_from==='first_introduction'&&!o.billing_started_at?'<br><span class="muted-t">Billing from the first introduction</span>':''}${freeDay(h)&&o.fee_exempt_note?`<br><span class="muted-t">${esc(o.fee_exempt_note)}</span>`:''}</td>`+
         `<td class="num">${r?esc(pounds(r.amount)):''}</td><td>${r?esc(r.xero_invoice_number||'')+(r.invoice_date?' '+esc(fmt(r.invoice_date)):''):''}</td><td>${membershipStatus(h)}</td><td><div class="actions" style="margin:0">${membershipActions(h)}</div></td></tr>`;

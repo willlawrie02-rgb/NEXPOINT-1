@@ -56,7 +56,7 @@
         return;
       }
       if (d && d.error === 'address_has_account') {
-        say('That address is taken.', 'Another hub account signs in with that address now, so yours stays as it was. Email hello@nexpoint.co.uk and we will sort it out.');
+        say('That address is taken.', 'Another NexPoint account signs in with that address now, so yours stays as it was. Email hello@nexpoint.co.uk and we will sort it out.');
         return;
       }
       say('That did not go through.', 'Open the link from your email again, or email hello@nexpoint.co.uk and we will sort it out.');

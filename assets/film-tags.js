@@ -10,34 +10,26 @@ window.NP_FILM_TAGS = {
   /* NexPoint in two minutes (v2) */
   home: { length: 130.24, tags: [
     { from: 65.96, to: 80.7, label: 'See the one-to-one service', href: '#services' },
-    { from: 81.7, to: 89.5, label: 'Enter the Global Portal', href: 'https://nexpoint.co.uk/hub/' },
+    { from: 81.7, to: 89.5, label: 'Explore the four areas', href: '#areas' },
     { from: 89.52, to: 95.42, label: 'Explore the 3D Print Hub', href: 'https://printhub.nexpoint.co.uk/' },
     { from: 95.42, to: 99.5, label: 'Explore the Mill Hub', href: 'https://millhub.nexpoint.co.uk/' },
     { from: 113.06, label: 'Request an intro call', href: '#book' },
   ] },
-  /* One trusted network, four areas (v2) */
-  portal: { length: 90.48, tags: [
-    { from: 9.68, to: 16.56, label: 'Explore the 3D Print Hub', href: 'https://printhub.nexpoint.co.uk/' },
-    { from: 17.18, to: 25.66, label: 'Explore the Mill Hub', href: 'https://millhub.nexpoint.co.uk/' },
-    { from: 49.64, to: 62.04, label: 'Create your account', href: 'https://nexpoint.co.uk/hub/?join=1', strangers: true },
-    { from: 63.2, to: 77, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 78.32, label: 'Create your account', href: 'https://nexpoint.co.uk/hub/?join=1', strangers: true },
-  ] },
   /* The 3D Print Hub (v3, the film the page plays) */
-  print: { length: 89.67, tags: [
-    { from: 21.97, to: 37.09, label: 'Offer 3D print capacity', href: 'offer.html' },
-    { from: 41.8, to: 60.6, label: 'Find 3D print capacity', href: 'find.html' },
-    { from: 61.06, to: 80.42, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 80.98, label: 'Find 3D print capacity', href: 'find.html' },
-    { from: 80.98, label: 'Offer 3D print capacity', href: 'offer.html' },
+  print: { length: 85.23, tags: [
+    { from: 17.54, to: 32.66, label: 'Offer 3D print capacity', href: 'offer.html' },
+    { from: 37.37, to: 56.17, label: 'Find 3D print capacity', href: 'find.html' },
+    { from: 56.63, to: 75.99, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
+    { from: 76.55, label: 'Find 3D print capacity', href: 'find.html' },
+    { from: 76.55, label: 'Offer 3D print capacity', href: 'offer.html' },
   ] },
   /* The Mill Hub (v3) */
-  mill: { length: 84.83, tags: [
-    { from: 30.64, to: 47.8, label: 'Find milled capacity', href: 'find.html' },
-    { from: 48.14, to: 62.1, label: 'Offer milling capacity', href: 'offer.html' },
-    { from: 62.95, to: 74.91, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 75.76, label: 'Find milled capacity', href: 'find.html' },
-    { from: 75.76, label: 'Offer milling capacity', href: 'offer.html' },
+  mill: { length: 80.43, tags: [
+    { from: 26.24, to: 43.4, label: 'Find milled capacity', href: 'find.html' },
+    { from: 43.74, to: 57.7, label: 'Offer milling capacity', href: 'offer.html' },
+    { from: 58.55, to: 70.51, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
+    { from: 71.36, label: 'Find milled capacity', href: 'find.html' },
+    { from: 71.36, label: 'Offer milling capacity', href: 'offer.html' },
   ] },
   /* The Opportunities Board (v1) */
   opportunities: { length: 91.93, tags: [

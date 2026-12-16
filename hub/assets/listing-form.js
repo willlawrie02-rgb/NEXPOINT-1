@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the per-site listing form (spec 2026-09-03).
+/* NexPoint - the per-site listing form (spec 2026-09-03).
    The offer page's own module. One listing per site per hub: an address,
    the regions it ships to, services, quality notes, monthly capacity, the
    an unlimited list of machines. Nothing a host writes goes live on its
@@ -211,10 +211,10 @@
   }
   function renderSignedOut() {
     body().innerHTML =
-      '<p class="body">Sign in or create your hub account to list your site. NexPoint reviews every host before its listing goes live.</p>' +
+      '<p class="body">Sign in or create your NexPoint account to list your site. NexPoint reviews every host before its listing goes live.</p>' +
       '<div class="modal-actions">' +
       '<button class="btn btn-primary" type="button" data-l-signin>Sign in</button>' +
-      '<button class="btn btn-outline" type="button" data-l-join>Create your hub account</button>' +
+      '<button class="btn btn-outline" type="button" data-l-join>Create your NexPoint account</button>' +
       '</div>';
     body().querySelector('[data-l-signin]').addEventListener('click', () => {
       if (typeof openSignIn === 'function') openSignIn();
@@ -1045,7 +1045,7 @@
          hint is in the Host Agreement's words (§2). */
       '<div class="field full"><label>Site name</label>' +
       '<p class="body lform-fixed" id="siteName">' + esc(u.company || 'Your site') + '</p>' +
-      '<span class="np-hint">Taken from your hub account, and shown to seekers who have accepted the Seeker Agreement; ' +
+      '<span class="np-hint">Taken from your NexPoint account, and shown to seekers who have accepted the Seeker Agreement; ' +
       'your contact details are released only when you accept an introduction.</span></div>' +
       '<div class="field full"><label for="siteAddress1">Business address</label>' +
       '<input id="siteAddress1" value="' + esc((rev && rev.address_line) || '') + '"></div>' +
@@ -1544,7 +1544,7 @@
       capacityPlaceholder: 'e.g. 400',
       notesLabel: 'Anything else you think is useful?',
       notesPlaceholder: 'Plans, standards, current volumes',
-      signedOut: 'Sign in or create your hub account to apply. The NexPoint desk reviews every application personally, and nothing is listed or charged until approved.',
+      signedOut: 'Sign in or create your NexPoint account to apply. The NexPoint desk reviews every application personally, and nothing is listed or charged until approved.',
       pending: 'Application received. We review personally; nothing is listed or charged until approved.',
       approved: 'You are an approved host on the 3D Print Hub. Your dashboard has your introductions, orders and order log.',
     },
@@ -1555,7 +1555,7 @@
       capacityPlaceholder: 'e.g. 4,000',
       notesLabel: 'What do you make today?',
       notesPlaceholder: 'Direct-milled or moulded insoles, top covers, coating and packaging, current volumes',
-      signedOut: 'Sign in or create your hub account to apply. The NexPoint desk reviews every application personally, and nothing is contracted or introduced until approved.',
+      signedOut: 'Sign in or create your NexPoint account to apply. The NexPoint desk reviews every application personally, and nothing is contracted or introduced until approved.',
       pending: 'Application received. We review personally; nothing is contracted or introduced until approved.',
       approved: 'You are an approved host on the Mill Hub. Your dashboard has your introductions, orders and order log.',
     },

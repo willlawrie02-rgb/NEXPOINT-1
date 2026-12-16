@@ -74,8 +74,8 @@ header, hero and first screen so that it can't:
 - **Draw the answer first when it is known.** `assets/hub-account.js`
   remembers the chip's label (`localStorage` `np_chip`, cleared on sign-out).
   Each page with `[data-np-account-slot]` draws the chip from it in an
-  inline script straight after the slot, and the door lays itself out signed
-  in from the same key. A new page with the slot copies that script.
+  inline script straight after the slot, and the home page lays its hero out
+  signed in from the same key. A new page with the slot copies that script.
 - **Otherwise reserve the space.** A guess and its answer get the same box.
   Hide with `visibility: hidden`, which keeps the space, never by adding or
   removing the element.
@@ -83,7 +83,7 @@ header, hero and first screen so that it can't:
 - **Animate entrances with `transform` and `opacity` only**, never with
   layout properties.
 
-`walkSteady` in `npm run walk` loads the home page, the door, both hub doors
+`walkSteady` in `npm run walk` loads the home page, both hub pages
 and the Opportunities Board with the account check answering late, signed
 out and signed in, and fails if anything in the header or the headline
 moves. Add a new way in to `STEADY_PAGES` there.
@@ -91,14 +91,24 @@ moves. Add a new way in to `STEADY_PAGES` there.
 ## Layout
 
 - `index.html` — apex marketing page (standalone; own inline styles by design)
-- `hub/` + `hub/assets/` + `assets/hub-account.js` — the Global Portal and its
-  shared modules (portal.css/js, find, listing-form, dashboard, accept)
-- `printhub/`, `millhub/` — hub door pages (served on subdomains, see #4)
+- `hub/` + `hub/assets/` + `assets/hub-account.js` — the account pages, the
+  link landings (confirm, reset, accept, invite, email), the legal pages and the
+  shared modules (portal.css/js, account.css, find, listing-form, dashboard)
+- `assets/hub-account.js` + `hub/assets/account.css` — the one NexPoint account
+  module (plan 110): the sign-in box, the questionnaire and the invitation box,
+  opened over the page the visitor is on. A walled page (`data-np-wall`) shows a
+  stranger its empty shell, blurred and inert, behind the box, and loads nothing
+  until they sign in; it never sends anyone to another page
+- `printhub/`, `millhub/` — the hub pages (served on subdomains, see #4)
 - `opportunities/` — the briefs board (see #3)
 - `admin/` — deploy copy of the engine's boards (see #2)
-- `portal/` — an 11-line legacy redirect to `/hub/`; keep it (old bookmarks)
+- `portal/` — a legacy redirect to the home page; keep it (old bookmarks)
+- `hub/index.html` — the old Global Portal page, retired by plan 110 (15 December
+  2026): now a forwarding page that keeps its query (`?signin=1&return=<page>`
+  to that page with `?signin=1`; `?join=` and `?signin=1` to the home page);
+  keep it (old emails and links)
 - `check/links.mjs` — the internal link checker
 
-The Global Portal's front page (`hub/index.html`) may be indexed since plan 104
-(Will, 17 November 2026: the D29 gate is met at the launch). Every other hub
-page, the three hub doors included, keeps `noindex`: do not remove those.
+The home page is the one front page, indexed. Every hub page, the two hubs
+and the board included, keeps `noindex`: do not remove those. The retired
+`hub/index.html` is `noindex` with its canonical at the home page (plan 110).

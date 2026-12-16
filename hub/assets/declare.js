@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the declaration page (hub/account/declare/).
+/* NexPoint - the declaration page (hub/account/declare/).
    Plan 106 (D2, D3, D5, D10, D21, D26; C5, C11): once a month the host
    declares, on one page, the net revenue each introduction brought in that
    month, or ticks "No revenue". The page reads the same GET /account/summary
@@ -116,7 +116,7 @@
     if (h) { h.textContent = title; h.hidden = !!bare; }
     var l = el('declLead');
     if (l) { l.textContent = lead || ''; l.hidden = !lead; }
-    try { document.title = title + ' · The NexPoint Global Portal'; } catch (e) {}
+    try { document.title = title + ' · NexPoint'; } catch (e) {}
   }
   function card(html) {
     var c = el('declCard');
@@ -134,7 +134,7 @@
   function showSignedOut() {
     setHead('Your declaration', '');
     card('<div class="decl-signin"><h2>Sign in to declare</h2>' +
-      '<p>Your declaration is made from your hub account, once you are signed in.</p>' +
+      '<p>Your declaration is made from your NexPoint account, once you are signed in.</p>' +
       '<div class="decl-signin__go"><button class="btn btn-primary" type="button" data-act="signin">Sign in</button></div></div>');
   }
   function showNotice(text) {
@@ -551,8 +551,10 @@
     root.addEventListener('input', onInput);
     root.addEventListener('change', onInput);
     document.addEventListener('wheel', onWheel, { passive: true });
-    if (!window.NPAccount) { showSignedOut(); return; }
+    /* An account module that arrives late (the wall's timer asks for it
+       again) still says who is signed in by npaccount:change (plan 110). */
     document.addEventListener('npaccount:change', load);
+    if (!window.NPAccount) { showSignedOut(); return; }
     NPAccount.ready.then(load);
   }
 
