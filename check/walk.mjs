@@ -2575,13 +2575,14 @@ async function walkFindDevice() {
     "Tell us what you use today and we work out which.",
   ];
 
-  /* The landing card's words differ by hub since 9 November 2026: the 3D Print
-     Hub's are Chris's own (his Word document of that day, website commit
-     f01f7a3), the Mill Hub's are plan 080's with "cells". Neither leads with
-     the material any more, which is what plan 080 changed. */
+  /* The landing card's words are Chris's own on both hubs: the 3D Print Hub's
+     since 9 November 2026 (his Word document of that day, website commit
+     f01f7a3), the Mill Hub's since 16 December 2026 (his Mill Hub document;
+     until then they were plan 080's, with "cells"). Neither leads with the
+     material, which is what plan 080 changed. */
   const CARD = {
     print: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
-    mill: "Tell us what you need made, how many and how soon. We show you the cells that fit best, up to three. Pick one and your request goes straight to it.",
+    mill: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
   };
   for (const [hub, key, origin, site] of [["3D Print Hub", "print", PRINT, "site"], ["Mill Hub", "mill", MILL, "cell"]]) {
     await openFindForm(page, `${origin}/find.html`);
