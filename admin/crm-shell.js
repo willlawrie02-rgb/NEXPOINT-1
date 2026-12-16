@@ -115,7 +115,10 @@
      newest run, a run that only found the lock held clearing nothing. */
   async function readCounts(sb) {
     const [ibx, cos, fail, desk] = await Promise.all([
-      sb.from('inbox').select('kind', { count: 'exact', head: true }),
+      /* The Inbox's red count is what waits on us: a card gone quiet and a
+         drafted opportunity are not on the Inbox, so they are not counted
+         (Will, 16 December 2026; jobs.js OFF_INBOX names the same two). */
+      sb.from('inbox').select('kind', { count: 'exact', head: true }).neq('kind', 'stale').neq('kind', 'opportunity_draft'),
       sb.from('crm_companies').select('id', { count: 'exact', head: true }),
       sb.from('inbox').select('item_key', { count: 'exact', head: true }).eq('kind', 'failed_run'),
       /* The Desk: open conversations in which the person wrote last (0079). */

@@ -91,7 +91,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="admin-auth.js"></script>
-<script src="crm-shell.js?v=6"></script>
+<script src="crm-shell.js?v=7"></script>
 <script src="crm.js?v=110"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -125,8 +125,9 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
    Every task, checklist line and note comes from the database (migration
    0099); this file names no task, no company and no person, because it is
    copied to the public website repository. A press changes the record at once
-   through one of five functions, each of which logs who and when; this page
-   writes no table and raises no intent. The functions are a second list
+   through one of five functions, each of which logs who and when (and a
+   sixth, of migration 0125, that parks a task for later or puts it back);
+   this page writes no table and raises no intent. The functions are a second list
    beside the twenty-two the other pages share: direct only, so with the fast
    saves switched off, or before the migration, the page saves nothing and
    says so. */
@@ -139,6 +140,8 @@ const PROJECT_FUNCTIONS={
   'project-archive-task': 'crm_project_archive_task',
   'project-tick': 'crm_project_tick',
   'project-add-note': 'crm_project_add_note',
+  /* Parked for later (16 December 2026; migration 0125, boards.PROJECT_PARK_RPCS). */
+  'project-park-task': 'crm_park_project_task',
 };
 const MISSING=['PGRST202','42883'], REFUSAL='P0001', NO_ANSWER_MS=30000;
 const NEEDS_SWITCH='Not saved: the Projects page needs the fast saves switched on';
@@ -156,6 +159,8 @@ let P=null, TASKS=[], S={}, TICKS=[], NOTES=[], HIST={};
 let byId={}, kidsOf={}, liveOf={}, dayTicks={}, notesOf={};
 /* Whether a task can name what finishes it: the column of migration 0101. Without it the page opens as before. */
 let canFinish=false;
+/* Whether a task can be parked for later: the columns of migration 0125. Without them nothing offers it. */
+let canPark=false;
 const DROP=new Set();
 
 const isMissing=e=>!!e&&/does not exist|schema cache|Could not find/i.test(e.message||'');
@@ -212,12 +217,15 @@ async function load(){
   const TASK_COLS='id,project_id,parent_id,title,detail,owner,claude,kind,phase,priority,due_on,position,created_at,created_by,archived_at,archived_by';
   const readTasks=cols=>NXCRM.readAll(()=>sb.from('crm_project_tasks').select(cols).eq('project_id',P.id).order('id',{ascending:true}));
   let [tq,sq,kq,dq,nq]=await Promise.all([
-    readTasks(TASK_COLS+',finished_by'),
+    readTasks(TASK_COLS+',finished_by,parked_at,parked_by'),
     NXCRM.readAll(()=>sb.from('crm_project_task_state').select('*').eq('project_id',P.id).order('task_id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_project_ticks').select('id,task_id,person,day,at,by,link').is('undone_at',null).is('day',null).order('id',{ascending:true})),
     sb.from('crm_project_ticks').select('id,task_id,person,day,at,by,link').is('undone_at',null).gte('day',since).order('id',{ascending:true}).limit(1000),
     NXCRM.readAll(()=>sb.from('crm_project_notes').select('id,task_id,body,by,at,reply_to,answered_at,answered_by').order('id',{ascending:true})),
   ]);
+  /* Each of the two migrations may be missing: the read steps back a column set at a time. */
+  canPark=!tq.error;
+  if(tq.error&&/parked_/.test(tq.error.message||''))tq=await readTasks(TASK_COLS+',finished_by');
   canFinish=!tq.error;
   if(tq.error&&/finished_by/.test(tq.error.message||''))tq=await readTasks(TASK_COLS);
   const bad=[['the tasks',tq],['where each task stands',sq],['the ticks',kq],['the daily ticks',dq],['the notes',nq]].filter(([,q])=>q.error);
@@ -257,6 +265,9 @@ async function readHist(id){
 const st=t=>S[t.id]||{};
 const isArchived=t=>!!st(t).archived||!!t.archived_at;
 const isDone=t=>!!st(t).done;
+/* Parked for later: still to do, not urgent, on its own closed shelf until someone puts it back. A parked
+   task that has been ticked is done like any other. It is read from the task's own row (migration 0125). */
+const isParked=t=>!!t.parked_at&&!isArchived(t)&&!isDone(t);
 /* Never `top`: a browser keeps that name for itself, and a script that declares it does not start. */
 const rootTasks=()=>TASKS.filter(t=>t.parent_id==null);
 const tickOf=(t,person)=>(liveOf[t.id]||[]).find(k=>k.person===person)||null;
@@ -342,6 +353,7 @@ function metaHtml(t){
   if(t.priority)bits.push(`<span class="st${t.priority===1?' info':''}">Priority ${esc(t.priority)}</span>`);
   if(isArchived(t))bits.push(`<span class="st">Removed${t.archived_at?' by '+esc(byName(t.archived_by))+', '+esc(fmtWhen(t.archived_at)):''}</span>`);
   else if(s.done)bits.push(`<span class="st ok">${ms('check')}Done ${esc(fmtDay(londonDay(s.done_at)))}</span>`);
+  else if(isParked(t))bits.push(`<span class="st">${ms('inventory_2')}Parked by ${esc(byName(t.parked_by))}, ${esc(fmtWhen(t.parked_at))}</span>`+(t.due_on?`<span>Due ${esc(fmtDay(t.due_on))}</span>`:''));
   else if(t.due_on)bits.push(t.due_on<d?`<span class="st err">Late, due ${esc(fmtDay(t.due_on))}</span>`
     :t.due_on===d?'<span class="st info">Due today</span>':`<span>Due ${esc(fmtDay(t.due_on))}</span>`);
   if(s.items_total)bits.push(`<span class="st${s.items_done===s.items_total?' ok':''} num">${esc(s.items_done)} of ${esc(s.items_total)}</span>`);
@@ -426,6 +438,8 @@ function eventWords(e){
     case 'edit':return 'Changed '+Object.entries(d.changed||{}).map(([k,v])=>`${FIELD[k]||k} from ${showValue(k,(v||{}).from)} to ${showValue(k,(v||{}).to)}`).join('; ');
     case 'archive':return 'Removed';
     case 'restore':return 'Put back';
+    case 'park':return 'Parked for later';
+    case 'unpark':return 'Put back from Parked for later';
     case 'tick':return (d.auto?`Ticked by itself: ${d.auto}`:'Ticked')+(d.day?` for ${fmtDay(d.day)}`:'')+(d.with_task?' with its task':'')+(d.via?` in the ${d.via}`:'');
     case 'untick':{
       const others=(d.of||[]).filter(p=>p!==WHO[String(e.by||'').toLowerCase()]&&p!==e.by);
@@ -475,6 +489,7 @@ function bodyHtml(t){
   let acts='';
   if(canChange()&&!arch){
     acts+=done?'<span class="picker-note">Done: untick it to change its words, its date or its owner.</span>':btn('form','Edit task','edit',{f:'edit:'+t.id});
+    if(canPark&&!done&&!isParked(t))acts+=btn('park','Park for later','inventory_2',{task:t.id,to:'1'});
     acts+=btn('form','Remove task','delete',{f:'remove:'+t.id},'danger');
   }
   acts+=btn('hist',UI.hist.has(t.id)?'Hide history':'Show history','history',{task:t.id},'quiet');
@@ -487,7 +502,7 @@ function bodyHtml(t){
 }
 function taskCard(t){
   const open=UI.open.has(t.id), arch=isArchived(t);
-  const side=arch&&canChange()?btn('archive','Put back','undo',{task:t.id,to:'0'}):'';
+  const side=!canChange()?'':arch?btn('archive','Put back','undo',{task:t.id,to:'0'}):isParked(t)?btn('park','Put back','undo',{task:t.id,to:'0'}):'';
   const toggle=`<button type="button" class="btn quiet sm" data-act="open" data-task="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc((open?'Close: ':'Open: ')+t.title)}">${open?'Close':'Open'}${ms(open?'expand_less':'expand_more')}</button>`;
   return `<article class="ptask${isDone(t)?' done':''}" id="task-${esc(t.id)}"><div class="pt-top">${ticksHtml(t)}<div class="pt-main"><span class="pt-title">${esc(t.title)}</span>${metaHtml(t)}${
     t.kind==='daily'&&!open?dailyHtml(t,false):''}</div><div class="actions">${side}${toggle}</div></div>${open?bodyHtml(t):''}</article>`;
@@ -508,6 +523,10 @@ function mine(){
   const m=meKey();
   return rootTasks().filter(t=>!isArchived(t)&&(t.owner===m||t.owner==='both'));
 }
+/* Parked for later: a closed shelf of its own, apart from Removed. A parked task is in no late, due or
+   this-week list and in no count of them, and its checklist goes with it. */
+const parkedFirst=(a,b)=>String(b.parked_at||'').localeCompare(String(a.parked_at||''))||b.id-a.id;
+const parkedFold=tasks=>fold('parked','Parked for later',tasks.slice().sort(parkedFirst));
 /* Since yesterday (D21): what was ticked, added and noted on the whole project from the start of yesterday,
    by anyone, Claude included. Read from what the page already holds; nothing here can be pressed. */
 function sinceRows(){
@@ -543,16 +562,16 @@ function sinceHtml(){
       r.href?`<a class="linkish blue" href="${esc(r.href)}" rel="noopener">See the work</a>`:''}</span></div></div>`).join('')+(rows.length>shown.length?muted(`And ${rows.length-shown.length} more.`):''):''}</div></details>`;
 }
 function dayHtml(){
-  const m=meKey(), d=todayIso(), sun=sundayOf(d), all=mine();
+  const m=meKey(), d=todayIso(), sun=sundayOf(d), every=mine(), parked=every.filter(isParked), all=every.filter(t=>!isParked(t));
   const once=all.filter(t=>t.kind!=='daily'), daily=all.filter(t=>t.kind==='daily').sort(byDue);
   const open=once.filter(t=>!doneFor(t,m)).sort(byDue);
   const late=open.filter(t=>t.due_on&&t.due_on<d), today=open.filter(t=>t.due_on===d);
   const week=open.filter(t=>t.due_on&&t.due_on>d&&t.due_on<=sun), later=open.filter(t=>!t.due_on||t.due_on>sun);
   const tickedOn=t=>londonDay(st(t).done_at||new Date());
   const recent=once.filter(t=>doneFor(t,m)&&tickedOn(t)>=addDays(d,-6)).sort((a,b)=>tickedOn(b).localeCompare(tickedOn(a))||b.id-a.id);
-  if(!all.length)return `<section class="panel"><div class="empty-state">${ms('task_alt')}<span>Nothing here is yours yet. The whole project is on the other tab.</span></div></section>`;
+  if(!every.length)return `<section class="panel"><div class="empty-state">${ms('task_alt')}<span>Nothing here is yours yet. The whole project is on the other tab.</span></div></section>`;
   return `<div class="pwrap">${sinceHtml()}${group('Late',late,'problem')}${group('Today',today,'approve','Nothing is due today.')}${
-    group('Every day',daily,'waiting')}${group('This week',week,'','')}${fold('later','Later',later)}${fold('recent','Done in the last seven days',recent)}</div>`;
+    group('Every day',daily,'waiting')}${group('This week',week,'','')}${fold('later','Later',later)}${parkedFold(parked)}${fold('recent','Done in the last seven days',recent)}</div>`;
 }
 function allHtml(){
   const d=todayIso();
@@ -560,7 +579,8 @@ function allHtml(){
   const bar=`<div class="toolbar"><div class="seg" role="group" aria-label="Whose tasks">${['all'].concat(PEOPLE).map(w=>
     `<button type="button" data-act="who" data-w="${w}" aria-pressed="${UI.who===w}">${w==='all'?'Everyone':esc(NAME[w])}</button>`).join('')}</div>`+
     `<button type="button" class="opt" data-act="claudeOnly" aria-pressed="${UI.claude}">Only the Claude tag</button></div>`;
-  const live=rootTasks().filter(t=>!isArchived(t)&&show(t));
+  const shown=rootTasks().filter(t=>!isArchived(t)&&show(t)), parked=shown.filter(isParked);
+  const live=shown.filter(t=>!isParked(t));
   const phases=(P.phases||[]).concat([{key:null,label:'No phase'}]);
   const known=new Set((P.phases||[]).map(p=>p.key));
   const sections=phases.map(p=>{
@@ -574,12 +594,12 @@ function allHtml(){
       open.length?open.map(taskCard).join(''):muted(tasks.length?'Everything in this phase is done.':'Nothing in this phase.')}${fold('done:'+p.key,'Done',done)}</section>`;
   }).join('');
   const removed=rootTasks().filter(t=>isArchived(t)).sort((a,b)=>String(b.archived_at||'').localeCompare(String(a.archived_at||'')));
-  return `<div class="pwrap">${bar}${sections}${fold('removed','Removed',removed)}</div>`;
+  return `<div class="pwrap">${bar}${sections}${parkedFold(parked)}${fold('removed','Removed',removed)}</div>`;
 }
 
 function tiles(){
   const d=todayIso(), once=rootTasks().filter(t=>!isArchived(t)&&t.kind!=='daily');
-  const done=once.filter(isDone).length, late=once.filter(t=>!isDone(t)&&t.due_on&&t.due_on<d).length;
+  const done=once.filter(isDone).length, late=once.filter(t=>!isDone(t)&&!isParked(t)&&t.due_on&&t.due_on<d).length;
   let h=`<div class="stat"><span class="stat-n num">${done} of ${once.length}</span><span class="stat-l">tasks done</span></div>`+
     `<div class="stat${late?' problem':''}"><span class="stat-n num">${late}</span><span class="stat-l">${late===1?'task is late':'tasks are late'}</span></div>`;
   (P.phases||[]).filter(p=>p.ends_on).forEach(p=>{
@@ -591,8 +611,8 @@ function tiles(){
   return `<div class="stat-row">${h}</div>`;
 }
 function tabs(){
-  const m=meKey(), mineOpen=mine().filter(t=>t.kind!=='daily'&&!doneFor(t,m)).length;
-  const allOpen=rootTasks().filter(t=>!isArchived(t)&&t.kind!=='daily'&&!isDone(t)).length;
+  const m=meKey(), mineOpen=mine().filter(t=>t.kind!=='daily'&&!doneFor(t,m)&&!isParked(t)).length;
+  const allOpen=rootTasks().filter(t=>!isArchived(t)&&t.kind!=='daily'&&!isDone(t)&&!isParked(t)).length;
   const tab=(id,icon,label,n)=>`<button type="button" role="tab" data-act="tab" data-t="${id}" aria-selected="${UI.tab===id}">${ms(icon)}${label}<span class="n num">${n}</span></button>`;
   return `<div class="views" role="tablist">${tab('day','today','My day',mineOpen)}${tab('all','checklist','Whole project',allOpen)}</div>`;
 }
@@ -676,6 +696,8 @@ const ACT={
   },
   /* Remove (to=1) and Put back (to=0): the row is kept either way. */
   archive(el){return press('project-archive-task',{task_id:Number(el.dataset.task),archived:el.dataset.to==='1'});},
+  /* Park for later (to=1) and Put back (to=0): the task is kept, with its checklist, and nothing else about it changes. */
+  park(el){return press('project-park-task',{task_id:Number(el.dataset.task),parked:el.dataset.to==='1'});},
   noteAdd(el){
     const id=Number(el.dataset.task), body=val('nt-'+id).trim();
     if(!body)return need('nt-'+id,'Type the note first.');

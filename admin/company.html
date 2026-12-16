@@ -102,10 +102,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="admin-auth.js"></script>
-<script src="crm-shell.js?v=6"></script>
+<script src="crm-shell.js?v=7"></script>
 <script src="crm.js?v=110"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=117a"></script>
+<script src="jobs.js?v=125"></script>
 <script src="todo.js?v=1"></script>
 <script src="pipelines.js?v=110"></script>
 <script>
@@ -285,12 +285,15 @@ const isMissing=e=>!!e&&/does not exist|schema cache|Could not find/i.test(e.mes
 async function loadJobs(orgIds){
   jobRows=[];J={problems:[]};T={missing:false,error:'',rows:[]};WS={error:'',rows:[]};TD=NXTODO.empty();
   const wsFolders=C?C.folders.filter(f=>f.area==='deals'||f.area==='leads'):[];
+  /* A checkbox parked for later (migration 0125) is not shown here; before that migration the column is not read. */
+  const wsRead=cols=>sb.from('engine_tasks').select(cols).or(wsFolders.map(f=>`source.like.${f.area}/${f.slug}/*`).join(',')).order('owner').limit(200);
+  const wsOpen=async()=>{const q=await wsRead('owner,task,source,collected_at,parked');return q.error&&isMissing(q.error)?wsRead('owner,task,source,collected_at'):q;};
   /* What Claude ticked and asks about is read alongside. todo.js reads its own error and the panel says it. */
   const todos=C?NXTODO.read(sb,{companyId:C.id}):NXTODO.empty();
   const [iq,tq,wq]=await Promise.all([
     orgIds.length?sb.from('inbox').select('*').in('org_id',orgIds).order('created_at',{ascending:true}).limit(200):none,
     C?sb.from('crm_tasks').select('id,title,company_id,due_on,source,created_at,created_by,done_at,done_by').eq('company_id',C.id).is('done_at',null).order('id',{ascending:true}).limit(200):none,
-    wsFolders.length?sb.from('engine_tasks').select('owner,task,source,collected_at').or(wsFolders.map(f=>`source.like.${f.area}/${f.slug}/*`).join(',')).order('owner').limit(200):none,
+    wsFolders.length?wsOpen():none,
   ]);
   TD=await todos;
   if(iq.error)banners.push(isMissing(iq.error)?'Migration 0077 has not been applied: Needs you shows the Inbox’s jobs here once it is.':`Could not read this company’s jobs: ${iq.error.message}.`);
@@ -298,7 +301,7 @@ async function loadJobs(orgIds){
   if(tq.error){if(isMissing(tq.error))T.missing=true;else T.error=tq.error.message;}
   else T.rows=tq.data||[];
   if(wq.error)WS.error=`Could not read the workspace checkboxes: ${wq.error.message}.`;
-  else WS.rows=wq.data||[];
+  else WS.rows=(wq.data||[]).filter(t=>!t.parked);
   if(jobRows.length){
     J=await NXJOBS.read(sb,jobRows,{orgIds});
     J.problems.forEach(p=>banners.push(p));
@@ -791,6 +794,8 @@ const tagsOf=grp=>C.links.map(l=>C.tags[l.tag_id]).filter(t=>t&&t.grp===grp);
 const placeOf=()=>{const s=C.sites.find(x=>x.town||x.country);return s?[s.town,s.country].filter(Boolean).join(', '):'';};
 const hostOf=w=>String(w||'').replace(/^https?:\/\//i,'').replace(/\/$/,'');
 const lastMail=()=>C.mail.reduce((m,e)=>e.sent_at&&(!m||e.sent_at>m)?e.sent_at:m,null);
+/* How long ago the last filed email was, in words (16 December 2026): a company on a pipeline always says it. */
+const daysAgo=v=>{const n=Math.max(0,Math.floor((Date.now()-new Date(v).getTime())/864e5));return n===0?'today':n===1?'1 day ago':`${n} days ago`;};
 /* Plan 109: how we know a company, its sectors, its company types and its lead quality are the
    company's own columns, edited here. `many` fields hold several values; `opts` is [value,label]. */
 const KNOW=['Current customer','Former customer','Enquired','Cold','Known contact','Former contact'];
@@ -849,7 +854,7 @@ function headerCard(){
   const facts=[placeOf()?`<span>${ms('location_on')}${esc(placeOf())}</span>`:'',
     asList(c.company_types).length?`<span>${ms('category')}${esc(asList(c.company_types).join(', '))}</span>`:'',
     /^https?:\/\//i.test(c.website||'')?`<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${ms('language')}${esc(hostOf(c.website))}</a>`:(C.domains[0]?`<span>${ms('language')}${esc(C.domains[0].domain)}</span>`:''),
-    `<span>${ms('schedule')}${last?'Last email '+esc(fmt(last)):'No email filed yet'}</span>`].filter(Boolean).join('');
+    `<span>${ms('schedule')}${!last?'No email filed yet':PL.cards.length?`Last contact: ${esc(fmt(last))} (${daysAgo(last)})`:'Last email '+esc(fmt(last))}</span>`].filter(Boolean).join('');
   const pills=A.orgs.map(NXCRM.accountPill).join('')+
     PL.cards.filter(k=>k.board==='consultancy'&&k.won_at&&!k.ended_at&&!k.dead_at).map(()=>`<span class="stage s-agreed">${ms('handshake','sm')}Active client</span>`).join('');
   let h=`<section class="co-head"><div class="co-title"><div><div class="co-name-row"><h1>${esc(c.name)}</h1><span class="kindb">${esc(kind)}</span></div>`+
@@ -1092,7 +1097,7 @@ function stepperHtml(k){
   let h=`<div class="pipe" id="card-${esc(k.id)}"><div class="pipe-h"><span class="tg-label">${ms(k.board==='hub'?'precision_manufacturing':'handshake')}${esc(PIPE.BOARD_NAME[k.board])}</span>${PIPE.hubTags(k)}`+
     (k.board==='consultancy'&&k.deal_kind?`<span class="tag">${esc(PIPE.KIND_WORD[k.deal_kind])}</span>`:'')+
     (other?`<a class="tag" href="company.html?id=${esc(PL.linked[k.linked_card_id])}" style="text-decoration:none">${ms('link','sm')}Linked: ${esc(other)}</a>`:'')+
-    (stale?`<span class="flag stale">${ms('hourglass_bottom')}Stale ${PIPE.quietDays(k,last,Date.now())} days</span>`:'')+'</div>';
+    (stale?`<span class="flag stale">${ms('hourglass_bottom')}Quiet for ${PIPE.quietDays(k,last,Date.now())} days: ${last?'last email '+esc(fmt(last)):'no email filed yet'}</span>`:'')+'</div>';
   h+=`<div class="ladder-ctl"><div class="steps-wrap"><div class="steps" role="group" aria-label="${esc(PIPE.BOARD_NAME[k.board])} stage">`+stg.map((s,j)=>
     `<button type="button" data-act="setStage" data-card="${esc(k.id)}" data-stage="${s}" class="${j===i?'current'+(j===stg.length-1?' agreed':''):j<i?'done':''}" aria-pressed="${j===i}">${j<i?ms('check','sm'):''}${esc(PIPE.NAMES[k.board][s])}</button>`).join('')+
     `</div></div><span class="offramp">${btn('openUi','Mark as dead','block',{ui:'dead:'+k.id},'danger')}</span></div>`;
