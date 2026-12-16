@@ -53,6 +53,7 @@
 <script src="crm.js?v=110"></script>
 <script src="save.js?v=0794"></script>
 <script src="jobs.js?v=117a"></script>
+<script src="todo.js?v=1"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
 const SUPABASE_KEY='sb_publishable_a2-WFA1i5tqkoHy52_aGzQ_6Yx3xtNo';
@@ -100,6 +101,10 @@ const checkBack=NXJOBS.poll(sb,load,()=>!!UI.open);
 let loaded=false, queueError=false, banners=[], rows=[], J={problems:[]};
 let base=[], sending=[], sendSeq=0, intents=[], intentById={}, pending={}, tickByKey={};
 let T={missing:false,error:'',open:[],done:[]}, WS={error:'',rows:[]}, M={error:'',rows:[]}, P={ok:false,rows:[],names:{}};
+/* To-dos that tick themselves (0124): what Claude ticked from an email we sent, and what it asks about.
+   todo.js reads it and draws it; this page only places it in the Tasks panel. */
+let TD=NXTODO.empty();
+function todoCtx(){return {sb,email:me&&me.email,company:id=>(companies[id]||{}).name||'',reload:load};}
 /* Set aside: every card put off with Not now and not yet put back (0077's table; a missing one hides it). */
 let SA={ok:false,rows:[]};
 let companies={}, companyList=[], companyBySlug={};
@@ -131,6 +136,7 @@ async function load(){
   ]);
   deskCo={};
   (kq.data||[]).forEach(t=>{if(t.company_id!=null)deskCo[String(t.id)]=t.company_id;});
+  TD=await NXTODO.read(sb,{});
 
   queueError=!!iq.error;
   SA={ok:!sq.error,rows:sq.data||[]};
@@ -429,24 +435,28 @@ function tasksPanel(){
     const open=T.open.slice().sort((a,b)=>String(a.due_on||'9999').localeCompare(String(b.due_on||'9999'))||a.id-b.id);
     if(open.length)NXJOBS.BUCKETS.forEach(b=>{
       const ts=open.filter(t=>NXJOBS.dueBucket(t.due_on,ctx.today)===b);
-      if(ts.length)body+=`<div class="due-h">${esc(b)}</div>`+ts.map(t=>NXJOBS.taskRow(t,ctx,true)).join('');
+      if(ts.length)body+=`<div class="due-h">${esc(b)}</div>`+ts.map(t=>NXJOBS.taskRow(t,ctx,true)+NXTODO.ask(TD,NXTODO.taskKey(t.id),todoCtx())).join('');
     });
     else if(!adds.length&&UI.open!=='task:add')body+=emptyMini('No open tasks.','task_alt');
     body+=workspaceHtml();
-    if(T.done.length)body+=`<details class="archive inpanel"><summary>Done (${T.done.length})</summary><div class="arch-body">${T.done.map(t=>{
+    /* Claude's ticks in a file sit in the same list, each with why and its own Put back. */
+    const claudes=NXTODO.ticks(TD,14,'workspace').length;
+    if(T.done.length||claudes)body+=`<details class="archive inpanel"><summary>Done (${T.done.length+claudes})</summary><div class="arch-body">${T.done.map(t=>{
       const q=pending['task:'+t.id];
-      return `<div class="arch-row"><span class="arch-note" style="color:var(--fg-1)">${esc(t.title)}</span><span class="item-date">${esc(NXShell.personOf(t.done_by))}, ${esc(NXJOBS.day(t.done_at))}</span>${
-        q&&q.status!=='failed'?'<span class="status-line">Queued</span>':(q?failLine(q):'')+btn('taskPutBack','Put back','undo',{task:t.id},'quiet')}</div>`;
-    }).join('')}</div></details>`;
+      return `<div class="arch-row"><span class="arch-note" style="color:var(--fg-1)">${esc(t.title)}</span><span class="item-date">${esc(t.done_by==='claude'?'Claude':NXShell.personOf(t.done_by))}, ${esc(NXJOBS.day(t.done_at))}</span>${
+        q&&q.status!=='failed'?'<span class="status-line">Queued</span>':(q?failLine(q):'')+btn('taskPutBack','Put back','undo',{task:t.id},'quiet')}${
+        NXTODO.why(TD,NXTODO.taskKey(t.id),todoCtx())}</div>`;
+    }).join('')}${NXTODO.doneRows(TD,todoCtx(),14)}</div></details>`;
   }
   if(T.missing||T.error)body+=workspaceHtml();
   return `<section class="panel"><div class="composer-row"><h2>Tasks <span class="n num">${T.open.length}</span></h2>${T.missing||T.error?'':btn('taskOpen','Add task','add',{})}</div><div>${body}</div></section>`;
 }
 function workspaceHtml(){
-  let h='<div class="due-h">From the workspace</div>';
+  let h='<div class="due-h">From the workspace</div>'+NXTODO.failed(TD);
   if(WS.error)return h+`<p class="picker-note">${esc(WS.error)}</p>`;
-  if(!WS.rows.length)return h+'<p class="picker-note">No open checkboxes. The list is rebuilt from the workspace at 07:00.</p>';
-  return h+WS.rows.map(t=>{
+  const back=NXTODO.reopened(TD,WS.rows,todoCtx(),true), open=WS.rows.filter(t=>!NXTODO.hidden(TD,t));
+  if(!open.length&&!back)return h+'<p class="picker-note">No open checkboxes. The list is rebuilt from the workspace at 07:00.</p>';
+  return h+back+open.map(t=>{
     /* Tasks in emails/ files are verbatim received material: never ticked. */
     const inEmail=/\/emails\//.test(t.source||'');
     const q=tickByKey[keyOf(t)], failed=!!q&&q.status==='failed', ticked=isTicked(t), queued=!!q&&!failed&&!ticked&&q.status!=='done';
@@ -457,7 +467,8 @@ function workspaceHtml(){
     const meta=(m?`<a class="linkish" href="company.html?slug=${esc(encodeURIComponent(m[2]))}">${esc(co?co.name:m[2])}</a>`:`<span>${esc(t.source)}</span>`)
       +`<span>${esc(t.owner)}</span>`+(inEmail?'<span>Filed email: it cannot be ticked</span>':'')
       +(ticked?'<span>Ticked; the list refreshes at 07:00</span>':'')+(queued?'<span class="status-line">Queued</span>':'');
-    return `<div class="task-row">${tick}<div class="task-main"><span class="task-text">${esc(t.task)}</span><span class="task-meta">${meta}</span>${failed?failLine(q):''}</div></div>`;
+    return `<div class="task-row">${tick}<div class="task-main"><span class="task-text">${esc(t.task)}</span><span class="task-meta">${meta}</span>${failed?failLine(q):''}${
+      inEmail||ticked?'':NXTODO.ask(TD,NXTODO.wsKey(t.source,t.task),todoCtx())}</div></div>`;
   }).join('');
 }
 
@@ -577,6 +588,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act;
   if(ACT[a]){e.preventDefault();ACT[a](b);}
   else if(NXJOBS.ACT[a]){e.preventDefault();NXJOBS.ACT[a](b,jobCtx());}
+  else if(NXTODO.ACT[a]){e.preventDefault();NXTODO.ACT[a](b,todoCtx());}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&UI.open){UI.open=null;render();}});
 
