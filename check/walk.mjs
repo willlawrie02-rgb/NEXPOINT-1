@@ -4837,7 +4837,7 @@ async function walkMembership() {
 
   {
     const world = host({ period: "monthly", amount_text: "£100", method: "card", status: "up_to_date", starts_on: null,
-      next_payment_on: "2026-12-16", renews_on: null, invoices: [
+      next_payment_on: "2026-12-16", renews_on: null, card_saved: true, invoices: [
         { number: "INV-0040", period: "monthly", period_start: "2026-12-01", period_end: "2027-01-01", amount_text: "£100",
           state: "card", paid_on: null, due_on: "2026-12-30", card_on: "2026-12-16", pay_url: null },
         { number: "INV-0031", period: "monthly", period_start: "2026-11-01", period_end: "2026-12-01", amount_text: "£100",
@@ -4875,12 +4875,44 @@ async function walkMembership() {
       eq(new URL(page.url()).hash, "", "the page's address is left alone");
       await page.keyboard.press("Escape");
     });
+    // Change your card (task 356, line #660): Stripe's own page, for the account's own card.
+    let portal = 0;
+    await context.route("https://billing.stripe.com/**", (route) => { portal++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>portal</p>" }); });
+    await step("a monthly lab whose card is saved is offered Change your card; a refusal says to talk to the desk, and the page stays", async () => {
+      await page.waitForSelector("#membership:not([hidden])");
+      eq((await page.textContent("#membership [data-act='card-change']")).trim(), "Change your card", "the button");
+      world.api["POST /account/card-change"] = () => [502, { error: "card_change_failed" }];
+      await page.click("#membership [data-act='card-change']");
+      await page.waitForFunction(() => document.getElementById("memberCardMsg").textContent.trim() !== "");
+      eq(await text(page, "#memberCardMsg"), "That did not work. Talk to the desk and we will change it for you.", "the line");
+      eq(new URL(page.url()).pathname, "/hub/account/", "the page");
+      eq(await page.isEnabled("#membership [data-act='card-change']"), true, "the button, ready again");
+      eq(await text(page, "#membership [data-act='card-change']"), "Change your card", "the button's words");
+      eq(apiCalls(world, "POST /account/card-change").length, 1, "calls");
+      eq(JSON.stringify(apiCalls(world, "POST /account/card-change")[0].body || {}), "{}", "what the page sends (never a customer)");
+    });
+    await step("an address that is not Stripe's billing page is never followed", async () => {
+      world.api["POST /account/card-change"] = () => [200, { ok: true, url: "https://elsewhere.example/https://billing.stripe.com/p/x" }];
+      await page.click("#membership [data-act='card-change']");
+      await until(() => apiCalls(world, "POST /account/card-change").length === 2, "the second call");
+      await page.waitForFunction(() => document.getElementById("memberCardMsg").textContent.trim() !== ""
+        && !document.querySelector("#membership [data-act='card-change']").disabled);
+      eq(await text(page, "#memberCardMsg"), "That did not work. Talk to the desk and we will change it for you.", "the line");
+      eq(new URL(page.url()).pathname, "/hub/account/", "the page");
+      eq(portal, 0, "visits to Stripe");
+    });
+    await step("Change your card goes to Stripe's billing page the worker answers", async () => {
+      world.api["POST /account/card-change"] = () => [200, { ok: true, url: "https://billing.stripe.com/p/session/walk_1" }];
+      await page.click("#membership [data-act='card-change']");
+      await page.waitForURL("https://billing.stripe.com/p/session/walk_1");
+      eq(portal, 1, "visits to Stripe");
+    });
     clean(world, errors, "a monthly card lab's Membership");
     await context.close();
   }
   {
     const world = host({ period: "annual", amount_text: "£1,000", method: "invoice", status: "due", starts_on: null,
-      next_payment_on: null, renews_on: "2027-12-01", invoices: [
+      next_payment_on: null, renews_on: "2027-12-01", card_saved: false, invoices: [
         { number: "INV-0042", period: "annual", period_start: "2026-12-01", period_end: "2027-12-01", amount_text: "£1,000",
           state: "due", paid_on: null, due_on: "2026-12-15", card_on: null, pay_url: PAY },
         { number: "INV-0010", period: "annual", period_start: "2025-12-01", period_end: "2026-12-01", amount_text: "£1,000",
@@ -4899,6 +4931,7 @@ async function walkMembership() {
       ], "the invoices");
       eq(await page.$$eval("#acctNav a", (els) => els.filter((e) => e.querySelector(".acct-nav__dot")).map((e) => e.textContent.trim())),
         ["Membership"], "the dotted link");
+      eq(await page.locator("#membership [data-act='card-change']").count(), 0, "Change your card for a lab paying by invoice");
     });
     await step("an overdue invoice reads Overdue, and a pay link off the API's own address is never drawn", async () => {
       world.summary.membership = Object.assign({}, world.summary.membership, { status: "overdue", invoices: [
@@ -4916,7 +4949,7 @@ async function walkMembership() {
   }
   {
     const world = host({ period: "monthly", amount_text: "£100", method: "card", status: "not_started", starts_on: "2027-03-01",
-      next_payment_on: null, renews_on: null, invoices: [] }, {
+      next_payment_on: null, renews_on: null, card_saved: false, invoices: [] }, {
       org: { id: 41, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "none", host_print: "applied", host_mill: "none" },
       site: { org_id: 41, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: "applied", host_mill: "none", on_map: true },
       listings: [{ hub: "print", status: "pending", pending: { submitted_at: "2026-12-14T09:00:00Z" } }] });
@@ -4931,6 +4964,7 @@ async function walkMembership() {
       // Fees and standing is not on this page yet, so nothing links to it
       eq(await page.isHidden("#fees"), true, "Fees and standing");
       eq(await page.locator("#membership a[href='#fees']").count(), 0, "links to a hidden section");
+      eq(await page.locator("#membership [data-act='card-change']").count(), 0, "Change your card with no card saved");
     });
     clean(world, errors, "a lab not billed yet");
     await context.close();

@@ -1691,6 +1691,29 @@
     if (!lines.length && m.status === 'up_to_date') lines.push('Nothing is owed today.');
     return lines.join(' ');
   }
+  /* Change your card (task 356, line #660): a monthly lab paying by card
+     whose card Stripe holds opens Stripe's own customer portal. The worker
+     finds the account's own card; the page sends nothing and follows only a
+     https://billing.stripe.com/ address. Until Stripe allows it, the worker
+     answers an error and the line says to talk to the desk. */
+  function canChangeCard(m, s) {
+    return m.period === 'monthly' && m.method === 'card' && m.card_saved === true && !s.closed;
+  }
+  function portalUrl(u) {
+    return typeof u === 'string' && u.indexOf('https://billing.stripe.com/') === 0 && !/[\s"'<>]/.test(u) ? u : '';
+  }
+  function startCardChange(btn) {
+    var msg = el('memberCardMsg');
+    var label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Opening the card page…';
+    if (msg) msg.textContent = '';
+    post('/account/card-change', {}).then(function (r) {
+      var url = r && !r.error ? portalUrl(r.url) : '';
+      if (url) { location.href = url; return; }
+      btn.disabled = false; btn.textContent = label;
+      if (msg) msg.textContent = 'That did not work. Talk to the desk and we will change it for you.';
+    });
+  }
   function renderMembership(d, s) {
     var m = d.membership && typeof d.membership === 'object' ? d.membership : null;
     if (!m || s.closed || (m.period !== 'monthly' && m.period !== 'annual')) { hide('membership'); return false; }
@@ -1703,6 +1726,8 @@
     fill('membership',
       head('payments', 'Membership', plan) +
       (when ? '<p class="acct-quiet">' + esc(when) + '</p>' : '') +
+      (canChangeCard(m, s) ? '<p style="margin:12px 0 0"><button class="btn btn-outline acct-btn-sm" type="button" data-act="card-change">Change your card</button></p>' +
+        '<p class="hint" id="memberCardMsg" role="status" style="margin:10px 0 0"></p>' : '') +
       '<h3 class="acct-sub">Membership invoices</h3>' +
       (invoices.length ? group(invoices.map(function (v) { return memberRow(v, s); }).join(''))
         : empty('Your membership invoices appear here once the first one is raised.', 'receipt_long')) +
@@ -2396,6 +2421,7 @@
     if (act === 'desk') { e.preventDefault(); if (window.openIntro) openIntro('YOUR ACCOUNT', 'Talk to the desk'); return; }
     if (act === 'reopen') { reopenAccount(); return; }
     if (act === 'card-setup') { startCardSetup(btn); return; }
+    if (act === 'card-change') { startCardChange(btn); return; }
     if (act === 'approved-close') { closeApproved(); return; }
     if (act === 'map-toggle') { toggleMap(btn); return; }
     if (act === 'decl-nil-confirm') { gate(function () { submitDeclaration(btn, true); }); return; }
