@@ -53,7 +53,7 @@ function shared(ctx, key, make) {
    login, so the address is free again by the time the admin journeys run. */
 /* The portal invitation's subject: "account is ready" since premade accounts
    (1 December 2026), the older words for an invitation made before then. */
-const INVITE_SUBJECT = /^(Your NexPoint Global Portal account is ready|Your invitation to the NexPoint Global Portal)$/;
+const INVITE_SUBJECT = /^(Your NexPoint account is ready|Your invitation to NexPoint)$/;
 function joinerOf(ctx) {
   const n = ctx.settings.new_account || {};
   if (!String(n.invite_email || "").trim() || !String(n.password || "").trim()) return null;
@@ -644,7 +644,7 @@ const admin = [{
         }
       } },
     { id: "invite", once: true, does: "Invite to the portal: the ZZ person's address and name, Send the invitation",
-      shows: "\"Invite sent to …\"; the account made first, then \"Your NexPoint Global Portal account is ready\" to that address",
+      shows: "\"Invite sent to …\"; the account made first, then \"Your NexPoint account is ready\" to that address",
       run: async (ctx) => {
         const company = acct(ctx, "host").company, id = made(ctx).card, j = joinerOf(ctx);
         if (!id) skip("the runner does not know which card it added");
@@ -678,7 +678,7 @@ const admin = [{
         const company = acct(ctx, "host").company, j = joinerOf(ctx);
         if (!j || !made(ctx).card) skip("no invitation was sent");
         stampOf(ctx);
-        const link = await emailLink(ctx, { to: j.email, subject: INVITE_SUBJECT, part: "/hub/", what: "the portal invitation" });
+        const link = await emailLink(ctx, { to: j.email, subject: INVITE_SUBJECT, part: "/offer.html?join=", what: "the portal invitation" });
         if (!/^[0-9a-f]{64}$/.test(new URL(link).searchParams.get("join") || "")) throw new Refused("refused: the link is not a portal invitation");
         const n = ctx.settings.new_account;
         const w = ctx.lastWindow = await windowFor(ctx, "invitee");

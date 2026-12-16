@@ -1,20 +1,27 @@
-/* NexPoint Global Portal - the hub account module (spec 2026-09-03).
+/* NexPoint - the account module (spec 2026-09-03; plan 110, 15 December 2026).
    Served from the apex only; subdomain pages load it by absolute URL.
    Progressive enhancement: if this file fails to load, every form falls back
    to its original anonymous behaviour.
 
-   One account per site, and an account exists only once the email behind it
-   has been clicked through (one-door register, 2026-09-17). Registration
-   sends a confirmation link and signs nobody in; until the click the site
-   treats the person as a stranger. Every hub page except the door carries
-   data-np-wall and is for signed-in accounts only: enforceDoor() below sends
-   a stranger to the door and back. Nothing is held for later. */
+   One NexPoint account per site, and an account exists only once the email
+   behind it has been clicked through (one-door register, 2026-09-17).
+   Registration sends a confirmation link and signs nobody in; until the click
+   the site treats the person as a stranger. Every hub page, the board and the
+   account page carry data-np-wall and are for signed-in accounts only. Since
+   plan 110 there is no door page: a stranger stays on the page they opened,
+   its empty shell blurred behind this module's account box (enforceDoor()
+   below), and is in that page the moment they sign in. The box, the
+   questionnaire and the invitation box are all drawn here, styled by
+   hub/assets/account.css, so the home page opens the same box. */
 (function () {
   'use strict';
   /* The walled page's own fallback timer (its inline head script) is only
      for a module that never arrives. It has arrived: from here on this
      module decides, after /auth/me has answered (plan 052 item 1). */
   if (window.NP_WALL_TIMER) { clearTimeout(window.NP_WALL_TIMER); window.NP_WALL_TIMER = null; }
+  /* The fallback timer asks for this file a second time when the first copy
+     is slow to arrive (plan 110); whichever runs first is the module. */
+  if (window.NPAccount) return;
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const API = local ? 'http://localhost:8787' : 'https://api.nexpoint.co.uk';
 
@@ -22,6 +29,9 @@
      to reach it. Same-origin pages keep a relative link. */
   const ACCOUNT_URL = /\.nexpoint\.co\.uk$/.test(location.hostname)
     ? 'https://nexpoint.co.uk/hub/account/' : '/hub/account/';
+  /* The home page, the one front page (plan 110): the way out of the box on a
+     walled page. */
+  const HOME_URL = /\.nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/' : '/';
 
   /* `timeoutMs` (plan 052 item 1, review): a request that never answers
      becomes a network error after that long. /auth/me uses it, since the
@@ -117,13 +127,13 @@
     terms: null,
     ready: null,
     async refresh() {
-      /* Until /auth/me has answered, the door shows neither the stranger's
-         button nor the holder's line (hub/index.html hides both, and the
-         header slot, while this attribute is on), so a signed-in visitor
-         never sees Create your hub account flash first (Will, 14 Oct). A
-         slow answer shows the stranger state after three seconds, as before.
-         The door and the main site also set it themselves, first thing in
-         <body>: this module arrives after the first paint (30 Oct). */
+      /* Until /auth/me has answered, the home page shows neither the
+         stranger's button nor the holder's (it hides both, and the header
+         slot, while this attribute is on), so a signed-in visitor never sees
+         Create your NexPoint account flash first (Will, 14 Oct). A slow
+         answer shows the stranger state after three seconds, as before. The
+         home page also sets it itself, first thing in <body>: this module
+         arrives after the first paint (30 Oct). */
       whenDom(() => {
         if (!document.body) return;
         document.body.setAttribute('data-np-checking', '');
@@ -133,7 +143,7 @@
         /* A dropped request, or the worker saying it could not tell
            (signed_in null: the sign-in service gave no answer), is not
            "signed out". Ask once more after a moment; a second miss falls
-           through to the door as before, so nothing loops (plan 052 item 1). */
+           through to the wall's sign-in box, so nothing loops (plan 052 item 1). */
         /* So is "signed in" with no account beside it (audit of 11 November
            2026, finding 10a-02): the worker's one read of the profile
            failed, and it sends member null while the session is good. */
@@ -148,7 +158,7 @@
         const signedIn = d.signed_in != null ? d.signed_in : !!(d.ok && d.member);
         /* Still signed in with no account after the second ask: the session
            is good, so the visitor is signed in. Reading that as signed out
-           sent them to the door on every page until the read recovered, and
+           walled them out of every page until the read recovered, and
            signing in again led straight back. They keep what this page
            already knew of them, or a blank account in the shape the
            worker's own sign-in answer falls back on; the next page load
@@ -171,12 +181,18 @@
       const d = await postJson('/auth/login', { email, password });
       if (d.ok) {
         A.user = normalise(d.member);
-        /* The sign-in answer does not carry the terms, so they are read again.
-           Nothing waits on it but termsFor. */
+        /* The sign-in answer carries neither the terms nor whether the
+           account is closed, so both are read again. Since plan 110 a walled
+           page loads its data in place the moment the account changes, with
+           no page load to read them first, so on a walled page the change
+           waits for the read; anywhere else nothing waits on it but termsFor
+           (code review). */
         A.terms = null;
         termsRead = call('/auth/me', { method: 'GET', timeoutMs: 8000 }).then((m) => {
           A.terms = readTerms(m);
+          if (m && m.signed_in === true && m.member) A.closed = !!m.closed;
         });
+        if (walled()) await termsRead;
         document.dispatchEvent(new CustomEvent('npaccount:change'));
         renderChip();
         whenDom(enforceDoor);
@@ -185,15 +201,18 @@
     },
     /* Honest sign-out (audit plan 008): the worker's answer is read, and a
        failure is said in the chip rather than hidden behind a signed-out
-       look that the next page load undoes. On a walled page the door then
-       takes over: nothing is left on screen for the next person. */
-    async signOut() {
+       look that the next page load undoes. A walled page is loaded again,
+       so what it showed is gone and its empty shell comes back behind the
+       account box: nothing is left on screen for the next person. */
+    async signOut(opts) {
       const d = await call('/auth/logout', { method: 'POST' });
       if (!d || !d.ok) {
         renderChip('Could not sign out. Check your connection and try again.');
         return d || { error: 'network' };
       }
       A.user = null;
+      rememberChip('');
+      if (wallPage() && !(opts && opts.stay)) { location.reload(); return d; }
       document.dispatchEvent(new CustomEvent('npaccount:change'));
       renderChip();
       enforceDoor();
@@ -202,22 +221,26 @@
     resendConfirmation(email) { return postJson('/auth/resend-confirmation', { email: email }); },
     /* Audit plan 006: the worker answers every address the same way, so the
        caller must show one message whatever comes back. */
-    resetRequest(email) { return postJson('/auth/reset-request', { email: email }); },
+    /* The page the form was on goes with the request (plan 110): the link in
+       the email brings them back to it once the new password is set
+       (hub/reset.html). The worker keeps it to NexPoint addresses too. */
+    resetRequest(email) { return postJson('/auth/reset-request', { email: email, return_to: safeReturn(location.href) || undefined }); },
   };
 
-  /* ── the door (one-door register, 2026-09-17) ───────────────────────
-     Every hub page except the door itself, the link landings and the legal
-     pages declares data-np-wall on <body>. Such a page is for signed-in
-     accounts only: until /auth/me has answered it stays hidden (portal.css,
-     or an inline rule on a page without it), a signed-in visitor gets
-     data-np-open, and a stranger is sent to the door with the sign-in box
-     open and this page's address to come back to. */
-  const DOOR_URL = /(^|\.)nexpoint\.co\.uk$/.test(location.hostname) ? 'https://nexpoint.co.uk/hub/' : '/hub/';
+  /* ── the wall (one-door register, 2026-09-17; blurred, plan 110) ─────
+     Every hub page except the link landings and the legal pages declares
+     data-np-wall on <body>. Such a page is for signed-in accounts only:
+     until /auth/me has answered it stays hidden (portal.css, or an inline
+     rule on a page without it), and a signed-in visitor gets data-np-open.
+     A stranger is no longer sent anywhere: the page's own shell, its static
+     markup and nothing else, shows blurred and inert behind the account box,
+     which opens on Sign in and cannot be closed to reveal the shell. On
+     sign-in the blur lifts and the page loads its data where it stands. */
   function safeReturn(raw) {
     if (!raw) return null;
     let u;
     try { u = new URL(raw, location.href); } catch (e) { return null; }
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) return null; // https only; plain http on a local preview (plan 110)
     const h = u.hostname;
     // A local address is a development allowance: followed only when this
     // page is itself on a local preview (code review, 4 October 2026).
@@ -236,24 +259,58 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
     else fn();
   }
+  function wallPage() { return !!(document.body && document.body.hasAttribute('data-np-wall')); }
+  function walled() { return !!(document.body && document.body.hasAttribute('data-np-walled')); }
+  /* The shell behind the box: every child of <body> but the box itself is
+     taken out of reach (inert, and hidden from assistive technology), and
+     account.css blurs it. Put back exactly as it was on sign-in. */
+  function wall() {
+    const b = document.body;
+    b.removeAttribute('data-np-open');
+    b.setAttribute('data-np-walled', '');
+    Array.prototype.forEach.call(b.children, (n) => {
+      if (n.id === 'npAccountOverlay' || n.tagName === 'SCRIPT' || n.hasAttribute('data-np-shell')) return;
+      n.setAttribute('data-np-shell', n.getAttribute('aria-hidden') === 'true' ? 'hidden' : '');
+      n.setAttribute('aria-hidden', 'true');
+      n.inert = true;
+    });
+    /* An invitation in the address opens its own box instead (openFromInvite,
+       once the worker has said what it is), never the sign-in form first. */
+    const ov = document.getElementById('npAccountOverlay');
+    if (!(ov && ov.classList.contains('open')) && !joinToken()) A.openSignIn();
+  }
+  function unwall() {
+    const b = document.body;
+    if (!b.hasAttribute('data-np-walled')) return;
+    b.removeAttribute('data-np-walled');
+    b.querySelectorAll('[data-np-shell]').forEach((n) => {
+      if (n.getAttribute('data-np-shell') !== 'hidden') n.removeAttribute('aria-hidden');
+      n.removeAttribute('data-np-shell');
+      n.inert = false;
+    });
+    hide();
+  }
   function enforceDoor() {
     const b = document.body;
     if (!b) return;
+    /* The page's own stand-in for a module that was slow to arrive (its
+       20-second timer): this module answers now, so it goes. */
+    const slow = document.getElementById('npWallFallback');
+    if (slow) slow.remove();
     b.removeAttribute('data-np-checking');
     b.toggleAttribute('data-np-signed-in', !!A.user);
     b.toggleAttribute('data-np-closed', !!(A.user && A.closed));
     if (!b.hasAttribute('data-np-wall')) return;
-    if (A.user) { b.setAttribute('data-np-open', ''); return; }
-    location.replace(DOOR_URL + '?signin=1&return=' + encodeURIComponent(location.href));
+    if (A.user) { unwall(); b.setAttribute('data-np-open', ''); return; }
+    wall();
   }
-  A.doorUrl = DOOR_URL;
   A.safeReturn = safeReturn;
   A.doorReturn = doorReturn;
   A.enforceDoor = enforceDoor;
 
   /* The worker has just refused this page's session (a 401 mid-visit: the
      sign-in lapsed, or they signed out in another tab), so A.user is stale.
-     Forget it without going to the door: the page stays as typed, the chip
+     Forget it without walling the page: the page stays as typed, the chip
      tells the truth, and requireConfirmed() then opens the sign-in box over
      the form (one-door register, Q5). No npaccount:change is sent, because
      page modules re-render on it and the point is to keep what was typed. */
@@ -323,54 +380,279 @@
         (onAccountPage ? ' aria-current="page"' : '') + '>' + escapeText(A.user.name || A.user.email || 'Your account') + '</a> ' +
         '<button type="button" class="np-chip__out">Sign out</button>' + fail + '</span>';
       slot.querySelector('.np-chip__out').addEventListener('click', () => A.signOut());
-    } else if (window.NP_ACCOUNT_LINKS && typeof window.NP_ACCOUNT_LINKS === 'object') {
-      /* A page without the sign-in box or the questionnaire (the main site,
-         plan 055) names where the two controls go: the hub door. */
-      const L = window.NP_ACCOUNT_LINKS;
-      slot.innerHTML = '<a href="' + escapeText(L.signin || DOOR_URL + '?signin=1') + '" data-np-signin>Sign in</a> ' +
-        '<a class="btn btn-primary" href="' + escapeText(L.join || DOOR_URL + '?join=1') + '" data-np-join>Create your hub account</a>';
     } else {
-      slot.innerHTML = '<a href="#" data-np-signin>Sign in</a> ' +
-        '<button class="btn btn-primary" data-np-join>Create your hub account</button>';
+      /* Signed out, the two controls open the box and the questionnaire on
+         this page, the home page included (plan 110: there is no door). A
+         slot marked data-np-links (the home page's) keeps its two links, so
+         it is drawn exactly as the page drew it before this module arrived. */
+      const links = slot.hasAttribute('data-np-links');
+      slot.innerHTML = '<a href="' + (links ? '/?signin=1' : '#') + '" data-np-signin>Sign in</a> ' +
+        (links ? '<a class="btn btn-primary" href="/?join=1" data-np-join><span>Create <span class="np-long">your NexPoint </span>account</span></a>'
+          : '<button class="btn btn-primary" type="button" data-np-join><span>Create <span class="np-long">your NexPoint </span>account</span></button>');
       slot.querySelector('[data-np-signin]').addEventListener('click', (e) => {
         e.preventDefault();
-        if (typeof openSignIn === 'function') openSignIn();
-        else location.href = DOOR_URL + '?signin=1&return=' + encodeURIComponent(location.href);
+        askSignIn();
       });
-      slot.querySelector('[data-np-join]').addEventListener('click', () => A.openQuestionnaire({}));
+      slot.querySelector('[data-np-join]').addEventListener('click', (e) => { e.preventDefault(); A.openQuestionnaire({}); });
     }
+  }
+  /* The sign-in box this page uses: the Opportunities Board still has its
+     own (openSignIn in its page), and the hub pages' openSignIn (portal.js)
+     hands over to A.openSignIn; a page with neither opens the module's. */
+  function askSignIn() {
+    if (typeof window.openSignIn === 'function') window.openSignIn();
+    else A.openSignIn();
   }
   function escapeText(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   /* ── overlay ─────────────────────────────────────────────── */
+  /* One box for everything this module asks (plan 110): signing in, the
+     questionnaire, the invitation, the desk's confirm line. Styled by
+     hub/assets/account.css (np-acct), and still an .overlay, so a page with
+     its own overlay styles and no account.css draws it as before. */
   function overlay() {
     let ov = document.getElementById('npAccountOverlay');
     if (!ov) {
       ov = document.createElement('div');
-      ov.className = 'overlay'; ov.id = 'npAccountOverlay';
-      ov.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="Create your hub account">' +
-        '<button class="close" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
+      ov.className = 'overlay np-acct'; ov.id = 'npAccountOverlay';
+      ov.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="Your NexPoint account">' +
+        '<button class="close" type="button" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
         '<div id="npAccountContent"></div></div>';
       document.body.appendChild(ov);
-      ov.addEventListener('click', (e) => { if (e.target === ov) hide(); });
-      ov.querySelector('.close').addEventListener('click', hide);
+      ov.addEventListener('click', (e) => { if (e.target === ov) dismiss(); });
+      ov.querySelector('.close').addEventListener('click', dismiss);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov.classList.contains('open')) dismiss(); });
+      /* Tab stays in the box (aria-modal): from the last control back to the
+         first, and the other way with Shift. On a walled page the shell is
+         inert as well, so focus can never land behind the blur. */
+      ov.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const modal = ov.querySelector('.modal');
+        const f = Array.prototype.filter.call(ov.querySelectorAll(FOCUSABLE), (n) => n.getClientRects().length > 0);
+        if (!f.length) { e.preventDefault(); return; }
+        const first = f[0], last = f[f.length - 1], at = document.activeElement;
+        if (e.shiftKey && (at === first || at === modal || !ov.contains(at))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (at === last || !ov.contains(at))) { e.preventDefault(); first.focus(); }
+      });
     }
     return ov;
   }
-  function show() { overlay().classList.add('open'); document.body.style.overflow = 'hidden'; }
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])';
+  /* Closing the box by its cross, the backdrop or Escape. On a walled page a
+     stranger has nothing behind the box but the shell, so it stays: its way
+     out is Go to the home page (plan 110, D2). */
+  function dismiss() { if (!walled()) hide(); }
+  /* `sign` narrows the box for the sign-in form. */
+  function show(sign) {
+    const ov = overlay();
+    ov.classList.toggle('np-acct--sign', !!sign);
+    ov.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    const modal = ov.querySelector('.modal');
+    if (modal && !modal.contains(document.activeElement)) { modal.setAttribute('tabindex', '-1'); modal.focus(); }
+  }
   /* The Resend button's countdown on the "Check your inbox" card (wireResend,
      below). Stopped when the modal closes, so no timer outlives the card. */
   let resendTimer = null;
   function stopResendTimer() { if (resendTimer) { clearInterval(resendTimer); resendTimer = null; } }
   function hide() {
     const ov = document.getElementById('npAccountOverlay');
-    if (ov) ov.classList.remove('open', 'np-claim-open');
+    if (ov) ov.classList.remove('open', 'np-claim-open', 'np-acct--sign');
     document.body.style.overflow = '';
     stopResendTimer();
   }
+  A.closeBox = hide;
   function content() { overlay(); return document.getElementById('npAccountContent'); }
+
+  /* What the box is showing, so an invitation answered late knows whether
+     the visitor has started the questionnaire meanwhile. */
+  let view = '';
+
+  /* The page a stranger is on, by name, for the words on the wall. */
+  function areaName() {
+    const hub = document.body ? document.body.getAttribute('data-hub') : '';
+    const h = location.hostname, p = location.pathname;
+    if (hub === 'print' || /^printhub\./.test(h)) return 'the 3D Print Hub';
+    if (hub === 'mill' || /^millhub\./.test(h)) return 'the Mill Hub';
+    if (/^opportunities\./.test(h) || /^\/opportunities(\/|$)/.test(p)) return 'the Opportunities Board';
+    if (onAccountPage) return 'your account page';
+    return 'this page';
+  }
+  /* The button that closes a finished card: Close, or the board's own
+     Back to the board, which its own cards already use. */
+  function placeBack() {
+    return /^opportunities\./.test(location.hostname) ? 'Back to the board' : 'Close';
+  }
+
+  /* ── the sign-in box (moved here from portal.js and every page's markup,
+     plan 110). Drawn afresh each time it opens, so a card that stood in its
+     place never leaves it half wired (plan 104, R7-25). On a walled page it
+     is the wall's form: Sign in first, Create your NexPoint account beside
+     it (D2), and Go to the home page as the way out. ───────────────────── */
+  /* The address last typed in the box, so it is still there when the box
+     opens again after a card (plan 104, R7-25: the form used to keep its own
+     nodes for this). */
+  let signEmail = '';
+  A.openSignIn = function () {
+    const onWall = walled();
+    const lead = onWall
+      ? 'You need a NexPoint account to use ' + areaName() + '. Sign in, or create your account in about two minutes, and you come straight back here.'
+      : '';
+    view = 'signin';
+    content().innerHTML = `
+      <div id="signContent">
+        <h2 id="signTitle">${onWall ? 'Sign in or create your NexPoint account' : 'Welcome back'}</h2>
+        ${lead ? `<p class="body" id="signLead" style="margin-bottom:4px">${esc(lead)}</p>` : ''}
+        <form data-np-signin-form>
+          <div class="form-grid np-sign-grid">
+            <div class="field"><label for="sEmail">Email</label><input id="sEmail" name="email" type="email" autocomplete="username" placeholder="you@company.com" value="${esc(signEmail)}"></div>
+            <div class="field"><label for="sPass">Password</label><input id="sPass" name="current-password" type="password" autocomplete="current-password" placeholder="Your password"></div>
+            <p class="privacy"><a href="#" data-np-forgot>Forgotten your password?</a></p>
+          </div>
+          <div class="modal-actions"><button class="btn btn-primary" type="submit">Sign in</button>${onWall ? '<button class="btn btn-outline" type="button" id="signCreate">Create your NexPoint account</button>' : ''}</div>
+        </form>
+        <p class="np-sign-error" style="display:none"></p>
+        ${onWall
+          ? `<p class="np-acct__out"><a href="${HOME_URL}" data-np-home>Go to the home page</a></p>`
+          : '<div class="privacy"><span>New here? <a href="#" data-np-new style="color:var(--blue);font-weight:600">Create your NexPoint account</a>. Two minutes, in confidence.</span></div>'}
+      </div>`;
+    const box = content().querySelector('#signContent');
+    A.passwordEye(box.querySelector('#sPass'));
+    box.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); submitSignIn(box); });
+    box.querySelector('[data-np-forgot]').addEventListener('click', (e) => { e.preventDefault(); resetRequest(box); });
+    const create = box.querySelector('#signCreate') || box.querySelector('[data-np-new]');
+    create.addEventListener('click', (e) => { e.preventDefault(); A.openQuestionnaire({}); });
+    show(true);
+  };
+
+  /* One sign-in at a time (audit plan 008): Enter and a double click both
+     arrive here, and the second must not send a second login. */
+  let signInFlight = false;
+  async function submitSignIn(box) {
+    if (signInFlight) return;
+    const email = (box.querySelector('#sEmail').value || '').trim();
+    const pass = box.querySelector('#sPass').value || '';
+    signEmail = email;
+    const err = box.querySelector('.np-sign-error');
+    const submit = box.querySelector('button[type=submit]');
+    signInFlight = true;
+    submit.disabled = true;
+    let d;
+    try {
+      d = await A.signIn(email, pass);
+    } finally {
+      signInFlight = false;
+      if (submit.isConnected) submit.disabled = false;
+    }
+    if (d.ok) {
+      /* On with the action a lapsed session interrupted (Q5); on a walled
+         page the wall has already lifted (enforceDoor) and the page is
+         loading its data where it stands; anywhere else, the welcome. */
+      if (A.afterSignIn) { const go = A.afterSignIn; A.afterSignIn = null; hide(); go(); return; }
+      if (wallPage()) { hide(); return; }
+      welcomeCard();
+      return;
+    }
+    resendOffer(box, '');   /* an offer from an earlier attempt goes; this attempt speaks for itself */
+    err.style.display = 'block';
+    /* email_unconfirmed (audit of 11 November 2026, finding 10a-01): the
+       worker says this only when the password was right and the address has
+       not been confirmed, so the thing that is missing is named, and a link
+       can be sent from here. */
+    if (d.error === 'email_unconfirmed') {
+      err.textContent = 'Confirm your email first. Open the link we sent when you registered, then sign in here. If it is not in your inbox, check your spam folder or send a new one.';
+      resendOffer(box, email);
+      return;
+    }
+    /* too_many_attempts (audit plan 010): the worker stops trying an address
+       after eight wrong passwords in ten minutes. */
+    err.textContent = d.error === 'network'
+      ? 'That did not send. Check your connection and try again.'
+      : d.error === 'too_many_attempts'
+      ? 'Too many attempts on this address. Wait ten minutes, or use "Forgotten your password?" below.'
+      : 'That email and password don\'t match an account. Check them, or create your NexPoint account.';
+  }
+
+  function welcomeCard() {
+    view = 'welcome';
+    content().innerHTML = `
+      <div class="success">
+        <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
+        <h2>Welcome back, ${esc((A.user && (A.user.name || A.user.email)) || '')}.</h2>
+        <p>You're signed in to all four areas. Requests you make now arrive with your profile attached.</p>
+        <div class="modal-actions" style="justify-content:center;flex-wrap:wrap"><a class="btn btn-primary" href="${ACCOUNT_URL}">Go to your account</a><button class="btn btn-outline" type="button" data-np-done>${esc(placeBack())}</button></div>
+      </div>`;
+    content().querySelector('[data-np-done]').addEventListener('click', hide);
+    show();
+  }
+
+  /* The button under "confirm your email first". The worker answers a resend
+     the same way whatever the address, and sends nothing inside two minutes
+     of the last one, so the line that replaces the button says only what is
+     true either way. Called with no email it only clears an earlier offer. */
+  function resendOffer(box, email) {
+    const old = box.querySelector('.np-sign-resend');
+    if (old) old.remove();
+    const err = box.querySelector('.np-sign-error');
+    if (!email || !err) return;
+    const LABEL = 'Send a new confirmation link';
+    const row = document.createElement('div');
+    row.className = 'np-sign-resend';
+    row.style.cssText = 'margin-top:12px';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-outline';
+    btn.textContent = LABEL;
+    const note = document.createElement('p');
+    note.setAttribute('role', 'status');
+    note.style.cssText = 'margin:10px 0 0;font-size:13px;line-height:1.4';
+    note.hidden = true;
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = 'Sending…';
+      note.hidden = true;
+      const d = await A.resendConfirmation(email);
+      note.hidden = false;
+      if (d && d.error === 'network') {
+        btn.disabled = false; btn.textContent = LABEL;
+        note.textContent = 'That did not send. Check your connection and try again.';
+        return;
+      }
+      note.textContent = 'If that address still needs confirming, a link is on its way. If one was sent in the last two minutes, use that one.';
+      btn.remove();
+    });
+    row.appendChild(btn);
+    row.appendChild(note);
+    err.insertAdjacentElement('afterend', row);
+  }
+
+  /* "Forgotten your password?" (audit plan 006). The worker answers every
+     address the same way, and so does this: one message whether the address
+     holds an account or not. */
+  async function resetRequest(box) {
+    const input = box.querySelector('#sEmail');
+    const email = (input.value || '').trim();
+    signEmail = email;
+    const err = box.querySelector('.np-sign-error');
+    if (!email) {
+      err.style.display = 'block'; err.textContent = 'Enter your email above first.';
+      input.focus();
+      return;
+    }
+    await A.resetRequest(email);
+    view = 'reset';
+    const back = walled() ? 'Go to sign in' : 'Close';
+    content().innerHTML = `
+      <div class="success">
+        <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
+        <h2>Check your inbox.</h2>
+        <p>If that address holds an account, a link to set your password is on its way. It lasts a short while and works once.</p>
+        <div class="modal-actions" style="justify-content:center"><button class="btn btn-outline" type="button" data-np-done>${back}</button></div>
+      </div>`;
+    content().querySelector('[data-np-done]').addEventListener('click', () => { if (walled()) A.openSignIn(); else hide(); });
+  }
 
   /* ── the two steps ───────────────────────────────────────── */
   const draft = {};
@@ -470,6 +752,10 @@
   }
 
   function step1() {
+    view = 'step1';
+    /* On a walled page the box cannot be closed, so the way back to Sign in
+       is a button (plan 110): Sign in instead. */
+    const back = walled() ? '<button class="btn btn-outline" type="button" data-np-to-signin>Sign in instead</button>' : '';
     content().innerHTML = stepDots(1) + `
       <h2>Introduce yourself once.</h2>
       <p class="body">Two minutes, in confidence. One of us reads every profile personally.</p>
@@ -481,7 +767,7 @@
           <div class="field"><label for="qEmail">Email</label><input id="qEmail" type="email" required value="${esc(draft.email)}" placeholder="you@company.com"></div>
           <div class="field full"><label for="qWebsite">Website (optional)</label><input id="qWebsite" type="text" inputmode="url" autocomplete="url" value="${esc(draft.website || '')}" placeholder="yourlab.com"></div>
         </div>
-        <div class="modal-actions"><button class="btn btn-primary" type="submit">Continue</button></div>
+        <div class="modal-actions">${back}<button class="btn btn-primary" type="submit">Continue</button></div>
       </form>`;
     content().querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -489,10 +775,44 @@
       draft.website = qv('qWebsite');
       step2();
     });
+    const toSignIn = content().querySelector('[data-np-to-signin]');
+    if (toSignIn) toSignIn.addEventListener('click', () => A.openSignIn());
     show();
   }
 
+  /* The questionnaire's map (plan 046) wherever it opens (plan 110): Leaflet
+     and the map module are fetched from the apex the first time a page that
+     does not already carry them opens the questionnaire, so the map step is
+     never dropped. Resolves true once both are there, false if either fails
+     (the three fields then stand alone, as before). */
+  let mapKit = null;
+  function loadMapKit() {
+    if (window.L && window.NPSiteMap) return Promise.resolve(true);
+    if (mapKit) return mapKit;
+    const base = apexBase();
+    const css = base + '/hub/assets/vendor/leaflet/leaflet.css';
+    if (!document.querySelector('link[href$="vendor/leaflet/leaflet.css"]')) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = css;
+      document.head.appendChild(l);
+    }
+    const script = (src) => new Promise((res) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => res(true);
+      s.onerror = () => res(false);
+      document.head.appendChild(s);
+    });
+    /* A page that carries them (deferred) may simply not have run them yet. */
+    const ready = () => new Promise((res) => whenDom(() => res()));
+    mapKit = ready().then(() => (window.L ? true : script(base + '/hub/assets/vendor/leaflet/leaflet.js')))
+      .then((ok) => (ok && !window.NPSiteMap ? script(base + '/hub/assets/site-map.js') : ok))
+      .then(() => !!(window.L && window.NPSiteMap));
+    return mapKit;
+  }
+
   function step2() {
+    view = 'step2';
     const l = savedLoc();
     const tsKey = turnstileSiteKey();
     content().innerHTML = stepDots(2) + `
@@ -514,37 +834,44 @@
         <div class="privacy">Seen by NexPoint only. Never shared without your say-so.</div>
         <div class="modal-actions">
           <button class="btn btn-outline" type="button" data-np-back>Go back</button>
-          <button class="btn btn-primary" type="submit" disabled>Create my hub account</button>
+          <button class="btn btn-primary" type="submit" disabled>Create my NexPoint account</button>
         </div>
       </form>`;
     /* The site map (plan 046): a pin or a search fills the three fields, which
        stay editable. Without Leaflet or the module the fields stand alone. */
     let siteMap = null;
+    let left = false;
     content().querySelector('[data-np-back]').addEventListener('click', () => {
+      left = true;
       if (siteMap) siteMap.destroy();
       step1();
     });
     const mapEl = content().querySelector('#qMap');
-    if (window.NPSiteMap && window.L && mapEl) {
-      const q = (id) => content().querySelector(id);
-      siteMap = NPSiteMap.mount({ el: mapEl, api: getJson, assetBase: apexBase(),
-        onPlace: (p) => {
-          if (p.town) q('#qTown').value = p.town;
-          if (p.country) q('#qCountry').value = p.country;
-          if (p.region) q('#qRegion').value = p.region;
-          q('#qMapNote').hidden = true;
-        },
-        onMiss: () => { q('#qMapNote').hidden = false; } });
-      if (siteMap) {
-        siteMap.refresh();
-        const find = () => siteMap.search(q('#qPlace').value.trim());
-        q('#qPlaceFind').addEventListener('click', find);
-        q('#qPlace').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+    const mountMap = (ok) => {
+      if (left || !mapEl || !mapEl.isConnected) return;
+      if (ok && window.NPSiteMap && window.L) {
+        const q = (id) => content().querySelector(id);
+        siteMap = NPSiteMap.mount({ el: mapEl, api: getJson, assetBase: apexBase(),
+          onPlace: (p) => {
+            if (p.town) q('#qTown').value = p.town;
+            if (p.country) q('#qCountry').value = p.country;
+            if (p.region) q('#qRegion').value = p.region;
+            q('#qMapNote').hidden = true;
+          },
+          onMiss: () => { q('#qMapNote').hidden = false; } });
+        if (siteMap) {
+          siteMap.refresh();
+          const find = () => siteMap.search(q('#qPlace').value.trim());
+          q('#qPlaceFind').addEventListener('click', find);
+          q('#qPlace').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+        }
+      } else {
+        mapEl.parentNode.removeChild(mapEl);
+        content().querySelector('.np-map-search').hidden = true;
       }
-    } else if (mapEl) {
-      mapEl.parentNode.removeChild(mapEl);
-      content().querySelector('.np-map-search').hidden = true;
-    }
+    };
+    if (window.NPSiteMap && window.L) mountMap(true);
+    else loadMapKit().then(mountMap);
     renderTermsBlock();
     if (tsKey) renderTurnstile(tsKey);
     content().querySelector('form').addEventListener('submit', async (e) => {
@@ -621,6 +948,16 @@
             ? 'The Platform Terms have just been updated. Refresh the page and try again.'
             : 'That did not save. Try again, or email hello@nexpoint.co.uk' +
               (d.error ? ' quoting "' + String(d.error).slice(0, 80) + '".' : '.');
+          /* On a walled page the box has no close (plan 110): the way to sign
+             in is a link here, with the address already typed in. */
+          if (d.error === 'account_exists' && walled()) {
+            signEmail = draft.email || signEmail;
+            err.textContent = 'There\'s already an account for that email. ';
+            const go = document.createElement('a');
+            go.href = '#'; go.textContent = 'Sign in instead';
+            go.addEventListener('click', (e) => { e.preventDefault(); A.openSignIn(); });
+            err.appendChild(go);
+          }
         }
       }
     });
@@ -654,12 +991,13 @@
   }
 
   function successCard(line, back, title) {
+    view = 'done';
     content().innerHTML = `
       <div class="success">
         <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
         <h2>${esc(title || 'Received, in confidence.')}</h2>
         <p>${esc(line)}</p>
-        <div class="modal-actions" style="justify-content:center"><button class="btn btn-outline" data-np-done>${esc(back || 'Back to the hub')}</button></div>
+        <div class="modal-actions" style="justify-content:center"><button class="btn btn-outline" type="button" data-np-done>${esc(back || placeBack())}</button></div>
       </div>`;
     content().querySelector('[data-np-done]').addEventListener('click', hide);
   }
@@ -667,6 +1005,10 @@
   /* Registration is finished by the person, not by us: there is no account
      until the link is clicked. */
   function confirmSentCard(email) {
+    view = 'sent';
+    /* On a walled page there is still nothing behind the box, so the way on
+       is Go to sign in, for when the link has been clicked (plan 110). */
+    const back = walled() ? 'Go to sign in' : placeBack();
     content().innerHTML = `
       <div class="success">
         <div class="ok"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg></div>
@@ -675,10 +1017,10 @@
         <p class="np-sign-error" style="display:none"></p>
         <div class="modal-actions" style="justify-content:center">
           <button class="btn btn-outline" type="button" data-np-resend>Resend the email</button>
-          <button class="btn btn-outline" type="button" data-np-done>Back to the hub</button>
+          <button class="btn btn-outline" type="button" data-np-done>${esc(back)}</button>
         </div>
       </div>`;
-    content().querySelector('[data-np-done]').addEventListener('click', hide);
+    content().querySelector('[data-np-done]').addEventListener('click', () => { if (walled()) A.openSignIn(); else hide(); });
     wireResend(content().querySelector('[data-np-resend]'), email);
   }
 
@@ -794,9 +1136,10 @@
   A.openQuestionnaire = function (opts) {
     opts = opts || {};
     /* Where to bring them back to once the link in the email is clicked:
-       the page that asked (a walled page whose session lapsed), or the page
-       the door was reached from (its ?return=), or nowhere in particular. */
-    draft.return_to = opts.return_to || doorReturn() || null;
+       the page that asked, or the page an old sign-in link named (its
+       ?return=), or else the page the questionnaire opened on (plan 110:
+       they end up where they meant to go). safeReturn keeps it to NexPoint. */
+    draft.return_to = opts.return_to || doorReturn() || safeReturn(location.href);
     loadPlatformTerms();
     step1();
   };
@@ -869,7 +1212,7 @@
           'year, then 5%, 4%, 3% and 2% in the fifth year, and nothing after that. Each customer’s five years ' +
           'start from its first order.'],
         ['What you do.', 'Tell us each month what introduced customers ordered (or on another cycle we agree), and ' +
-          'pay our invoices on time. Work that starts from the portal stays portal business, even if the customer ' +
+          'pay our invoices on time. Work that starts from the site stays site business, even if the customer ' +
           'later comes to you directly.'],
         ['What we do not do.', 'We introduce companies to each other. We do not guarantee any introduction, or the ' +
           'quality, timescales, honesty or ability to pay of the company you meet. Check each company yourself ' +
@@ -883,7 +1226,7 @@
         ['It costs you nothing.', 'You do not pay NexPoint, provided you keep to the rules below. The provider ' +
           'you pick sees your company’s name with your request, and your contact details are shared only when ' +
           'it accepts.'],
-        ['Names are for an introduction.', 'For twelve months from the last time the portal shows you a company’s ' +
+        ['Names are for an introduction.', 'For twelve months from the last time the site shows you a company’s ' +
           'name, deal with it about that work only through an introduction. A company you already dealt with before ' +
           'is not affected: tell us.'],
         ['The decisions are yours.', 'We introduce and do not recommend, check or guarantee any provider or ' +
@@ -995,7 +1338,7 @@
 
   /* ── the act gate ────────────────────────────────────────── */
   A.gate = function (action) {
-    if (!A.user) { A.afterSignIn = () => A.gate(action); if (typeof openSignIn === 'function') openSignIn(); return; }
+    if (!A.user) { A.afterSignIn = () => A.gate(action); askSignIn(); return; }
     const u = A.user;
     const label = action.button || action.heading || 'Request the introduction';
     /* Talk to the desk is a message, not a request (Jeff Lewis, GOS Labs, 10 December
@@ -1076,13 +1419,14 @@
      has done its job. */
   A.afterSignIn = null;
   A.requireConfirmed = function (cb) {
-    if (!A.user) { A.afterSignIn = cb; if (typeof openSignIn === 'function') openSignIn(); return; }
+    if (!A.user) { A.afterSignIn = cb; askSignIn(); return; }
     cb();
   };
 
-  /* ── the portal invitation (plan 073, D7) ────────────────────────
-     NexPoint's invitation email links to the door with ?join=<token>. The
-     door asks the worker what the invitation says and opens Create account
+  /* ── the invitation (plan 073, D7; plan 110) ─────────────────────
+     NexPoint's invitation email links to the invite's own offer page with
+     ?join=<token> (an older email's link to the door arrives at the home page
+     with it). The page asks the worker what the invitation says and opens Create account
      with the company and the address filled in (both stay editable); the
      register body then carries the token, so the new account joins the card
      it was sent for. An invitation that has run out or been used shows one
@@ -1107,7 +1451,7 @@
      adding to an account that already exists for them with their logo and
      email. They just need to create a password and put in their printers".
      NexPoint's invitation now makes the account before it is sent, so the
-     door asks for two things only: a password and the Platform Terms tick.
+     box asks for two things only: a password and the Platform Terms tick.
      The worker's claim sets the password, confirms the address and signs the
      lab in on this device, and the page goes straight to the hub's listing
      form. The password rules are the confirmation page's (hub/confirm.html),
@@ -1133,6 +1477,10 @@
        script, which every page asks for by version; portal.css is cached for
        hours. The class on the overlay goes when the box closes (hide). */
     const initials = String(inv.company_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    view = 'claim';
+    /* Over a walled page the box has no close: its way to Sign in is a link. */
+    const onWall = walled();
+    const toSignIn = onWall ? 'Choose Sign in instead, below' : 'Close this and choose Sign in';
     overlay().classList.add('np-claim-open');
     content().innerHTML = `
       <style>
@@ -1156,7 +1504,7 @@
           ? `<img class="np-claim-logo" src="${esc(inv.logo_url)}" alt="${esc(inv.company_name)}" width="64" height="64">`
           : (initials ? `<div class="np-claim__tile" aria-hidden="true">${esc(initials)}</div>` : '')}
         <h2>Your account is ready.</h2>
-        <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on the NexPoint Global Portal. Choose a password and you go straight to your listing, to add your machines and materials.</p>
+        <p class="body">We have set up <strong>${esc(inv.company_name)}</strong> on NexPoint. Choose a password and you go straight to your listing, to add your machines and materials.</p>
       </div>
       <form data-np-claim novalidate>
         <div class="form-grid">
@@ -1168,12 +1516,15 @@
         <p class="np-sign-error" style="display:none"></p>
         <div class="modal-actions"><button class="btn btn-primary" type="submit" disabled>Save my password and continue</button></div>
       </form>
+      ${onWall ? '<p class="np-acct__out" style="text-align:center"><a href="#" data-np-to-signin>Sign in instead</a></p>' : ''}
       </div>`;
     const form = content().querySelector('form[data-np-claim]');
     const btn = form.querySelector('button[type="submit"]');
     const err = form.querySelector('.np-sign-error');
     const say = (line) => { err.style.display = line ? 'block' : 'none'; err.textContent = line || ''; };
     A.passwordEye(form.querySelector('#qClaimPass'));
+    const signInstead = content().querySelector('[data-np-to-signin]');
+    if (signInstead) signInstead.addEventListener('click', (e) => { e.preventDefault(); overlay().classList.remove('np-claim-open'); A.openSignIn(); });
     loadPlatformTerms().then((d) => {
       const box = content().querySelector('#npClaimTerms');
       if (!box) return; // closed before the terms arrived
@@ -1222,10 +1573,10 @@
       else if (d.error === 'password_too_long') say('Use 72 characters or fewer.');
       else if (d.error === 'password_needs_each_kind') say(CLAIM_RULE);
       else if (d.error === 'invalid terms_version_id') say('The Platform Terms have just been updated. Refresh the page and try again.');
-      else if (d.error === 'account_exists') say('This account already has a password. Close this and choose Sign in.');
+      else if (d.error === 'account_exists') say('This account already has a password. ' + toSignIn + '.');
       else if (d.error === 'weak_password') say('That password was not accepted. Choose a different one.');
       else if (onSession && (d.error === 'reset_invalid' || d.error === 'current_password_required' || d.error === 'sign in required')) say('Your account is ready, but this page has timed out. Use Forgotten your password on the sign-in box.');
-      else if (d.error === 'invite_used') say('This invitation has already been used. Close this and choose Sign in, or Forgotten your password.');
+      else if (d.error === 'invite_used') say('This invitation has already been used. ' + toSignIn + ', or Forgotten your password.');
       else if (d.error === 'invite_expired') say(JOIN_EXPIRED_READY);
       else if (d.error === 'network') say('That did not save. Check your connection and try again.');
       else say('That did not save. Try again, or email hello@nexpoint.co.uk' + (d.error ? ' quoting "' + String(d.error).slice(0, 80) + '".' : '.'));
@@ -1242,6 +1593,7 @@
      unless they press it; an invitation for the address already signed in,
      or one that is used or expired, leaves the page as it is. */
   function signedInStep(token, inv) {
+    view = 'invite';
     const who = A.user.name && A.user.email ? A.user.name + ' (' + A.user.email + ')' : A.user.email || A.user.name || 'another account';
     content().innerHTML = `
       <h2>You are signed in to another account.</h2>
@@ -1257,11 +1609,18 @@
     content().querySelector('[data-np-stay]').addEventListener('click', hide);
     go.addEventListener('click', async () => {
       go.disabled = true; go.textContent = 'Signing out…';
-      const d = await A.signOut();
+      const d = await A.signOut({ stay: true });
       if (!d || !d.ok || A.user) {
         go.disabled = false; go.textContent = 'Sign out and continue';
         err.style.display = 'block';
         err.textContent = 'Could not sign out. Check your connection and try again.';
+        return;
+      }
+      /* A walled page showed the other account's data: it is loaded again
+         with the invitation in its address, so the box opens over the empty
+         shell and nothing of the other account stays behind it. */
+      if (wallPage()) {
+        try { const u = new URL(location.href); u.searchParams.set('join', token); location.replace(u.href); } catch (e) { location.reload(); }
         return;
       }
       if (inv.ready) { claimStep(token, inv); return; }
@@ -1273,9 +1632,13 @@
     show();
   }
 
+  /* Since plan 110 this runs on a walled page too: the worker's invitation
+     link opens the invite's own offer page, and "Choose your password" opens
+     there over the blurred shell. The token is still checked for shape here
+     and by the worker before anything is drawn. */
   A.openFromInvite = async function () {
     const token = joinToken();
-    if (!token || !document.body || document.body.hasAttribute('data-np-wall')) return;
+    if (!token || !document.body) return;
     if (A.user) {
       const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
       dropJoin();
@@ -1287,9 +1650,10 @@
     const d = /^[0-9a-f]{64}$/.test(token) ? await postJson('/auth/portal-invite', { token: token }) : {};
     dropJoin();
     /* A visitor who opened Create account while the answer was on its way
-       keeps what they typed: the token joins their draft, nothing is redrawn. */
+       keeps what they typed: the token joins their draft, nothing is redrawn.
+       The wall's own sign-in form gives way to the invitation. */
     const ov = document.getElementById('npAccountOverlay');
-    if (ov && ov.classList.contains('open')) {
+    if (ov && ov.classList.contains('open') && /^(step1|step2|sent)$/.test(view)) {
       if (d.ok) draft.portal_invite = token;
       return;
     }
@@ -1304,7 +1668,30 @@
     A.openQuestionnaire({});
   };
 
+  /* ?signin=1 (plan 110): the old door's sign-in links now arrive at the
+     page itself (hub/index.html forwards them), and the home page's Sign in
+     link carries it for a visitor without script. A stranger gets the box;
+     on a walled page the wall has opened it already. The mark then leaves
+     the address bar, so a reload does not ask again. */
+  function openFromSignin() {
+    let asked = false;
+    try { asked = new URLSearchParams(location.search).get('signin') === '1'; } catch (e) { asked = false; }
+    if (!asked) return;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('signin');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (e) { /* the address stays as it was */ }
+    /* A walled page opens its own form (enforceDoor), with the wall's words,
+       whichever of the two runs first; an invitation opens its own box. */
+    if (A.user || joinToken() || wallPage()) return;
+    const ov = document.getElementById('npAccountOverlay');
+    if (ov && ov.classList.contains('open')) return;
+    askSignIn();
+  }
+  function fromAddress() { openFromSignin(); return A.openFromInvite(); }
+
   window.NPAccount = A;
   A.ready = A.refresh();
-  whenDom(() => { A.ready.then(A.openFromInvite, A.openFromInvite); });
+  whenDom(() => { A.ready.then(fromAddress, fromAddress); });
 })();

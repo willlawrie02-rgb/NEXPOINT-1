@@ -68,7 +68,7 @@
     var who = invite.inviter ? esc(invite.inviter) + ' has invited you' : 'You have been invited';
     render(
       '<h1>Join ' + esc(invite.company || 'your colleagues') + '.</h1>' +
-      '<p>' + who + ' to join the ' + esc(invite.company || 'company') + ' account on the NexPoint Global Portal. ' +
+      '<p>' + who + ' to join the ' + esc(invite.company || 'company') + ' account on NexPoint. ' +
         'Tell us your name; we then send one email to confirm the address, and you choose your password there.</p>' +
       '<div class="panel">' +
         '<div class="field"><label>Email</label><div class="fixed" id="invEmail">' + esc(invite.email) + '</div></div>' +
@@ -168,7 +168,7 @@
   var ERRORS = {
     'name required': 'Enter your name.',
     'invalid terms_version_id': 'The Platform Terms have just changed. Refresh the page and accept the new version.',
-    account_exists: 'That address already has a hub account, so it cannot join a second one. Sign in with it, or email hello@nexpoint.co.uk.',
+    account_exists: 'That address already has a NexPoint account, so it cannot join a second one. Sign in with it, or email hello@nexpoint.co.uk.',
   };
   function join() {
     var name = ($('invName').value || '').trim();

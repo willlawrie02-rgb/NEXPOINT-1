@@ -1,0 +1,135 @@
+/* The NexPoint account box (plan 110, 15 December 2026): the sign-in box, the
+   create-account questionnaire, the invitation box and the desk's confirm box,
+   all drawn by assets/hub-account.js into one overlay (#npAccountOverlay,
+   class np-acct). One small stylesheet that needs nothing else, so the home
+   page, which loads no portal.css, draws the box exactly as the hub pages do.
+
+   Every rule is held inside .np-acct, and the values are portal.css's own,
+   copied: on a hub page both sheets apply to the box and agree, so nothing a
+   signed-in visitor sees there changes. The tokens are said again on the box
+   for the pages whose :root names them differently. The box's class goes
+   through :where(), so every rule weighs exactly what portal.css's own does,
+   and a page's own overrides (and the invitation box's) still win as before.
+
+   The wall is here too: a walled page a stranger opens shows its own empty
+   shell blurred behind the box, with the box on top (hub-account.js sets
+   data-np-walled on <body> and makes the shell inert). */
+.np-acct{
+  --font-display:'Montserrat',system-ui,sans-serif;--font-body:'Inter',system-ui,sans-serif;
+  --bg:#F5F7FA; --bg-alt:#ECEFF3; --surface:#FFFFFF; --surface-input:#FFFFFF;
+  --heading:#0E1626;
+  --on-surface:#2C3444; --on-surface-var:rgba(44,52,68,.72);
+  --outline:rgba(44,52,68,.78); --outline-var:#E3E7ED;
+  --border:#E3E7ED; --border-card:#E3E7ED; --border-soft:rgba(14,22,38,.09);
+  --blue:#005CC8; --blue-hover:#0066DC; --blue-pressed:#004FAA; --blue-bright:#3D8EEB;
+  --green:#8BC53F; --green-deep:#5a8f1d;
+  --radius:4px; --radius-lg:8px; --radius-xl:12px;
+  --ease:cubic-bezier(.2,.8,.2,1); --dur:200ms;
+  font-family:var(--font-body);font-size:16px;line-height:1.6;color:var(--on-surface);-webkit-font-smoothing:antialiased;text-align:left
+}
+:where(.np-acct),:where(.np-acct) *{margin:0;padding:0;box-sizing:border-box}
+:where(.np-acct) a{color:inherit;text-decoration:none}
+:where(.np-acct) :is(img,svg){max-width:100%}
+:where(.np-acct) :is(h1,h2,h3,h4){font-family:var(--font-display)}
+:where(.np-acct) :is(a,button):focus-visible{outline:2px solid var(--blue-bright);outline-offset:3px}
+
+/* the overlay and the box */
+.np-acct{position:fixed;inset:0;background:rgba(8,9,10,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:100;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:48px 20px}
+.np-acct.open{display:flex}
+/* the box takes focus when it opens, so the keyboard starts inside it; it is not a control,
+   so it draws no focus ring of its own (the fields and buttons in it still do) */
+:where(.np-acct) .modal:focus{outline:none}
+:where(.np-acct) .modal{background:var(--surface);border:1px solid rgba(14,22,38,.1);border-radius:14px;max-width:640px;width:100%;padding:40px;position:relative;animation:np-acct-rise .25s var(--ease);box-shadow:0 24px 64px rgba(14,22,38,.22)}
+@keyframes np-acct-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(max-width:600px){:where(.np-acct) .modal{padding:26px 20px}}
+:where(.np-acct) .close{position:absolute;top:18px;right:18px;background:#EFF2F6;border:1px solid rgba(14,22,38,.1);color:var(--on-surface-var);width:34px;height:34px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all var(--dur) var(--ease)}
+:where(.np-acct) .close .material-symbols-outlined{font-size:18px}
+:where(.np-acct) .close:hover{color:#0E1626;border-color:rgba(14,22,38,.3)}
+:where(.np-acct) .modal .ref{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--outline);margin-bottom:14px}
+:where(.np-acct) .modal h2{font:600 25px/1.25 var(--font-display);letter-spacing:-.01em;color:#0E1626;margin:4px 0 10px}
+:where(.np-acct) .modal .body{font-size:14.5px;line-height:23px;color:var(--on-surface-var)}
+:where(.np-acct) .modal .form-grid{margin-top:24px}
+:where(.np-acct) .modal-actions{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+/* the sign-in box is the narrow one, its two fields one under the other */
+.np-acct.np-acct--sign .modal{max-width:440px}
+:where(.np-acct) .modal .np-sign-grid{grid-template-columns:1fr;margin-top:24px}
+/* the way out of the box on a walled page: back to the home page */
+:where(.np-acct) .np-acct__out{margin-top:18px;font-size:13px;line-height:19px;color:var(--outline)}
+:where(.np-acct) .np-acct__out a{color:var(--blue);font-weight:600}
+:where(.np-acct) .np-acct__out a:hover{color:var(--blue-hover)}
+
+/* buttons */
+:where(.np-acct) .btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-body);font-weight:600;font-size:14px;padding:13px 22px;border-radius:var(--radius);border:none;cursor:pointer;transition:all var(--dur) var(--ease);text-decoration:none;white-space:nowrap}
+:where(.np-acct) .btn-primary{background:var(--blue);color:#fff}
+:where(.np-acct) .btn-primary:hover{background:var(--blue-hover);box-shadow:0 10px 28px rgba(0,92,200,.35)}
+:where(.np-acct) .btn-primary:active{transform:scale(.97);background:var(--blue-pressed)}
+:where(.np-acct) .btn-outline{background:transparent;border:1px solid rgba(14,22,38,.2);color:#0E1626}
+:where(.np-acct) .btn-outline:hover{border-color:rgba(14,22,38,.4);background:rgba(14,22,38,.03)}
+:where(.np-acct) .btn:disabled,:where(.np-acct) .btn[disabled]{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
+:where(.np-acct) .btn-primary:disabled:hover,:where(.np-acct) .btn-primary[disabled]:hover{background:var(--blue);box-shadow:none}
+
+/* forms */
+:where(.np-acct) .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:600px){:where(.np-acct) .form-grid{grid-template-columns:1fr}}
+:where(.np-acct) .field{display:flex;flex-direction:column;gap:7px}
+:where(.np-acct) .field.full{grid-column:1/-1}
+:where(.np-acct) .field[hidden]{display:none}
+:where(.np-acct) .field label{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--on-surface-var)}
+:where(.np-acct) .field input,:where(.np-acct) .field select,:where(.np-acct) .field textarea{background:var(--surface-input);border:1px solid rgba(14,22,38,.18);border-radius:var(--radius);color:var(--on-surface);font-family:var(--font-body);font-size:14.5px;padding:12px 14px;outline:none;transition:border-color var(--dur) var(--ease)}
+:where(.np-acct) .field input:focus,:where(.np-acct) .field select:focus,:where(.np-acct) .field textarea:focus{border-color:var(--blue)}
+:where(.np-acct) .field textarea{min-height:90px;resize:vertical}
+:where(.np-acct) .field ::placeholder{color:rgba(44,52,68,.72)}
+:where(.np-acct) .privacy{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:12.5px;color:var(--outline);line-height:19px}
+:where(.np-acct) .privacy svg{flex-shrink:0;margin-top:2px}
+:where(.np-acct) .success{text-align:center;padding:30px 10px}
+:where(.np-acct) .success .ok{width:56px;height:56px;border-radius:50%;background:rgba(139,197,63,.15);border:1px solid var(--green);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;color:var(--green-deep)}
+:where(.np-acct) .success h2{margin-bottom:12px}
+:where(.np-acct) .success p{color:var(--on-surface-var);font-size:15px;max-width:420px;margin:0 auto}
+:where(.np-acct) .np-hint{display:block;margin-top:5px;font:400 12px/1.5 var(--font-body);letter-spacing:0;text-transform:none;color:var(--outline)}
+:where(.np-acct) .np-hint[hidden]{display:none}
+
+/* show-password */
+:where(.np-acct) .np-eye{position:relative;display:block}
+:where(.np-acct) .np-eye input{width:100%;box-sizing:border-box;padding-right:44px}
+:where(.np-acct) .np-eye__btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;padding:6px;color:var(--on-surface-var);cursor:pointer;border-radius:var(--radius);display:inline-flex;transition:color var(--dur) var(--ease)}
+:where(.np-acct) .np-eye__btn:hover{color:var(--blue)}
+:where(.np-acct) .np-eye__btn .material-symbols-outlined{font-size:20px;display:block}
+
+/* the questionnaire's steps, the desk's confirm line, errors and the terms */
+:where(.np-acct) .np-steps{display:flex;gap:8px;margin-bottom:22px}
+:where(.np-acct) .np-step-dot{width:26px;height:3px;border-radius:9999px;background:var(--border-card)}
+:where(.np-acct) .np-step-dot.is-on{background:var(--blue)}
+:where(.np-acct) .np-confirm{border:1px solid var(--border-card);border-radius:8px;background:var(--surface);padding:14px 16px;margin:14px 0 6px;font:400 14px/1.6 var(--font-body)}
+:where(.np-acct) .np-sign-error{color:#E5484D;font:500 13px/1.4 var(--font-body);margin-top:10px}
+:where(.np-acct) .np-terms-links{margin:0 0 12px;font-size:13px}
+:where(.np-acct) .np-terms-dl,:where(.np-acct) .np-terms-held a{color:var(--blue);font-weight:600}
+:where(.np-acct) .np-terms-tick{display:flex;align-items:flex-start;gap:10px;font:400 13.5px/1.4 var(--font-body);color:var(--on-surface);cursor:pointer}
+:where(.np-acct) .np-terms-tick input{margin-top:2px;accent-color:var(--blue)}
+:where(.np-acct) .np-terms-tick a{color:var(--blue);font-weight:600}
+:where(.np-acct) .terms-scroll{max-height:240px;overflow-y:auto;border:1px solid var(--border-card);border-radius:var(--radius-lg);padding:14px 16px;margin:14px 0;background:var(--bg-alt);font-size:13.5px;line-height:1.6;color:var(--on-surface)}
+:where(.np-acct) .terms-scroll :is(h1,h2,h3,h4,h5){font:600 14.5px/1.3 var(--font-display);color:#0E1626;margin:12px 0 6px}
+:where(.np-acct) .terms-scroll :is(h1,h2,h3):first-child{margin-top:0}
+:where(.np-acct) .terms-scroll p{margin:0 0 10px}
+:where(.np-acct) .terms-scroll ul{margin:0 0 10px 18px}
+:where(.np-acct) .terms-scroll li{margin-bottom:5px}
+
+/* the site map on account creation */
+:where(.np-acct) .np-map{height:260px;border:1px solid var(--border-card);border-radius:var(--radius-lg);overflow:hidden;margin:0 0 14px;background:#e9edf2;isolation:isolate}
+:where(.np-acct) .np-map-search{display:flex;gap:8px;margin:0 0 10px}
+:where(.np-acct) .np-map-search input{flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);color:var(--on-surface);font-family:var(--font-body);font-size:14.5px;padding:12px 14px;outline:none}
+:where(.np-acct) .np-map-search input:focus{border-color:var(--blue)}
+:where(.np-acct) .np-map-search[hidden]{display:none}
+:where(.np-acct) .np-map .leaflet-control-attribution{font:10px/14px Inter,system-ui,sans-serif;color:#5b6573;background:rgba(255,255,255,.72);padding:1px 5px}
+:where(.np-acct) .np-map .leaflet-control-attribution a{color:#5b6573;text-decoration:underline}
+/* iPhone Safari zooms in on a field under 16px when it is tapped, and stays zoomed */
+@media(max-width:600px),(pointer:coarse){:where(.np-acct) .field input,:where(.np-acct) .field select,:where(.np-acct) .field textarea,:where(.np-acct) .np-map-search input{font-size:16px}}
+@media(max-width:560px){:where(.np-acct) .np-map{height:200px}}
+
+/* ─── the wall, blurred (plan 110) ───
+   A walled page is hidden until the account check answers (portal.css). For a
+   stranger the module then sets data-np-walled: the page's own empty shell
+   shows, blurred and out of reach, under the account box, which cannot be
+   closed to reveal it. Signed in, none of this applies. */
+html body[data-np-wall][data-np-walled]{visibility:visible;overflow:hidden}
+body[data-np-walled] > :not(.np-acct){filter:blur(5px);pointer-events:none;user-select:none;-webkit-user-select:none}
+body[data-np-walled] .np-acct .close{display:none}

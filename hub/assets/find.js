@@ -1,4 +1,4 @@
-/* NexPoint Global Portal - the seeker's find flow (spec 2026-09-03; plan
+/* NexPoint - the seeker's find flow (spec 2026-09-03; plan
    067; Terms 2.0, plan 078). The find page's own module. Four steps:
 
      1  the ask       what you need, in the network's own vocabulary

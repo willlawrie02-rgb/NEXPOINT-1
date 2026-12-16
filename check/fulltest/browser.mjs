@@ -252,21 +252,21 @@ export async function signIn(ctx, role, { account } = {}) {
   ctx.lastWindow = w;
   if (!w.proved) {
     /* A confirmation, reset or invitation link signs the window in by itself,
-       and then /hub/?signin=1 never opens the box: ask the site first. */
+       and then ?signin=1 never opens the box: ask the site first. */
     if (!w.signedIn && /nexpoint\.co\.uk/.test(w.page.url())) {
       const before = await whoAmI(w.page);
       if (before && before.signed_in !== false && before.member && sameName(before.member.company, a.company)) w.signedIn = true;
     }
     if (!w.signedIn) {
-      await go(w.page, `${APEX}/hub/?signin=1`);
-      await w.page.locator("#signOverlay.open").waitFor({ state: "visible" });
+      await go(w.page, `${APEX}/?signin=1`);
+      await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible" });
       await w.page.fill("#sEmail", a.email);
       await w.page.fill("#sPass", a.password);
       await w.page.click("#signContent button[type=submit]");
       await w.page.locator(".np-chip__name").first().waitFor({ state: "visible" })
         .catch(async () => differs(`signing in as the ${role}`, await text(w.page, "#signContent").catch(() => ""), "the name chip"));
     } else if (!/nexpoint\.co\.uk/.test(w.page.url())) {
-      await go(w.page, `${APEX}/hub/`);
+      await go(w.page, `${APEX}/`);
     }
     const me = await whoAmI(w.page);
     const company = me && me.member && me.member.company;
@@ -299,16 +299,16 @@ export async function signOut(w) {
   /* The window may be on a page with no account chip: the "You're confirmed."
      page a confirmation link leaves it on has none (the first live run of 25
      November 2026 timed out here, straight after the seeker was confirmed).
-     The hub's own page always carries the chip for a signed-in window. */
-  /* Straight after signing in from the door, a "Welcome back" box covers the page and
+     The home page always carries the chip for a signed-in window. */
+  /* Straight after signing in on the home page, a "Welcome back" box covers the page and
      the chip under it cannot be pressed (the second live run of 25 November 2026). */
-  const box = w.page.locator("#signOverlay.open button.close");
+  const box = w.page.locator("#npAccountOverlay.open button.close");
   if (await box.isVisible().catch(() => false)) {
     await box.click();
-    await w.page.locator("#signOverlay.open").waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
+    await w.page.locator("#npAccountOverlay.open").waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
   }
   if (!(await w.page.locator(".np-chip__out").count())) {
-    await go(w.page, `${APEX}/hub/`);
+    await go(w.page, `${APEX}/`);
     await w.page.locator(".np-chip__out").first().waitFor({ state: "visible", timeout: 25000 });
   }
   await w.page.click(".np-chip__out");

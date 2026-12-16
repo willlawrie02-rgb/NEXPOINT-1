@@ -4,19 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>NexPoint | Global O&P commercial connectors</title>
-<meta name="description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, through the NexPoint Global Portal." />
+<meta name="description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, in four areas on one trusted network." />
 <link rel="canonical" href="https://nexpoint.co.uk/" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://nexpoint.co.uk/" />
 <meta property="og:title" content="NexPoint | Global O&amp;P commercial connectors" />
-<meta property="og:description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, through the NexPoint Global Portal." />
+<meta property="og:description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, in four areas on one trusted network." />
 <meta property="og:image" content="https://nexpoint.co.uk/assets/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="NexPoint: the commercial bridge for Orthotics and Prosthetics worldwide" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="NexPoint | Global O&amp;P commercial connectors" />
-<meta name="twitter:description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, through the NexPoint Global Portal." />
+<meta name="twitter:description" content="NexPoint connects the O&amp;P industry: 3D print capacity, milled production, products and partners, in four areas on one trusted network." />
 <meta name="twitter:image" content="https://nexpoint.co.uk/assets/og-image.png" />
 <link rel="icon" href="assets/nexpoint-logo.png" />
 
@@ -24,9 +24,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,verified,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet" />
 <link rel="stylesheet" href="assets/film-tags.css?v=1" />
-<script src="assets/film-tags.js?v=2" defer></script>
+<script src="assets/film-tags.js?v=4" defer></script>
 
 <style>
   :root {
@@ -124,10 +124,22 @@
   .btn--outline { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, 0.22); font: 600 13px/1 var(--font-body); padding: 11px 16px; }
   .btn--outline:hover { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.04); }
   /* The hub's account slot, ported from hub/assets/portal.css (plan 055): the
-     hub-account module fills it with Sign in and Create your hub account, or
+     hub-account module fills it with Sign in and Create your NexPoint account, or
      the signed-in name and Sign out, so the header reads the same everywhere. */
   [data-np-account-slot] { display: inline-flex; align-items: center; gap: clamp(14px, 1.6vw, 24px); }
   body[data-np-checking] [data-np-account-slot] { visibility: hidden; }
+  /* The stranger's lines and the account holder's (plan 110, as the old Global Portal page
+     drew them): signed in, the hero, the banner and the band near the foot offer Go to your
+     account in place of Create your NexPoint account. Each pair shares one box (.np-either,
+     both in the same grid cell, so the box is the larger of the two) and swaps by visibility
+     alone, so the answer never moves what is beside it (code review: "Nothing may slide as a
+     page loads"). Both wait, hidden, for the account check, and a visitor this browser last
+     saw signed in is laid out signed in from the first paint. */
+  .np-either { display: inline-grid; justify-items: start; align-items: center; }
+  div.np-either { display: grid; }
+  .np-either > * { grid-area: 1 / 1; }
+  body[data-np-checking] .np-stranger, body[data-np-checking] .np-holder { visibility: hidden; }
+  body[data-np-signed-in] .np-stranger, body:not([data-np-signed-in]) .np-holder { visibility: hidden; }
   [data-np-account-slot] a[data-np-signin] { font: 600 12px/1 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: rgba(255, 255, 255, 0.8); text-decoration: none; }
   [data-np-account-slot] a[data-np-signin]:hover { color: #fff; }
   [data-np-account-slot] .btn-primary { background: var(--np-blue); color: #fff; font: 600 13px/1 var(--font-body); padding: 12px 18px; border-radius: 4px; }
@@ -397,7 +409,7 @@
     .wm-card.reach__card { margin-top: 32px; }
   }
 
-  /* ─── Global Portal teaser band ─── */
+  /* ─── The four areas teaser band ─── */
   .hubteaser { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-lg); border-top: 1px solid var(--border); padding-top: clamp(28px, 4vh, 44px); }
   .hubteaser__line { font: 600 clamp(20px, 2.6vw, 28px)/1.3 var(--font-display); letter-spacing: -0.01em; color: var(--fg); max-width: 560px; margin: 12px 0 18px; }
   .hubteaser__cta { display: inline-flex; font: 600 clamp(14px, 1.05vw, 15px)/1 var(--font-body); color: var(--np-blue); text-decoration: none; border-bottom: 2px solid var(--np-green); padding-bottom: 2px; transition: border-color var(--duration) var(--ease); }
@@ -634,6 +646,13 @@
     .navbar [data-np-account-slot] .btn-primary { padding: 0 12px; font-size: 13px; }
     .navbar .np-chip .np-chip__account { max-width: 120px; padding: 0 12px; font-size: 13px; }
   }
+  /* "Create your NexPoint account" (plan 110) is longer than the words it replaced; on a
+     phone the header button reads "Create account", the middle words hidden, so the row still
+     fits on one line beside Sign in and the menu. Its full words stay in the hero just below. */
+  .navbar [data-np-account-slot] .btn-primary { white-space: nowrap; }
+  @media (max-width: 560px) {
+    .navbar [data-np-account-slot] .np-long { display: none; }
+  }
   @media (max-width: 380px) {
     .navbar__actions, .navbar [data-np-account-slot] { gap: 3px; }
     html[data-theme="light"] .navbar [data-np-account-slot] a[data-np-signin], .navbar .np-chip__out { padding: 0 6px; }
@@ -825,7 +844,7 @@
   .hero__hint { font: 500 13.5px/1.5 var(--font-body); color: #5A6474; margin: 14px 0 0; }
 
   /* The four doors: the hub door's card idiom, ported here because this page keeps its own styles */
-  /* The next step before the doors: the portal door page and its film, as a band in NexPoint Blue (Will, 14 Oct) */
+  /* The next step before the doors, as a band in NexPoint Blue (Will, 14 Oct; plan 110: one account, four areas) */
   .portal-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(18px, 3vw, 40px); margin: 0 0 clamp(28px, 4vh, 44px); padding: clamp(22px, 2.6vw, 30px) clamp(22px, 3vw, 36px); background: var(--np-blue); color: #fff; border-radius: 6px; text-decoration: none; box-shadow: 0 10px 30px rgba(0, 92, 200, 0.18); transition: background var(--duration) var(--ease), box-shadow var(--duration) var(--ease), transform var(--duration) var(--ease); }
   .portal-step:hover { background: var(--np-blue-hover); box-shadow: 0 16px 40px rgba(0, 92, 200, 0.26); transform: translateY(-2px); }
   .portal-step__text { display: flex; flex-direction: column; gap: 6px; }
@@ -1141,6 +1160,10 @@
     html.js-motion .focus-item.enter .shot img { transform: none; }
   }
 </style>
+<!-- The account box's own styles (plan 110): the sign-in box, the questionnaire and the
+     invitation box open over this page, drawn by assets/hub-account.js. After this page's
+     styles, so the box looks exactly as it does on the hubs. -->
+<link rel="stylesheet" href="hub/assets/account.css?v=20261215-oneaccount" />
 <!-- The globe-to-film reveal is switched on here, before the hero paints, so the
      film never flashes ahead of the globe. The reveal itself is driven by scroll
      (see the hero script). Without this class (reduced motion, or no script)
@@ -1151,8 +1174,10 @@
 <!-- No flash of the wrong account state (Will, 30 October 2026): the header's account
      slot waits, hidden, until the account check has answered (assets/hub-account.js clears
      data-np-checking then). It is set here, before the header is drawn, because the module
-     arrives after the first paint; the timer is the fallback for a module that never does. -->
-<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000);</script>
+     arrives after the first paint; the timer is the fallback for a module that never does.
+     A visitor this browser last saw signed in (the np_chip label the module remembers) is
+     laid out signed in from the start, so the hero's account button does not swap. -->
+<script>document.body.setAttribute('data-np-checking', ''); setTimeout(function () { document.body.removeAttribute('data-np-checking'); }, 3000); try { if (localStorage.getItem('np_chip')) document.body.setAttribute('data-np-signed-in', ''); } catch (e) {}</script>
 
 <!-- ───── Navbar ───── -->
 <header class="navbar">
@@ -1161,7 +1186,7 @@
       <img src="assets/nexpoint-logo-156.png" alt="NexPoint" width="52" height="52" />
     </a>
     <div class="navbar__links">
-      <a href="#hub"       class="navbar__link" data-nav="hub">The Global Portal</a>
+      <a href="#areas"     class="navbar__link" data-nav="areas">The four areas</a>
       <a href="#how"       class="navbar__link" data-nav="how">How it works</a>
       <a href="#who"       class="navbar__link" data-nav="who">Who it is for</a>
       <a href="#expertise" class="navbar__link" data-nav="expertise">Why NexPoint</a>
@@ -1171,7 +1196,7 @@
       <button class="btn btn--outline" data-nav="book">Talk to the desk</button>
       <!-- the signed-out controls are drawn from the start, so the links beside them
            are already where they will stay; the account module redraws the slot -->
-      <span data-np-account-slot><a href="/hub/?signin=1" data-np-signin>Sign in</a> <a class="btn btn-primary" href="/hub/?join=1" data-np-join>Create your hub account</a></span>
+      <span data-np-account-slot data-np-links><a href="/?signin=1" data-np-signin>Sign in</a> <a class="btn btn-primary" href="/?join=1" data-np-join><span>Create <span class="np-long">your NexPoint </span>account</span></a></span>
       <!-- A visitor this browser last saw signed in gets their chip drawn now, before
            the first paint, from the label assets/hub-account.js remembers: the chip and the
            signed-out controls are different widths, so drawing it only once the account
@@ -1185,13 +1210,13 @@
     </div>
   </nav>
   <div class="navbar__menu" id="navMenu">
-    <a href="#hub"       data-nav="hub">The Global Portal</a>
+    <a href="#areas"     data-nav="areas">The four areas</a>
     <a href="#how"       data-nav="how">How it works</a>
     <a href="#who"       data-nav="who">Who it is for</a>
     <a href="#expertise" data-nav="expertise">Why NexPoint</a>
     <a href="#services"  data-nav="services">Consultancy</a>
     <a href="#book"      data-nav="book">Talk to the desk</a>
-    <a href="/hub/">Enter the Global Portal</a>
+    <a href="#doors"     data-nav="doors">Explore the four areas</a>
   </div>
 </header>
 
@@ -1213,16 +1238,22 @@
         The commercial bridge for <span class="accent">Orthotics &amp; Prosthetics</span> worldwide.
       </h1>
       <p class="hero__sub">
-        Introductions across the O&amp;P industry, person to person, wherever one company has what another needs. The Global Portal is where the whole network sees what is being offered and sought.
+        Introductions across the O&amp;P industry, person to person, wherever one company has what another needs. On NexPoint, the whole network sees what is being offered and sought.
       </p>
       <div class="hero__ctas">
-        <a class="btn btn--primary-lg" href="https://nexpoint.co.uk/hub/">
-          Enter the Global Portal
+        <a class="btn btn--primary-lg" href="#areas" data-nav="areas">
+          Explore the four areas
           <span class="material-symbols-outlined" style="font-size:18px;">arrow_forward</span>
         </a>
-        <a class="btn btn--ghost-lg" href="https://nexpoint.co.uk/hub/?join=1">Create your hub account</a>
+        <span class="np-either">
+          <a class="btn btn--ghost-lg np-stranger" href="/?join=1" data-np-open-join>Create your NexPoint account</a>
+          <a class="btn btn--ghost-lg np-holder" href="https://nexpoint.co.uk/hub/account/">Go to your account</a>
+        </span>
       </div>
-      <p class="hero__hint">Free, and it takes two minutes. One account opens every hub.</p>
+      <div class="np-either">
+        <p class="hero__hint np-stranger">Free, and it takes two minutes. One account opens all four areas.</p>
+        <p class="hero__hint np-holder">Your requests, introductions and listings, on your account page.</p>
+      </div>
     </div>
 
     <!-- The globe gives way to the film (Will, 13 October 2026; the hub door's
@@ -1233,7 +1264,7 @@
          script: the film alone. -->
     <div class="hero-reveal" id="film">
       <figure class="film__frame hero-film">
-        <video class="film__video" id="heroFilm" data-film-tags="home" preload="metadata" playsinline poster="https://nexpoint.co.uk/assets/video/nexpoint-home-film-poster.jpg?v=2" aria-label="NexPoint in two minutes: who we are, the match, the one-to-one service and the Global Portal, with captions">
+        <video class="film__video" id="heroFilm" data-film-tags="home" preload="metadata" playsinline poster="https://nexpoint.co.uk/assets/video/nexpoint-home-film-poster.jpg?v=2" aria-label="NexPoint in two minutes: who we are, the match, the one-to-one service and the four areas, with captions">
           <source src="https://nexpoint.co.uk/assets/video/nexpoint-home-film.mp4?v=2" type="video/mp4">
           Your browser cannot play this film. <a href="https://nexpoint.co.uk/assets/video/nexpoint-home-film.mp4?v=2">Download it instead</a>.
         </video>
@@ -1272,27 +1303,27 @@
   </div>
 </section>
 
-<!-- ───── The Global Portal: four doors ───── -->
-<section id="hub" class="section">
+<!-- ───── The four areas: four doors ───── -->
+<section id="areas" class="section">
   <div class="container">
     <div class="sec-head enter enter--up">
-      <span class="eyebrow">The Global Portal</span>
+      <span class="eyebrow">The four areas</span>
       <h2 class="h2">Four areas on one trusted network.</h2>
       <p class="lede" style="margin-top:20px;">
-        Each one is a door into a different part of the network. Together they are the Global Portal: one free account opens all four, and the NexPoint desk reviews every listing and opportunity before it appears.
+        Each one is a door into a different part of the network. One free NexPoint account opens all four, and the NexPoint desk reviews every listing and opportunity before it appears.
       </p>
     </div>
 
-    <a class="portal-step enter enter--up" href="https://nexpoint.co.uk/hub/">
+    <a class="portal-step enter enter--up" href="#doors" data-nav="doors">
       <span class="portal-step__text">
         <span class="portal-step__kicker">Start here</span>
-        <strong>The Global Portal, explained in a short film.</strong>
-        <span class="portal-step__sub">What it is, how an introduction happens, and where each area fits. Then pick your door.</span>
+        <strong>One NexPoint account opens all four areas.</strong>
+        <span class="portal-step__sub">Pick the area you need below. Sign in or create your account there, in about two minutes, and you stay where you meant to go.</span>
       </span>
-      <span class="portal-step__cta">See how the Global Portal works <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
+      <span class="portal-step__cta">Explore the four areas <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
     </a>
 
-    <!-- The four doors carry the Global Portal's own words, buttons and destinations
+    <!-- The four doors carried the old Global Portal page's own words, buttons and destinations
          (Will, 1 December 2026: "identical, and they should go to the exact same places").
          A door that is Coming soon is not a link: its button is the way in. -->
     <div class="doors" id="doors">
@@ -1368,12 +1399,18 @@
     <div class="cta-banner">
       <div class="cta-banner__text">
         <span class="material-symbols-outlined">arrow_outward</span>
-        <span>Every hub needs a free account, and it takes two minutes.</span>
+        <span>One free NexPoint account opens all four areas, and it takes two minutes.</span>
       </div>
-      <a href="https://nexpoint.co.uk/hub/?join=1" class="cta-banner__link">
-        Create your hub account
-        <span class="material-symbols-outlined">arrow_forward</span>
-      </a>
+      <span class="np-either">
+        <a href="/?join=1" class="cta-banner__link np-stranger" data-np-open-join>
+          Create your NexPoint account
+          <span class="material-symbols-outlined">arrow_forward</span>
+        </a>
+        <a href="https://nexpoint.co.uk/hub/account/" class="cta-banner__link np-holder">
+          Go to your account
+          <span class="material-symbols-outlined">arrow_forward</span>
+        </a>
+      </span>
     </div>
   </div>
 </section>
@@ -1383,7 +1420,7 @@
   <div class="container">
     <div class="sec-head enter enter--up">
       <h2 class="h2">How an introduction actually happens.</h2>
-      <p class="lede" style="margin-top:20px;">The Global Portal shows you what exists. People decide who meets.</p>
+      <p class="lede" style="margin-top:20px;">NexPoint shows you what exists. People decide who meets.</p>
     </div>
 
     <div class="how-grid">
@@ -1414,8 +1451,8 @@
         <span class="material-symbols-outlined">arrow_outward</span>
         <span>Ready to ask the network? Sign in to find 3D print or milled capacity, or to offer yours.</span>
       </div>
-      <a href="https://nexpoint.co.uk/hub/" class="cta-banner__link">
-        Enter the Global Portal
+      <a href="#areas" class="cta-banner__link" data-nav="areas">
+        Explore the four areas
         <span class="material-symbols-outlined">arrow_forward</span>
       </a>
     </div>
@@ -1428,7 +1465,7 @@
     <div class="sec-head enter enter--up">
       <h2 class="h2">Built for both sides of the industry.</h2>
       <p class="lede" style="margin-top:20px;">
-        Every company on the portal is offering something, seeking something, or both. Companies that are looking never pay. Providers pay to list, and we review every listing before it appears.
+        Every company on NexPoint is offering something, seeking something, or both. Companies that are looking never pay. Providers pay to list, and we review every listing before it appears.
       </p>
     </div>
 
@@ -1442,7 +1479,7 @@
           <li><span class="material-symbols-outlined" aria-hidden="true">warehouse</span>A lab outsourcing its manufacturing without giving up its brand or its standard</li>
           <li><span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>A company looking for a product, a partner, or a business to acquire</li>
         </ul>
-        <a class="btn btn--primary" href="https://nexpoint.co.uk/hub/">Find what you need <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></a>
+        <a class="btn btn--primary" href="#areas" data-nav="areas">Find what you need <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></a>
       </div>
       <div class="who-col who-col--offer enter enter--right">
         <span class="who-col__icon material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>
@@ -1453,7 +1490,7 @@
           <li><span class="material-symbols-outlined" aria-hidden="true">science</span>A product, material or technology proven at home and ready for new territories</li>
           <li><span class="material-symbols-outlined" aria-hidden="true">storefront</span>A business its owner is ready to sell, or a partnership to form</li>
         </ul>
-        <a class="btn btn--primary" href="https://nexpoint.co.uk/hub/?join=1">List what you offer <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></a>
+        <a class="btn btn--primary" href="#areas" data-nav="areas">List what you offer <span class="material-symbols-outlined" style="font-size:16px;">arrow_forward</span></a>
       </div>
     </div>
 
@@ -1467,7 +1504,7 @@
       <span class="eyebrow">The industry</span>
       <h2 class="h2">From the clinic to the finished device.</h2>
       <p class="lede" style="margin-top:20px;">
-        Every company on the portal sits somewhere on this line: the clinic that scans the patient, the lab that prints or mills the device, the supplier of the material, the hands that finish it. NexPoint knows who is where, and makes the introductions between them.
+        Every company on NexPoint sits somewhere on this line: the clinic that scans the patient, the lab that prints or mills the device, the supplier of the material, the hands that finish it. NexPoint knows who is where, and makes the introductions between them.
       </p>
     </div>
     <div class="focus__strip">
@@ -1547,7 +1584,7 @@
         <article class="why-item enter enter--up" style="--d:160ms;">
           <div class="why-item__num">03</div>
           <div>
-            <h4>Nothing is bought on the portal</h4>
+            <h4>Nothing is bought on NexPoint</h4>
             <p>Orders, files and payments move directly between the two companies. We are never a party to the deal, and the customer stays yours.</p>
           </div>
         </article>
@@ -1581,7 +1618,7 @@
       <span class="eyebrow">Consultancy</span>
       <h2 class="h2">Two services for when you want us working for you one to one.</h2>
       <p class="lede" style="margin-top:20px;">
-        Most of what we do runs through the Global Portal. When a company wants NexPoint as its own sales and marketing effort in a territory, or a search for partners, acquisitions or joint ventures, that is consultancy: a fixed-term engagement, then a share of the business that follows.
+        Most of what we do runs through the four areas. When a company wants NexPoint as its own sales and marketing effort in a territory, or a search for partners, acquisitions or joint ventures, that is consultancy: a fixed-term engagement, then a share of the business that follows.
       </p>
     </div>
 
@@ -1678,14 +1715,17 @@
   <div class="container">
     <div class="hubteaser">
       <div class="enter enter--left">
-        <span class="eyebrow">The Global Portal</span>
+        <span class="eyebrow">The four areas</span>
         <h2 class="hubteaser__line">Four areas, one account.</h2>
         <div class="hero__ctas">
-          <a class="btn btn--primary-lg" href="https://nexpoint.co.uk/hub/">
-            Enter the Global Portal
+          <a class="btn btn--primary-lg" href="#areas" data-nav="areas">
+            Explore the four areas
             <span class="material-symbols-outlined" style="font-size:18px;">arrow_forward</span>
           </a>
-          <a class="btn btn--ghost-lg" href="https://nexpoint.co.uk/hub/?join=1">Create your hub account</a>
+          <span class="np-either">
+            <a class="btn btn--ghost-lg np-stranger" href="/?join=1" data-np-open-join>Create your NexPoint account</a>
+            <a class="btn btn--ghost-lg np-holder" href="https://nexpoint.co.uk/hub/account/">Go to your account</a>
+          </span>
         </div>
       </div>
     </div>
@@ -1739,7 +1779,10 @@
     <div class="footer__col">
       <h5>Explore</h5>
       <ul>
-        <li><a href="/hub/">The Global Portal</a></li>
+        <li><a href="#areas" data-nav="areas">3D Print Hub</a></li>
+        <li><a href="#areas" data-nav="areas">Mill Hub</a></li>
+        <li><a href="#areas" data-nav="areas">Opportunities Board</a></li>
+        <li><a href="#areas" data-nav="areas">Education</a></li>
         <li><a href="#how" data-nav="how">How an introduction happens</a></li>
         <li><a href="#who" data-nav="who">Who it is for</a></li>
         <li><a href="#expertise" data-nav="expertise">Why NexPoint</a></li>
@@ -1773,14 +1816,27 @@
   </div>
 </footer>
 
-<!-- The hub's account module (plan 055): fills the header's account slot. On
-     the main site the signed-out controls are plain links to the hub door,
-     so no sign-in box or questionnaire is loaded here. Both modules are deferred:
-     the page's own script below must run before the first paint, since it pins
-     the hero, and a module the browser has to fetch or recheck would hold it back
-     while the page painted unpinned (30 October 2026). -->
-<script>window.NP_ACCOUNT_LINKS = { signin: '/hub/?signin=1&return=' + encodeURIComponent(location.href), join: '/hub/?join=1' };</script>
-<script src="assets/hub-account.js?v=20261215-cardwords" defer></script>
+<!-- The account module (plan 055; plan 110): fills the header's account slot, and
+     opens the sign-in box, the questionnaire and the invitation box over this page,
+     so a visitor who signs in here stays here. ?signin=1, ?join=1 and ?join=<token>
+     in the address open the same boxes. Both modules are deferred: the page's own
+     script below must run before the first paint, since it pins the hero, and a
+     module the browser has to fetch or recheck would hold it back while the page
+     painted unpinned (30 October 2026). -->
+<script src="assets/hub-account.js?v=20261215-oneaccount" defer></script>
+<script>
+  /* Create your NexPoint account, wherever this page offers it (plan 110): the
+     questionnaire opens over this page. A click before the account module has
+     arrived follows the link (/?join=1), which opens the same questionnaire. */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-np-open-join]') : null;
+    if (!a || !window.NPAccount || !NPAccount.openQuestionnaire) return;
+    e.preventDefault();
+    /* Signed in already: no second account (code review, plan 110). */
+    if (NPAccount.user) { location.href = '/hub/account/'; return; }
+    NPAccount.openQuestionnaire({});
+  });
+</script>
 <script src="hub/assets/world-map.js" defer></script>
 <script>
 (function () {
@@ -1904,7 +1960,7 @@
   })();
 
   const navLinks = Array.from(document.querySelectorAll('.navbar__link'));
-  const SECTIONS = ['top','hub','how','who','expertise','services','network','hub-teaser','book'];
+  const SECTIONS = ['top','areas','how','who','expertise','services','network','hub-teaser','book'];
   const visible = new Map();
   const navObserver = new IntersectionObserver((entries) => {
     entries.forEach(en => visible.set(en.target.id, en.intersectionRatio));
@@ -2124,7 +2180,7 @@
     const TILT = 0.36; /* tipped to face the north, where thirteen of the sixteen points are */
     const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
 
-    /* the land mask, the Global Portal's own (hub/assets/portal.js), carried here so both globes draw the same Earth */
+    /* the land mask, as hub/assets/world-map.js carries it, so the globe and the map draw the same Earth */
     const LAND_STEP = 1.2, LAND_COLS = 300, LAND_ROWS = 118, LAND_LAT_TOP = 84;
     const LAND = [
       [[117,127]],
@@ -2262,8 +2318,9 @@
        constant pulsing. Later the same day he chose two refinements: light falls from the top left (that
        side of the sphere and its land brighter, the far side darker), and each journey leaves a faint line
        behind for a few seconds, so a network builds up as the globe turns.
-       The streak rule of 30 November 2026 is kept (arcFits, below). The home page and
-       hub/assets/portal.js draw the same globe: keep the two copies in step. */
+       The streak rule of 30 November 2026 is kept (arcFits, below). The land mask above is
+       the one hub/assets/world-map.js draws from: keep the two copies in step (check/sweep.mjs
+       holds them to it; portal.js drew this globe too until plan 110 retired its page). */
     const look = { row: 1.9, dotR: 0.0068, sphere: ['rgba(40,78,130,0.75)', 'rgba(5,10,20,0.35)'],
       land: [61, 142, 235], landA: [0.10, 0.95], arc: [139, 197, 63], arcA: 0.95, point: [139, 197, 63], ring: [139, 197, 63] };
     const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';

@@ -26,14 +26,14 @@ const posted = (page, path, ms = 30000) => page.waitForResponse((r) => r.url() =
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 /* signIn() opens the sign-in box when its window is not yet signed in. A
-   confirmation or reset link signs the window in by itself, and then the
-   door never opens the box (portal.js openDoorSignIn), so first ask the
-   live site whether this window is signed in already. signIn() still proves
+   confirmation or reset link signs the window in by itself, and then
+   ?signin=1 never opens the box (hub-account.js openFromSignin), so first
+   ask the live site whether this window is signed in already. signIn() still proves
    it is the ZZ account before anything else happens. */
 async function signInHere(ctx, role, account) {
   const w = await windowFor(ctx, role);
   if (!w.proved && !w.signedIn) {
-    if (!/nexpoint\.co\.uk/.test(w.page.url())) await go(w.page, `${APEX}/hub/`);
+    if (!/nexpoint\.co\.uk/.test(w.page.url())) await go(w.page, `${APEX}/`);
     const me = await whoAmI(w.page);
     if (me && me.signed_in === true) w.signedIn = true;
   }
@@ -43,8 +43,8 @@ async function signInHere(ctx, role, account) {
    get: the name chip, or the box's error line. */
 async function trySignIn(ctx, role, email, password) {
   const w = ctx.lastWindow = await windowFor(ctx, role, { fresh: true });
-  await go(w.page, `${APEX}/hub/?signin=1`);
-  await w.page.locator("#signOverlay.open").waitFor({ state: "visible", timeout: 25000 });
+  await go(w.page, `${APEX}/?signin=1`);
+  await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 });
   await w.page.fill("#sEmail", email);
   await w.page.fill("#sPass", password);
   await w.page.click("#signContent button[type=submit]");
@@ -169,11 +169,13 @@ const start = [{
         }
         return `build ${v.build || "not published by the live site"}; Platform Terms ${v.termsVersion}, Host Agreement ${v.hostVersion}, Seeker Agreement ${v.seekerVersion}`;
       } },
-    { id: "pages", does: "Opens the home page, the portal door, the terms and privacy pages as a stranger",
-      shows: "Each page loads with its heading and no script errors",
+    { id: "pages", does: "Opens the home page, the terms and privacy pages, then the old Global Portal address, as a stranger",
+      shows: "Each page loads with its heading and no script errors; the old Global Portal address forwards to the home page (plan 110)",
       run: async (ctx) => {
         const w = ctx.lastWindow = await windowFor(ctx, "stranger");
-        for (const url of [`${APEX}/`, `${APEX}/hub/`, `${APEX}/hub/terms/`, `${APEX}/hub/privacy.html`]) {
+        await go(w.page, `${APEX}/hub/`);
+        await w.page.waitForURL(`${APEX}/`, { timeout: 25000 }).catch(() => differs("the old Global Portal address", w.page.url(), "forwarded to the home page"));
+        for (const url of [`${APEX}/`, `${APEX}/hub/terms/`, `${APEX}/hub/privacy.html`]) {
           await go(w.page, url);
           await w.page.locator("h1").first().waitFor({ state: "visible" }).catch(() => differs(url, "no heading showed", "the page's heading"));
           await w.page.waitForLoadState("networkidle").catch(() => {});
@@ -181,31 +183,29 @@ const start = [{
           pageErrors(w, url);
         }
       } },
-    /* Plan 102 (live 19 November 2026; portal.js signBoxForNewcomer): a
-       signed-out visitor a hub page sent to the door is told why, and offered
-       Create your hub account beside Sign in. Any other way in, the account
-       pages among them, keeps "Welcome back". */
-    { id: "wall", does: "Opens every walled page as a stranger: both hub doors, both find forms, both listing forms, the account page and its settings",
-      shows: "Sent to the sign-in box each time, with the way back kept. From a hub page the box reads \"Sign in or create your hub account\", names the hub and offers Create your hub account; from an account page it reads \"Welcome back\"",
+    /* Plan 110 (15 December 2026): a walled page never sends a stranger
+       away. It stays on its own address, its shell blurred and out of reach,
+       with the sign-in box open over it; the box names the page and offers
+       Create your NexPoint account beside Sign in. */
+    { id: "wall", does: "Opens every walled page as a stranger: both hub pages, both find forms, both listing forms, the account page and its settings",
+      shows: "Each page stays on its own address, blurred behind the sign-in box, which reads \"Sign in or create your NexPoint account\", names the page and offers Create your NexPoint account",
       run: async (ctx) => {
         const w = ctx.lastWindow = await windowFor(ctx, "stranger");
-        const hubs = { "printhub.nexpoint.co.uk": "the 3D Print Hub", "millhub.nexpoint.co.uk": "the Mill Hub", "opportunities.nexpoint.co.uk": "the Opportunities Board" };
+        const areas = { "printhub.nexpoint.co.uk": "the 3D Print Hub", "millhub.nexpoint.co.uk": "the Mill Hub", "opportunities.nexpoint.co.uk": "the Opportunities Board" };
         const odd = [];
         for (const url of WALLED) {
           await go(w.page, url);
-          await w.page.waitForURL(/\/hub\/\?signin=1/, { timeout: 25000 }).catch(() => differs(`the wall on ${url}`, w.page.url(), "/hub/?signin=1&return=…"));
-          if (!w.page.url().includes(`return=${encodeURIComponent(url)}`)) differs("the way back", w.page.url(), `return=${url}`);
-          await w.page.locator("#signOverlay.open").waitFor({ state: "visible" });
-          const hub = hubs[new URL(url).hostname] || "";
-          const title = await text(w.page, "#signTitle").catch(() => ""), offered = await w.page.locator("#signCreate").isVisible().catch(() => false);
-          if (hub) {
-            const lead = await text(w.page, "#signLead").catch(() => "");
-            if (title !== "Sign in or create your hub account" || !lead.includes(`You need a hub account to use ${hub}.`) || !offered) {
-              odd.push(`from ${url} the box reads ${JSON.stringify(title)}${offered ? "" : ", with no Create your hub account"}, expected "Sign in or create your hub account", naming ${hub}`);
-            }
-          } else if (title !== "Welcome back" || offered) {
-            odd.push(`from ${url} the box reads ${JSON.stringify(title)}${offered ? ", with Create your hub account" : ""}, expected "Welcome back" alone`);
+          await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 })
+            .catch(() => differs(`the wall on ${url}`, "no sign-in box", "the sign-in box over the page"));
+          if (w.page.url().split(/[?#]/)[0] !== url) differs(`the wall on ${url}`, `went to ${w.page.url().split("?")[0]}`, "stayed on the page");
+          if (!(await w.page.locator("body[data-np-walled]").count())) differs(`the wall on ${url}`, "the page is not blurred", "the page blurred behind the box");
+          const area = areas[new URL(url).hostname] || "your account page";
+          const title = await text(w.page, "#signTitle").catch(() => ""), lead = await text(w.page, "#signLead").catch(() => "");
+          const offered = await w.page.locator("#signCreate").isVisible().catch(() => false);
+          if (title !== "Sign in or create your NexPoint account" || !lead.includes(`You need a NexPoint account to use ${area}.`) || !offered) {
+            odd.push(`on ${url} the box reads ${JSON.stringify(title)}${offered ? "" : ", with no Create your NexPoint account"}, expected "Sign in or create your NexPoint account", naming ${area}`);
           }
+          pageErrors(w, url);
         }
         if (odd.length) throw new Soft(odd.join("; "));
       } },
@@ -222,12 +222,14 @@ const start = [{
           await see(w.page, ".board-soon h1", "The Opportunities Board opens soon.", "the board's Coming soon sign", 25000);
           await w.page.waitForTimeout(2000);
           if (new URL(w.page.url()).hostname !== "opportunities.nexpoint.co.uk") differs("the board as a stranger", w.page.url().split("?")[0], "the board's own address, with the sign");
-          if (await shows(w.page, "#signOverlay.open", 500)) differs("the board as a stranger", "the sign-in box", "the sign alone");
+          if (await shows(w.page, "#npAccountOverlay.open", 500)) differs("the board as a stranger", "the sign-in box", "the sign alone");
           pageErrors(w, `${OPPS}/`);
           return "Coming soon, on the board's own address";
         }
-        await w.page.waitForURL(/\/hub\/\?signin=1/, { timeout: 25000 }).catch(() => differs("the board as a stranger, with the sign down", w.page.url(), "/hub/?signin=1&return=…"));
-        return "the sign is down: sent to the sign-in box, as from a hub page";
+        await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 })
+          .catch(() => differs("the board as a stranger, with the sign down", "no sign-in box", "the sign-in box over the blurred board"));
+        if (new URL(w.page.url()).hostname !== "opportunities.nexpoint.co.uk") differs("the board as a stranger, with the sign down", w.page.url().split("?")[0], "the board's own address");
+        return "the sign is down: the sign-in box over the blurred board, as on a hub page";
       } },
   ],
 }];
@@ -242,12 +244,12 @@ const signingIn = {
         if (!ctx.have.host) return "the seeker only: accounts.host is not filled in";
         await signIn(ctx, "host");
       } },
-    { id: "out-in", does: "Signs out, then in again from a walled page", shows: "Back at the door; then returned to the page asked for",
+    { id: "out-in", does: "Signs out, then in again from a walled page", shows: "Signed out; the find page then shows the sign-in box over itself, and after signing in its form, on the same address",
       run: async (ctx) => {
         const w = await signIn(ctx, "seeker"), a = acct(ctx, "seeker");
         await signOut(w);
         await go(w.page, `${PRINT}/find.html`);
-        await w.page.locator("#signOverlay.open").waitFor({ state: "visible", timeout: 25000 });
+        await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 });
         await w.page.fill("#sEmail", a.email);
         await w.page.fill("#sPass", a.password);
         await w.page.click("#signContent button[type=submit]");
@@ -259,8 +261,8 @@ const signingIn = {
     { id: "wrong", does: "A wrong password, once", shows: "\"That email and password don't match an account\"",
       run: async (ctx) => {
         const w = ctx.lastWindow = await windowFor(ctx, "stranger");
-        await go(w.page, `${APEX}/hub/?signin=1`);
-        await w.page.locator("#signOverlay.open").waitFor({ state: "visible" });
+        await go(w.page, `${APEX}/?signin=1`);
+        await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible" });
         await w.page.fill("#sEmail", acct(ctx, "seeker").email);
         await w.page.fill("#sPass", `zz-wrong-${ctx.stamp}`);
         await w.page.click("#signContent button[type=submit]");
@@ -279,7 +281,7 @@ const registering = {
       shows: "No password box on the form; \"Check your inbox\"; Resend the email greyed, counting down from 2:10; once pressed, \"a new link is on its way\"",
       run: async (ctx) => {
         const n = newcomer(ctx);
-        await registerByHand(ctx, { url: `${APEX}/hub/?join=1`, what: `a new ZZ account, ${n.company}`, watchResend: true, fields: [
+        await registerByHand(ctx, { url: `${APEX}/?join=1`, what: `a new ZZ account, ${n.company}`, watchResend: true, fields: [
           ["Your name", n.name], ["Company", n.company], ["Email", n.email], ["Country", n.country], ["Town", n.town]] });
         made(ctx).registeredAt = new Date().toISOString();
         ctx.cache.newcomerStamp = stampOf(ctx);
@@ -337,8 +339,8 @@ const registering = {
         if (left > 0) { ctx.log(`  waiting ${Math.ceil(left / 1000)} seconds: a confirmation email can go again two minutes after the last`); await pause(left); }
         const asked = new Date(Date.now() - 2000).toISOString();
         const w = ctx.lastWindow = await windowFor(ctx, "stranger", { fresh: true });
-        await go(w.page, `${APEX}/hub/?signin=1`);
-        await w.page.locator("#signOverlay.open").waitFor({ state: "visible", timeout: 25000 });
+        await go(w.page, `${APEX}/?signin=1`);
+        await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 });
         await w.page.fill("#sEmail", n.email);
         const sent = posted(w.page, "/auth/reset-request");
         await w.page.getByText("Forgotten your password?").first().click();
@@ -359,7 +361,7 @@ const registering = {
         /* Kept for the next step in this run only: a link is never written to the state file. */
         const link = ctx.cache.confirmLink = await emailLink(ctx, { to: n.email, subject: "Confirm your email", part: "/hub/confirm.html", what: "the newest confirmation email" });
         const note = await choosePassword(ctx, w, link, n.password, { what: "the confirmation link", checks: true });
-        ctx.mail.expect("Your account is ready", n.email, "Your NexPoint hub account is ready");
+        ctx.mail.expect("Your account is ready", n.email, "Your NexPoint account is ready");
         if (ctx.mail.s.desk) ctx.mail.expect("Desk notice: account created", ctx.mail.s.desk, "Account created:");
         return note;
       } },
@@ -468,8 +470,8 @@ const registering = {
     { id: "reset-ask", once: true, does: "Forgotten your password? for the new account", shows: "\"Check your inbox.\"; the reset email",
       run: async (ctx) => {
         const n = reg(ctx), w = ctx.lastWindow = await windowFor(ctx, "stranger", { fresh: true });
-        await go(w.page, `${APEX}/hub/?signin=1`);
-        await w.page.locator("#signOverlay.open").waitFor({ state: "visible", timeout: 25000 });
+        await go(w.page, `${APEX}/?signin=1`);
+        await w.page.locator("#npAccountOverlay.open").waitFor({ state: "visible", timeout: 25000 });
         await w.page.fill("#sEmail", n.email);
         const sent = posted(w.page, "/auth/reset-request");
         await w.page.getByText("Forgotten your password?").first().click();

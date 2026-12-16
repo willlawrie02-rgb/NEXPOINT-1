@@ -22,6 +22,8 @@
 //   WALK_SHOTS=/some/folder   also saves a desktop and a phone picture of each
 //       terms screen there, in the real fonts (the one case that fetches them),
 //       for reading the screens before a switch. Use with WALK_ONLY=terms.
+//       With WALK_PARTS=walkWallShots it takes the blurred wall, the home
+//       page and the old addresses instead (plan 110).
 //   WALK_TERMS_DIR=/path/to/docs/terms   puts the real documents in those pictures.
 //   WALK_ORIGIN=cloudflare-pages   serves the pages the way Cloudflare Pages
 //       will (plan 053) instead of the way GitHub Pages does: .html
@@ -101,17 +103,6 @@ const has = (text, part, what) => {
    autocomplete token, one-time-code, which browsers honour and never fill
    from an address. */
 const AUTOFILL_WORDS = /url|web|site|compan|organi[sz]|business|firm|name|mail|tel|fax|phone|address|street|city|town|post|zip|country|region|state|province|county|locality|org|first|last|surname|user|login|card|cvc|cvv|csc|otp/i;
-/* The Global Portal's stage (Will, 14 October 2026): on a screen where the hero and the four
-   doors both fit, the doors sit under the hero, faint and out of reach, until the visitor
-   scrolls through the stage or presses Next. Since the doors open one at a time there
-   (8 December 2026) they are short enough that the walk's 1280 by 900 window has the stage
-   too, so a step that uses a door first scrolls to the end of the stage, as a visitor does.
-   On a page or a window without the stage it does nothing. */
-async function portalDoorsUp(page) {
-  if (!(await page.evaluate(() => document.documentElement.classList.contains("np-swap-on")))) return;
-  await page.evaluate(() => { const t = document.querySelector(".np-swap"); window.scrollTo(0, t.offsetTop + t.offsetHeight - window.innerHeight - 4); });
-  await page.waitForFunction(() => { const d = document.querySelector(".np-swap__doors"); return d && !d.inert; });
-}
 async function trapUnreachable(trap) {
   const a = await trap.evaluate((n) => ({
     right: n.getBoundingClientRect().right, tab: n.tabIndex, hidden: n.getAttribute("aria-hidden"),
@@ -867,10 +858,11 @@ const filmTagsNow = (page) => page.evaluate(() => {
 });
 async function walkFilmTags() {
   area = "The film tags (plan 088)";
-  const FILMS = [["home", `${APEX}/`], ["portal", `${APEX}/hub/`], ["print", `${PRINT}/`], ["mill", `${MILL}/`], ["opportunities", `${OPPS}/`]];
+  /* The Global Portal film left with its page (plan 110, D12). */
+  const FILMS = [["home", `${APEX}/`], ["print", `${PRINT}/`], ["mill", `${MILL}/`], ["opportunities", `${OPPS}/`]];
   for (const [key, url] of FILMS) {
-    /* The hub pages are behind the wall; the home page and the door are not. */
-    const world = newWorld(/^(home|portal)$/.test(key) ? {} : { user: USER });
+    /* The hub pages are behind the wall; the home page is not. */
+    const world = newWorld(key === "home" ? {} : { user: USER });
     const { context, page, errors } = await visit(world);
     await page.goto(url);
     await settled(page);
@@ -918,19 +910,18 @@ async function walkFilmTags() {
     await context.close();
   }
 
-  {
-    const world = newWorld({ user: USER });
-    const { context, page, errors } = await visit(world);
-    await page.goto(`${APEX}/hub/`);
-    await page.waitForSelector(".np-chip");
-    await step("an account already signed in is not asked to create one", async () => {
-      const t = (await page.evaluate(() => window.NP_FILM_TAGS.portal.tags)).filter((x) => x.label === "Create your account");
-      eq(t.length > 0, true, "the film has the tag");
-      for (const x of t) { await filmAt(page, x.from + 0.05); eq((await filmTagsNow(page)).tags.length, 0, `tags at ${x.from}`); }
-    });
-    clean(world, errors, "signed in");
+  /* The one tag kept from an account already signed in ("Create your
+     account", `strangers`) was the Global Portal film's, and left with it
+     (plan 110). No film carries such a tag now; the rule stays in
+     assets/film-tags.js for the next one. */
+  await step("no film's tags ask anyone to create an account", async () => {
+    const world = newWorld();
+    const { context, page } = await visit(world);
+    await page.goto(`${APEX}/`);
+    const all = await page.evaluate(() => Object.values(window.NP_FILM_TAGS).flatMap((f) => f.tags));
     await context.close();
-  }
+    return eq(all.filter((t) => t.strangers || /create/i.test(t.label)).length, 0, "tags for strangers");
+  });
 
   const world = newWorld();
   const { context, page, errors } = await visit(world);
@@ -952,191 +943,216 @@ async function walkFilmTags() {
 }
 
 // ================================================================ the public pages
-async function walkDoor() {
-  area = "The door (a stranger)";
-  const world = newWorld();
-  const { context, page, errors } = await visit(world);
-  await page.goto(`${APEX}/hub/`);
-  await settled(page);
-  await step("the door opens with its headline", async () => has(await page.textContent("h1"), "One trusted network.", "h1"));
-  await step("a stranger is offered Sign in and Create your hub account", async () => {
-    await page.waitForSelector("[data-np-account-slot] [data-np-join]");
-    return has(await page.textContent("[data-np-account-slot]"), "Sign in", "the header slot");
-  });
-  await step("the door reads no hub data for a stranger", async () =>
-    eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))], ["GET /auth/me"], "API calls on load"));
-  await step("Sign in opens the sign-in box", async () => {
-    await page.click("[data-np-account-slot] [data-np-signin]");
-    await page.waitForSelector("#signOverlay.open");
-    /* Plan 102 (R7-04): the door's own Sign in keeps the box as it was. */
-    eq((await page.textContent("#signTitle")).trim(), "Welcome back", "the heading");
-    eq(await page.isVisible("#signCreate"), false, "Create your hub account beside Sign in");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#signOverlay.open", { state: "detached" });
-  });
-  /* Plan 104 (R7-25): a card that took the form's place ("Check your inbox."
-     here) used to stay in the box until the page was reloaded. The form's
-     own nodes come back each time the box opens, so the eye still works. */
-  await step("the sign-in box gets its form back each time it opens, with the eye still working (plan 104)", async () => {
-    await page.click("[data-np-account-slot] [data-np-signin]");
-    await page.waitForSelector("#signOverlay.open");
-    await page.fill("#sEmail", USER.email);
-    await page.fill("#sPass", "left-behind");
-    await page.click('#signContent a:has-text("Forgotten your password?")');
-    await page.waitForSelector("#signContent .success");
-    has(await page.textContent("#signContent"), "Check your inbox.", "the card");
-    eq(apiCalls(world, "POST /auth/reset-request").map((c) => c.body), [{ email: USER.email }], "the reset asked for");
-    await page.click("#signContent .success button");
-    await page.waitForSelector("#signOverlay.open", { state: "detached" });
-    await page.click("[data-np-account-slot] [data-np-signin]");
-    await page.waitForSelector("#signOverlay.open");
-    eq(await page.locator("#signContent form").count(), 1, "forms in the box");
-    eq([await page.locator("#sEmail").count(), await page.locator("#sPass").count()], [1, 1], "the email and password boxes");
-    eq(await page.inputValue("#sEmail"), USER.email, "the email typed");
-    eq(await page.inputValue("#sPass"), "", "the password box");
-    eq((await page.textContent("#signContent")).includes("Check your inbox."), false, "the old card still in the box");
-    await page.click("#signContent .np-eye__btn");
-    eq(await page.getAttribute("#sPass", "type"), "text", "the password box after one press of the eye");
-    await page.click("#signContent .np-eye__btn");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#signOverlay.open", { state: "detached" });
-  });
-  // Plan 055: the hero's account-holder line is a button now, and ?join=1
-  // (the main site's Join our network) lands with the questionnaire open.
-  await step("the hero offers Create your hub account as a button, with Sign in underneath", async () => {
-    has(await page.textContent(".hero-join button.btn-primary"), "Create your hub account", "the button");
-    has(await page.textContent(".hero-join"), "Already have an account?", "the sign-in line");
-    eq(await page.locator(".hero-join [data-np-join]").count(), 0, "a second data-np-join");
-  });
-  // Plan 055, point 6 (Will, 13 October 2026): the globe rises and fades on
-  // load and the Global Portal film is revealed where it stood.
-  await step("the globe gives way to the film: the film stands in the hero with one play button", async () => {
-    // 1 December 2026 (Will): the globe remade as the home page's; 3 December 2026 (Will: slightly
-    // too large next to the words): side by side with the copy 125% of the film's height, at
-    // most 560px (146% and 640px before) and never taller than the screen below the header; round
-    // and centred on the film (measured by layout, which its animations do not change)
-    const size = await page.evaluate(() => {
-      const g = document.querySelector(".hero-reveal .hero-globe"), box = document.querySelector(".hero-reveal");
-      // 2 December 2026 (Will): on the stage the hero sits above centre, and the globe gives up the
-      // room the stage holds back under the hero (--np-up), so it stays inside the stage
-      const stage = document.querySelector(".np-swap__stage"), hero = document.querySelector(".np-swap__hero .hub-hero");
-      const swap = document.documentElement.classList.contains("np-swap-on");
-      const up = swap ? parseFloat(stage.style.getPropertyValue("--np-up")) || 0 : 0;
-      // off the stage (a short window) the hero's own padding is smaller than portal.css's, and the
-      // globe gives up twice the difference
-      const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v)), vh = window.innerHeight / 100;
-      const less = swap ? 0 : clamp(56, 8 * vh, 96) - clamp(40, 5.5 * vh, 72);
-      const want = window.innerWidth >= 961 ? Math.min(box.offsetHeight * 1.25, 560, window.innerHeight - 150 - up - 2 * less) : Math.min(box.offsetHeight, 520);
-      const st = stage.getBoundingClientRect(), hr = hero.getBoundingClientRect(), over = hr.top - st.top, under = st.bottom - hr.bottom;
-      // its layout corner sits on the film's centre and it is drawn back by half its own size (the
-      // translate property, so the animations' transform stacks on top)
-      return { round: Math.abs(g.offsetWidth - g.offsetHeight) <= 1, sized: Math.abs(g.offsetHeight - want) <= 1.5,
-        centred: Math.abs(g.offsetLeft - box.offsetWidth / 2) <= 1.5 && Math.abs(g.offsetTop - box.offsetHeight / 2) <= 1.5 &&
-          getComputedStyle(g).translate.replace(/\s+/g, " ") === "-50% -50%",
-        lifted: !swap || (up > 0 && over >= 11 && Math.abs(under - over - up) <= 2) };
+/* Plan 110 (15 December 2026): the Global Portal page is gone. Its address
+   forwards with what it asked for, so old emails and links still land, and a
+   return address is followed only to a NexPoint page over https. The home
+   page opens the boxes the door used to. The desk form and the Education list
+   that lived on the door are walked where they are now: Talk to the desk on a
+   hub page, and the Education list the account page opens. */
+async function walkOldAddresses() {
+  area = "The old addresses forward (plan 110)";
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    /* A real page there, so a navigation would land (the catch-all's 204
+       would leave the browser where it was and hide one). */
+    let foreign = 0;
+    await context.route("https://evil.example/**", (route) => { foreign++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>elsewhere</p>" }); });
+    const navs = [];
+    page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navs.push(r.url()); });
+    const forwards = async (from, want, what) => {
+      navs.length = 0;
+      await page.goto(from);
+      await until(() => navs.length >= 2, `the forward from ${from}`);
+      await settled(page);
+      return eq(navs[1], want, what);
+    };
+    await step("the old Global Portal address goes to the home page", async () => {
+      await forwards(`${APEX}/hub/`, `${APEX}/`, "where it went");
+      return eq(await page.locator("h1.hero__title").count(), 1, "the home page's headline");
     });
-    eq([size.round, size.sized, size.centred], [true, true, true], "the globe round, at its size, centred on the film");
-    eq(size.lifted, true, "on the stage the hero sits above centre by half the room held back, clear of the top bar");
-    await page.waitForFunction(() => {
-      const g = document.querySelector(".hero-reveal .hero-globe");
-      return g && getComputedStyle(g).visibility === "hidden";
+    await step("the old address is noindex, with its canonical at the home page, and loads no account module", async () => {
+      const html = readFileSync(join(ROOT, "hub", "index.html"), "utf8");
+      has(html, '<meta name="robots" content="noindex">', "the robots line");
+      has(html, '<link rel="canonical" href="https://nexpoint.co.uk/">', "the canonical");
+      return eq(/hub-account\.js|portal\.js|portal\.css/.test(html.replace(/<!--[\s\S]*?-->/g, "")), false, "the account module or the portal files");
     });
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".hero-reveal .hero-film")).opacity === "1");
-    const got = await page.evaluate(() => {
-      const film = document.querySelector(".hero-reveal .hero-film"), v = document.getElementById("heroFilm");
-      const r = film.getBoundingClientRect();
-      return { opacity: getComputedStyle(film).opacity, ratio: Math.round(r.width / r.height * 100) / 100, controls: v.controls,
-        play: getComputedStyle(document.getElementById("heroFilmPlay")).display !== "none",
-        elsewhere: document.querySelectorAll("#how video").length, films: document.querySelectorAll("video").length };
+    await step("?signin=1 goes to the home page with its sign-in box open, once, and the mark leaves the address", async () => {
+      await forwards(`${APEX}/hub/?signin=1`, `${APEX}/?signin=1`, "where it went");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq((await page.textContent("#signTitle")).trim(), "Welcome back", "the heading");
+      eq(await page.isVisible("#signCreate"), false, "Create your NexPoint account beside Sign in");
+      await page.waitForFunction(() => !location.search.includes("signin"));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+      await page.waitForTimeout(400);
+      return eq(await page.isVisible("#npAccountOverlay.open"), false, "the box, closed and not opened again");
     });
-    eq([got.opacity, got.controls, got.play, got.elsewhere, got.films], ["1", false, true, 0, 1], "film opacity, controls, play button, films under How, films on the page");
-    eq(got.ratio > 1.7 && got.ratio < 1.85, true, "the frame is 16 by 9");
-  });
-  await step("Play the film starts it and hands over to the browser's controls", async () => {
-    await page.click("#heroFilmPlay");
-    await page.waitForSelector(".hero-film.is-playing");
-    eq(await page.evaluate(() => document.getElementById("heroFilm").controls), true, "controls after play");
-    eq(await page.evaluate(() => getComputedStyle(document.getElementById("heroFilmPlay")).display), "none", "the play button");
-    await page.evaluate(() => document.getElementById("heroFilm").pause());
-  });
-  await step("?join=1 opens the create-account box for a stranger", async () => {
-    await page.goto(`${APEX}/hub/?join=1`);
-    await page.waitForSelector('form[data-np-step="1"]');
-    await page.keyboard.press("Escape");
-    await page.goto(`${APEX}/hub/`);
+    await step("?join=1 goes to the home page with Create your NexPoint account open", async () => {
+      await forwards(`${APEX}/hub/?join=1`, `${APEX}/?join=1`, "where it went");
+      await page.waitForSelector('#npAccountOverlay.open form[data-np-step="1"]');
+      await page.keyboard.press("Escape");
+      return true;
+    });
+    await step("?join=<invitation> goes to the home page with the token, which reads the invitation there", async () => {
+      await forwards(`${APEX}/hub/?join=${JOIN_TOKEN}`, `${APEX}/?join=${JOIN_TOKEN}`, "where it went");
+      await until(() => apiCalls(world, "POST /auth/portal-invite").length === 1, "the invitation being read");
+      eq(apiCalls(world, "POST /auth/portal-invite")[0].body, { token: JOIN_TOKEN }, "the read");
+      await page.waitForSelector('#npAccountOverlay.open form[data-np-step="1"]');
+      await page.keyboard.press("Escape");
+      return true;
+    });
+    await step("?signin=1 with a return goes to that page with its sign-in box open there", async () => {
+      await forwards(`${APEX}/hub/?signin=1&return=${encodeURIComponent(`${PRINT}/find.html`)}`, `${PRINT}/find.html?signin=1`, "where it went");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq((await page.textContent("#signTitle")).trim(), "Sign in or create your NexPoint account", "the wall's heading");
+      await page.waitForFunction(() => !location.search.includes("signin"));
+      return eq(page.url(), `${PRINT}/find.html`, "the address once the box is open");
+    });
+    for (const ret of ["https://evil.example/phish", "javascript:alert(document.cookie)", "data:text/html,<script>alert(1)</script>",
+      "http://printhub.nexpoint.co.uk/find.html", "//evil.example/x", "https://nexpoint.co.uk.evil.example/", "https://nexpoint.co.uk@evil.example/"]) {
+      await step(`a hostile return (${ret.slice(0, 40)}) is not followed: the home page's sign-in box instead`, async () => {
+        await forwards(`${APEX}/hub/?signin=1&return=${encodeURIComponent(ret)}`, `${APEX}/?signin=1`, "where it went");
+        await page.waitForSelector("#npAccountOverlay.open #signTitle");
+        eq(foreign, 0, "requests to the other site");
+        await page.keyboard.press("Escape");
+        return true;
+      });
+    }
+    await step("the older /portal/ address goes to the home page", async () =>
+      forwards(`${APEX}/portal/`, `${APEX}/`, "where it went"));
+    clean(world, errors, "the old addresses");
+    await context.close();
+  }
+
+  area = "The sign-in box on the home page (plan 110)";
+  {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/`);
     await settled(page);
-  });
+    await step("the home page reads no hub data for a stranger", async () =>
+      eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))], ["GET /auth/me"], "API calls on load"));
+    await step("Sign in opens the account module's box over the home page, as it was: Welcome back, one button", async () => {
+      await page.click("[data-np-account-slot] [data-np-signin]");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq(page.url(), `${APEX}/`, "the address");
+      eq((await page.textContent("#signTitle")).trim(), "Welcome back", "the heading");
+      eq(await page.isVisible("#signCreate"), false, "Create your NexPoint account beside Sign in");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+      return true;
+    });
+    /* Plan 104 (R7-25): a card that took the form's place ("Check your inbox."
+       here) used to stay in the box until the page was reloaded. The box draws
+       its form afresh each time it opens, with the address typed kept, so the
+       eye still works. Plan 110: the reset carries the page it was asked from. */
+    await step("the sign-in box gets its form back each time it opens, with the eye still working (plan 104)", async () => {
+      await page.click("[data-np-account-slot] [data-np-signin]");
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      await page.fill("#sEmail", USER.email);
+      await page.fill("#sPass", "left-behind");
+      await page.click('#signContent a:has-text("Forgotten your password?")');
+      await page.waitForSelector("#npAccountContent .success");
+      has(await page.textContent("#npAccountContent"), "Check your inbox.", "the card");
+      eq(apiCalls(world, "POST /auth/reset-request").map((c) => c.body), [{ email: USER.email, return_to: `${APEX}/` }], "the reset asked for, with the page");
+      await page.click("#npAccountContent .success button");
+      await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+      await page.click("[data-np-account-slot] [data-np-signin]");
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      eq(await page.locator("#signContent form").count(), 1, "forms in the box");
+      eq([await page.locator("#sEmail").count(), await page.locator("#sPass").count()], [1, 1], "the email and password boxes");
+      eq(await page.inputValue("#sEmail"), USER.email, "the email typed");
+      eq(await page.inputValue("#sPass"), "", "the password box");
+      eq((await page.textContent("#npAccountContent")).includes("Check your inbox."), false, "the old card still in the box");
+      await page.click("#signContent .np-eye__btn");
+      eq(await page.getAttribute("#sPass", "type"), "text", "the password box after one press of the eye");
+      await page.click("#signContent .np-eye__btn");
+      await page.keyboard.press("Escape");
+      return true;
+    });
+    await step("signing in on the home page stays on the home page, with the name in the header", async () => {
+      await page.click("[data-np-account-slot] [data-np-signin]");
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      await page.fill("#sEmail", USER.email);
+      await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await page.waitForSelector(".np-chip__name");
+      eq(page.url(), `${APEX}/`, "the address");
+      return has(await page.textContent(".np-chip__name"), "Walk Tester", "the chip");
+    });
+    clean(world, errors, "the home page's box");
+    await context.close();
+  }
 
-  // --- the desk form
-  const fillDesk = async () => {
-    await page.click("text=Talk to the desk");
-    await page.waitForSelector("#introOverlay.open form");
-    await page.fill("#iName", "Walk Tester");
-    await page.fill("#iCompany", "ZZ Walk Test Ltd");
-    await page.fill("#iEmail", "walk@example.com");
-    await page.fill("#iNotes", "The scripted walk. Please ignore.");
-  };
-  await step("the desk form sends one request, with its trap field empty", async () => {
-    await fillDesk();
-    await page.click("#introContent button[type=submit]");
-    await page.waitForSelector("#introContent .success");
-    has(await page.textContent("#introContent .success"), "Received, in confidence.", "the success card");
-    const sent = apiCalls(world, "POST /requests");
-    eq(sent.length, 1, "requests sent");
-    const b = sent[0].body;
-    eq([b.side, b.brief_ref, b.company, b.contact_name, b.email, b.company_url],
-      ["request_intro", "THE PORTAL", "ZZ Walk Test Ltd", "Walk Tester", "walk@example.com", ""], "the request body");
-    has(b.payload.notes, "scripted walk", "the notes");
-    await page.click("#introContent .success button");
-  });
-  await step("the desk form has a trap field no person can reach and no browser fills, and posts what a bot puts in it as company_url", async () => {
-    await fillDesk();
-    const trap = page.locator('#introContent [name="np_check"]');
-    eq(await trap.count(), 1, "trap fields");
-    await trapUnreachable(trap);
-    await trap.evaluate((n) => { n.value = "https://spam.example"; });
-    await page.click("#introContent button[type=submit]");
-    await page.waitForSelector("#introContent .success");
-    eq(apiCalls(world, "POST /requests").pop().body.company_url, "https://spam.example", "the posted trap value");
-    await page.click("#introContent .success button");
-  });
-  await step("a request the worker refuses says so and gives the button back", async () => {
-    world.api["POST /requests"] = () => [500, { error: "server_error" }];
-    await fillDesk();
-    await page.click("#introContent button[type=submit]");
-    await page.waitForSelector("#introContent .form-error");
-    has(await page.textContent("#introContent .form-error"), "That did not go through.", "the failure line");
-    eq(await page.isDisabled("#introContent button[type=submit]"), false, "the button is disabled");
-    delete world.api["POST /requests"];
-    await page.keyboard.press("Escape");
-  });
-
-  // --- the Education list
-  await step("the Education sign-up sends name and email, nothing else", async () => {
-    await portalDoorsUp(page);
-    /* the door opens when its button is reached with the keyboard, as on the home page */
-    await page.focus('.doors button:has-text("Put me on the list")');
-    await page.click('.doors button:has-text("Put me on the list")');
-    await page.waitForSelector("#introOverlay.open form");
-    await trapUnreachable(page.locator('#introContent [name="np_check"]'));
-    await page.fill("#eName", "Walk Tester");
-    await page.fill("#eEmail", "walk@example.com");
-    await page.click("#introContent button[type=submit]");
-    await page.waitForSelector("#introContent .success");
-    has(await page.textContent("#introContent .success"), "You're on the list.", "the success card");
-    const b = apiCalls(world, "POST /requests").pop().body;
-    eq([b.hub, b.side, b.contact_name, b.email, b.company, b.company_url], ["education", "join_list", "Walk Tester", "walk@example.com", "", ""], "the request body");
-    await page.click("#introContent .success button");
-  });
-  clean(world, errors, "the door");
-  await context.close();
+  area = "Talk to the desk and the Education list (moved from the old door, plan 110)";
+  {
+    const world = newWorld({ user: USER });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${PRINT}/`);
+    await page.waitForSelector("body[data-np-open]");
+    const openDesk = async () => {
+      await page.locator('button:has-text("Talk to the desk")').first().click();
+      await page.waitForSelector("#npAccountOverlay.open [data-np-send]");
+      await page.fill("#gNotes", "The scripted walk. Please ignore.");
+    };
+    await step("Talk to the desk on a hub page opens the desk box with the account's details, and sends one message", async () => {
+      await openDesk();
+      eq((await page.textContent("#npAccountContent h2")).trim(), "Talk to the desk", "the heading");
+      eq((await page.textContent("#npAccountContent .ref")).trim(), "3D PRINT HUB", "the reference");
+      has(await page.textContent("#npAccountContent .np-confirm"), USER.email, "the account's details");
+      await page.click("#npAccountContent [data-np-send]");
+      await page.waitForSelector("#npAccountContent .success");
+      has(await page.textContent("#npAccountContent .success"), "Message sent.", "the success card");
+      const sent = apiCalls(world, "POST /requests");
+      eq(sent.length, 1, "requests sent");
+      const b = sent[0].body;
+      eq([b.side, b.brief_ref], ["request_intro", "3D PRINT HUB"], "the request");
+      has(b.payload.notes, "scripted walk", "the message");
+      await page.click("#npAccountContent .success button");
+      await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    });
+    await step("a message the worker refuses says so and gives the button back", async () => {
+      world.api["POST /requests"] = () => [500, { error: "server_error" }];
+      await openDesk();
+      await page.click("#npAccountContent [data-np-send]");
+      await page.waitForSelector("#npAccountContent [data-np-gate-err]:visible");
+      has(await page.textContent("#npAccountContent [data-np-gate-err]"), "That did not send.", "the failure line");
+      eq(await page.isDisabled("#npAccountContent [data-np-send]"), false, "the button is disabled");
+      delete world.api["POST /requests"];
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    });
+    clean(world, errors, "Talk to the desk on a hub page");
+    await context.close();
+  }
+  {
+    const world = newWorld({ user: USER });
+    const { context, page, errors } = await visit(world);
+    await page.goto(`${APEX}/hub/account/`);
+    await page.waitForSelector("body[data-np-open]");
+    await step("the Education tile on the account page opens the list, which sends name and email, nothing else", async () => {
+      await page.click('#education [data-act="education"]');
+      await page.waitForSelector("#introOverlay.open form");
+      await trapUnreachable(page.locator('#introContent [name="np_check"]'));
+      await page.fill("#eName", "Walk Tester");
+      await page.fill("#eEmail", "walk@example.com");
+      await page.click("#introContent button[type=submit]");
+      await page.waitForSelector("#introContent .success");
+      has(await page.textContent("#introContent .success"), "You're on the list.", "the success card");
+      const b = apiCalls(world, "POST /requests").pop().body;
+      eq([b.hub, b.side, b.contact_name, b.email, b.company, b.company_url], ["education", "join_list", "Walk Tester", "walk@example.com", "", ""], "the request body");
+    });
+    clean(world, errors, "the Education list");
+    await context.close();
+  }
 }
 
 async function walkRegister() {
   area = "Create an account (validation)";
   const world = newWorld();
   const { context, page, errors } = await visit(world);
-  await page.goto(`${APEX}/hub/`);
+  await page.goto(`${APEX}/`);
   await page.click("[data-np-account-slot] [data-np-join]");
   await page.waitForSelector('form[data-np-step="1"]');
   const onStep = async (n) => (await page.locator(`form[data-np-step="${n}"]`).count()) === 1;
@@ -1293,7 +1309,7 @@ async function walkRegister() {
     const resend = "#npAccountContent [data-np-resend]";
     const label = async () => (await page.textContent(resend)).trim();
     await page.clock.install();
-    await page.goto(`${APEX}/hub/`);
+    await page.goto(`${APEX}/`);
     await page.click("[data-np-account-slot] [data-np-join]");
     await page.waitForSelector('form[data-np-step="1"]');
     await page.fill("#qName", "Walk Tester"); await page.fill("#qCompany", "ZZ Walk Test Ltd"); await page.fill("#qEmail", "walk@example.com");
@@ -1362,7 +1378,7 @@ async function walkRegister() {
    the ordinary form; nothing blocks the sign-up. */
 const JOIN_TOKEN = "c".repeat(64);
 async function walkJoin() {
-  area = "Create an account from a portal invitation";
+  area = "Create an account from a portal invitation (on the home page since plan 110)";
   const world = newWorld();
   world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Invited Lab Ltd", email: "invited@example.com" }];
   const { context, page, errors } = await visit(world);
@@ -1376,7 +1392,7 @@ async function walkJoin() {
     await page.check("#qTerms");
     await page.waitForSelector('form[data-np-step="2"] button[type=submit]:not([disabled])');
   };
-  await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+  await page.goto(`${APEX}/?join=${JOIN_TOKEN}`);
   await step("the link opens Create account filled from the invitation", async () => {
     await page.waitForSelector('form[data-np-step="1"]');
     eq(apiCalls(world, "POST /auth/portal-invite").map((c) => c.body), [{ token: JOIN_TOKEN }], "the door's read");
@@ -1394,7 +1410,7 @@ async function walkJoin() {
     eq([b.company, b.email, b.portal_invite], ["ZZ Invited Lab (Leeds) Ltd", "invited@example.com", JOIN_TOKEN], "the register body");
   });
   await step("an invitation that ran out while the form was open is dropped, and the next press registers", async () => {
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${APEX}/?join=${JOIN_TOKEN}`);
     await page.waitForSelector('form[data-np-step="1"]');
     await toStepTwo();
     world.api["POST /auth/register"] = (w, req) => (req.body.portal_invite ? [422, { error: "invite_not_valid" }] : [200, { ok: true }]);
@@ -1411,7 +1427,7 @@ async function walkJoin() {
   for (const [what, status, error] of [["an expired", 410, "invite_expired"], ["a used", 409, "invite_used"]]) {
     await step(`${what} invitation says one line over the ordinary form`, async () => {
       world.api["POST /auth/portal-invite"] = () => [status, { error }];
-      await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+      await page.goto(`${APEX}/?join=${JOIN_TOKEN}`);
       await page.waitForSelector("[data-np-join-note]");
       has(await page.textContent("[data-np-join-note]"), "This invitation has expired. Ask NexPoint for a new one, or create your account below.", "the line");
       eq([await page.inputValue("#qCompany"), await page.inputValue("#qEmail")], ["", ""], "the two fields");
@@ -1432,7 +1448,7 @@ async function walkJoin() {
     const held = new Promise((r) => { release = r; });
     world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Invited Lab Ltd", email: "invited@example.com" }];
     await page.route("**/auth/portal-invite", async (route) => { await held; await route.fallback(); });
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${APEX}/?join=${JOIN_TOKEN}`);
     await page.click("[data-np-account-slot] [data-np-join]");
     await page.waitForSelector('form[data-np-step="1"]');
     await page.fill("#qName", "Typed Before The Answer");
@@ -1443,7 +1459,7 @@ async function walkJoin() {
   });
   await step("a link that is not a token opens the ordinary form without asking", async () => {
     const before = apiCalls(world, "POST /auth/portal-invite").length;
-    await page.goto(`${APEX}/hub/?join=not-a-token`);
+    await page.goto(`${APEX}/?join=not-a-token`);
     await page.waitForSelector('form[data-np-step="1"]');
     eq(apiCalls(world, "POST /auth/portal-invite").length, before, "reads of the invitation");
     return (await page.locator("[data-np-join-note]").count()) === 0;
@@ -1465,9 +1481,15 @@ async function walkJoinReady() {
   world.api["POST /auth/portal-invite/claim"] = (w) => { w.user = USER;
     return [200, { ok: true, member: USER, return_to: `${PRINT}/offer.html` }]; };
   const { context, page, errors } = await visit(world);
-  await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
-  await step("the link opens the password box, not Create account", async () => {
+  await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
+  /* Plan 110: the worker's link opens the invitation's own offer page, which
+     is walled; the invitation's box opens there over the blurred page, and
+     the wall's sign-in form never opens over it or in its place. */
+  await step("the link opens the password box on the offer page, not Create account and not the wall's sign-in form", async () => {
     await page.waitForSelector("form[data-np-claim]");
+    eq(new URL(page.url()).origin + new URL(page.url()).pathname, `${PRINT}/offer.html`, "the page");
+    eq(await page.evaluate(() => document.body.hasAttribute("data-np-walled")), true, "the page walled behind the box");
+    eq(await page.locator("#npAccountOverlay #signTitle").count(), 0, "the wall's sign-in form");
     has(await page.textContent("#npAccountContent"), "Your account is ready.", "the heading");
     has(await page.textContent("#npAccountContent"), "ZZ Ready Lab Ltd", "the company");
     eq(await page.inputValue("#qClaimEmail"), "ready@example.com", "the address");
@@ -1506,7 +1528,7 @@ async function walkJoinReady() {
     world.api["POST /auth/portal-invite/claim"] = () => [422, { error: "weak_password", confirmed: true,
       member: USER, return_to: `${PRINT}/offer.html` }];
     world.api["POST /auth/reset-confirm"] = (w) => { w.user = USER; return [200, { ok: true }]; };
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForSelector("#qClaimTerms");
     await page.check("#qClaimTerms");
     await page.fill("#qClaimPass", "Shells-2026!");
@@ -1522,7 +1544,7 @@ async function walkJoinReady() {
   await step("a used invitation says to sign in", async () => {
     world.user = null;
     world.api["POST /auth/portal-invite/claim"] = () => [409, { error: "invite_used" }];
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForSelector("#qClaimTerms");
     await page.check("#qClaimTerms");
     await page.fill("#qClaimPass", "Shells-2026!");
@@ -1532,11 +1554,28 @@ async function walkJoinReady() {
   });
   await step("an invitation from before accounts were made still opens Create account", async () => {
     world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Invited Lab Ltd", email: "invited@example.com", ready: false }];
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForSelector('form[data-np-step="1"]');
     return (await page.inputValue("#qCompany")) === "ZZ Invited Lab Ltd";
   });
-  clean(world, errors, "the ready-account door");
+  await step("the wall's 20 second timer never opens anything over the invitation's box", async () => {
+    world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Ready Lab Ltd",
+      email: "ready@example.com", ready: true, logo_url: null }];
+    world.user = null;
+    await page.clock.install();
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("form[data-np-claim]");
+    await page.clock.runFor(25000);
+    await page.waitForTimeout(200);
+    eq(await page.locator("form[data-np-claim]").count(), 1, "the invitation's box");
+    return eq(await page.locator("#npAccountOverlay #signTitle").count(), 0, "the wall's sign-in form");
+  });
+  await step("an old invitation link (/hub/?join=) goes to the home page and opens the same box there", async () => {
+    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.waitForSelector("form[data-np-claim]");
+    return eq(new URL(page.url()).origin + new URL(page.url()).pathname, `${APEX}/`, "the page");
+  });
+  clean(world, errors, "the ready-account box");
   await context.close();
 }
 
@@ -1547,7 +1586,7 @@ async function walkJoinSignedIn() {
     email: "ready@example.com", ready: true, logo_url: null }];
   const { context, page, errors } = await visit(world);
   await step("the page says whose invitation it is and who is signed in, and signs nobody out", async () => {
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForSelector("[data-np-switch]");
     const text = await page.textContent("#npAccountContent");
     has(text, "You are signed in to another account.", "the heading");
@@ -1564,7 +1603,7 @@ async function walkJoinSignedIn() {
     return /Sign out/.test(await page.textContent("[data-np-account-slot]"));
   });
   await step("Sign out and continue signs out and opens the password box", async () => {
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForSelector("[data-np-switch]");
     await page.click("[data-np-switch]");
     await page.waitForSelector("form[data-np-claim]");
@@ -1575,7 +1614,7 @@ async function walkJoinSignedIn() {
     world.user = USER;
     world.api["POST /auth/portal-invite"] = () => [200, { ok: true, company_name: "ZZ Walk Test Ltd",
       email: USER.email, ready: true, logo_url: null }];
-    await page.goto(`${APEX}/hub/?join=${JOIN_TOKEN}`);
+    await page.goto(`${PRINT}/offer.html?join=${JOIN_TOKEN}`);
     await page.waitForFunction(() => !new URLSearchParams(location.search).get("join"));
     await settled(page);
     eq(await page.locator("[data-np-switch], form[data-np-claim]").count(), 0, "a box");
@@ -1589,94 +1628,201 @@ const WALLED = [
   ["the 3D Print Hub", `${PRINT}/`], ["3D Print Hub: find", `${PRINT}/find.html`], ["3D Print Hub: offer", `${PRINT}/offer.html`],
   ["the Mill Hub", `${MILL}/`], ["Mill Hub: find", `${MILL}/find.html`], ["Mill Hub: offer", `${MILL}/offer.html`],
   /* The Opportunities Board left this list on 1 December 2026: its Coming soon
-     sign is for everyone, so it sends nobody to the door (walkBoardSoon). */
+     sign is for everyone, so it walls nobody (walkBoardSoon). */
   ["the account page", `${APEX}/hub/account/`],
   ["the account settings page", `${APEX}/hub/account/settings/`],
 ];
+/* The blurred wall covers the declaration page too (plan 110). */
+const WALL_PAGES = WALLED.concat([["the declaration page", `${APEX}/hub/account/declare/`]]);
+const AREA_OF = (url) => (url.startsWith(PRINT) ? "the 3D Print Hub" : url.startsWith(MILL) ? "the Mill Hub"
+  : url.startsWith(OPPS) ? "the Opportunities Board" : "your account page");
+/* What a signed-in page asks the API for once it is open, the proof that its
+   data arrives after the sign-in and not before. */
+const PAGE_DATA = (url) => (url.includes("/declare/") ? "GET /account/summary"
+  : url.includes("/settings/") ? "GET /account/profile"
+  : url.startsWith(`${APEX}/hub/account/`) ? "GET /account/summary"
+  : /\/find\.html$/.test(url) ? "GET /vocab"
+  : /\/offer\.html$/.test(url) ? "GET /listings/mine"
+  : null); // a hub's own page has no page module: nothing to load once open
+/* The wall, as the page holds it: the body walled and not open, the box a
+   child of <body> and reachable, every other child inert, hidden from
+   assistive technology and blurred, and no close button. */
+async function wallState(page) {
+  return page.evaluate(() => {
+    const b = document.body, ov = document.getElementById("npAccountOverlay");
+    const shell = [...b.children].filter((n) => n !== ov && n.tagName !== "SCRIPT");
+    const seen = shell.filter((n) => getComputedStyle(n).display !== "none");
+    const close = ov && ov.querySelector(".close");
+    return {
+      walled: b.hasAttribute("data-np-walled"), open: b.hasAttribute("data-np-open"), visible: getComputedStyle(b).visibility,
+      boxOnBody: !!ov && ov.parentElement === b && ov.classList.contains("open"),
+      boxReachable: !!ov && !ov.closest("[inert]") && ov.getAttribute("aria-hidden") !== "true",
+      shellOut: shell.length > 0 && shell.every((n) => n.inert && n.getAttribute("aria-hidden") === "true"),
+      blurred: seen.length > 0 && seen.every((n) => /blur\(/.test(getComputedStyle(n).filter)),
+      closeShown: !!close && getComputedStyle(close).display !== "none",
+    };
+  });
+}
 
+/* Plan 110 (15 December 2026): a walled page never sends a stranger away.
+   It stays on its own address and shows its shell, blurred and out of reach,
+   with the account module's sign-in box over it: "Sign in or create your
+   NexPoint account", the page named, Create your NexPoint account beside Sign
+   in, and Go to the home page as the way out. The box cannot be closed, and
+   the keyboard stays inside it. The page asks the API for nothing but who is
+   signed in, so no data reaches a stranger. Signing in lifts the wall where
+   the visitor stands, and the page loads its data then, without a reload. */
 async function walkWall() {
-  area = "The sign-in wall (a stranger)";
-  for (const [name, url] of WALLED) {
+  area = "The blurred wall (a stranger, plan 110)";
+  for (const [name, url] of WALL_PAGES) {
     const world = newWorld();
-    const { context, page } = await visit(world);
-    await step(`${name} sends a stranger to the door, with the way back`, async () => {
+    const { context, page, errors } = await visit(world);
+    await step(`${name} keeps a stranger on its own address, blurred and out of reach behind the sign-in box`, async () => {
       await page.goto(url);
-      await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/" && u.searchParams.get("signin") === "1");
-      eq(new URL(page.url()).searchParams.get("return"), url, "the return address");
-      await page.waitForSelector("#signOverlay.open");
-      /* Plan 102 (R7-04): a hub page sent this visitor, so the box says what
-         happened and offers Create your hub account beside Sign in. The
-         account page's way in keeps "Welcome back". Nothing is pressed here:
-         the next step holds the page to one API call. */
-      const hub = url.startsWith(PRINT) ? "the 3D Print Hub" : url.startsWith(MILL) ? "the Mill Hub" : url.startsWith(OPPS) ? "the Opportunities Board" : "";
-      if (hub) {
-        eq((await page.textContent("#signTitle")).trim(), "Sign in or create your hub account", "the heading");
-        eq(await page.isVisible("#signLead"), true, "the line is shown");
-        eq((await page.textContent("#signLead")).trim(),
-          `You need a hub account to use ${hub}. Sign in, or create your account in about two minutes, and you go on to the page you asked for.`, "the line");
-        eq(await page.isVisible("#signCreate"), true, "Create your hub account is shown");
-        eq((await page.textContent("#signCreate")).trim(), "Create your hub account", "the second button");
-      } else {
-        eq((await page.textContent("#signTitle")).trim(), "Welcome back", "the heading");
-        eq(await page.isVisible("#signLead"), false, "the line is shown");
-        eq(await page.isVisible("#signCreate"), false, "Create your hub account is shown");
-      }
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq(page.url(), url, "the address");
+      const s = await wallState(page);
+      eq([s.walled, s.open, s.visible, s.boxOnBody, s.boxReachable, s.shellOut, s.blurred, s.closeShown],
+        [true, false, "visible", true, true, true, true, false],
+        "walled, open, shown, the box on <body>, the box reachable, the shell inert and hidden, the shell blurred, a close button");
+      eq((await page.textContent("#signTitle")).trim(), "Sign in or create your NexPoint account", "the heading");
+      eq((await page.textContent("#signLead")).trim(), `You need a NexPoint account to use ${AREA_OF(url)}. ` +
+        "Sign in, or create your account in about two minutes, and you come straight back here.", "the line");
+      eq((await page.textContent("#signCreate")).trim(), "Create your NexPoint account", "the second button");
+      return eq(await page.$eval("#npAccountOverlay [data-np-home]", (a) => [a.textContent.trim(), a.href]),
+        ["Go to the home page", `${APEX}/`], "the way out");
     });
-    await step(`${name} asked the API for nothing but who is signed in`, async () =>
-      eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))].filter((k) => k !== "GET /auth/me"), [], "other API calls"));
+    await step(`${name}: Escape and a click beside the box leave it open, and the keyboard stays inside it`, async () => {
+      await page.keyboard.press("Escape");
+      await page.mouse.click(4, 450);
+      await page.waitForTimeout(150);
+      eq(await page.isVisible("#npAccountOverlay.open"), true, "the box");
+      const inside = [];
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press(i < 9 ? "Tab" : "Shift+Tab");
+        inside.push(await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest("#npAccountOverlay")));
+      }
+      return eq(inside.every(Boolean), true, "focus inside the box after each Tab and Shift+Tab");
+    });
+    await step(`${name} asked the API for nothing but who is signed in and read nothing from the database: no data reaches a stranger`, async () => {
+      await settled(page);
+      await page.waitForTimeout(400);
+      eq([...new Set(world.calls.map((c) => `${c.method} ${c.path}`))], ["GET /auth/me"], "API calls");
+      eq(world.reads.length, 0, "database reads");
+      return eq(await page.evaluate((e) => document.body.innerText.includes(e), USER.email), false, "the account's address on the page");
+    });
+    await step(`${name} at phone width: the box fits the screen and the page stays blurred`, async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(250);
+      const r = await page.$eval("#npAccountOverlay .modal", (m) => {
+        const b = m.getBoundingClientRect();
+        return [b.left >= -0.5, b.right <= window.innerWidth + 0.5, b.width > 200];
+      });
+      eq(r, [true, true, true], "the box inside the screen, and not squashed");
+      const s = await wallState(page);
+      return eq([s.walled, s.blurred, s.boxOnBody, s.shellOut], [true, true, true, true], "still walled");
+    });
+    clean(world, errors, name);
+    await context.close();
+  }
+
+  /* Signing in on each walled page: the wall lifts where the visitor stands,
+     with no reload, and only then does the page ask for its data. */
+  area = "Signing in on a walled page (plan 110)";
+  for (const [name, url] of WALL_PAGES) {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    await page.goto(url);
+    await page.waitForSelector("#npAccountOverlay.open #sEmail");
+    const data = PAGE_DATA(url);
+    await step(`${name}: the right password opens the page where it stands${data ? ", and its data arrives only then" : ""}`, async () => {
+      await settled(page);
+      if (data) eq(apiCalls(world, data).length, 0, `${data} before signing in`);
+      await page.evaluate(() => { window.__walkSamePage = 1; });
+      await page.fill("#sEmail", USER.email);
+      await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await page.waitForSelector("body[data-np-open]");
+      if (data) {
+        await until(() => apiCalls(world, data).length > 0, `${data} after signing in`);
+        const login = world.calls.findIndex((c) => c.method === "POST" && c.path === "/auth/login");
+        const first = world.calls.findIndex((c) => `${c.method} ${c.path}` === data);
+        eq(login >= 0 && first > login, true, "the data asked for after the sign-in");
+      }
+      eq(page.url(), url, "the address");
+      eq(await page.evaluate(() => window.__walkSamePage), 1, "the same page, not reloaded");
+      const s = await wallState(page);
+      eq([s.walled, s.open, s.boxOnBody], [false, true, false], "walled, open, the box open");
+      eq(await page.evaluate(() => [...document.body.children].some((n) => n.inert || n.hasAttribute("data-np-shell"))), false, "anything still inert");
+      eq(await page.evaluate(() => [...document.body.children].some((n) => /blur\(/.test(getComputedStyle(n).filter))), false, "anything still blurred");
+      return has(await page.textContent(".np-chip__name"), "Walk Tester", "the chip");
+    });
+    clean(world, errors, `${name}, signed in`);
     await context.close();
   }
 
   /* Plan 102 (R7-04): the second button is the way in for a first-time
-     visitor. It closes the box and opens the Create account questionnaire,
-     which carries the return address. */
+     visitor. Since plan 110 the questionnaire opens in the same box, the page
+     still blurred behind it, and Sign in instead goes back. */
+  area = "The wall's two buttons (plan 110)";
   {
     const world = newWorld();
     const { context, page, errors } = await visit(world);
     await page.goto(`${MILL}/find.html`);
-    await page.waitForSelector("#signOverlay.open");
-    await step("the two buttons sit in one row, the same height: Sign in solid, Create your hub account outlined", async () => {
+    await page.waitForSelector("#npAccountOverlay.open #signCreate");
+    await step("the two buttons sit in one row, the same height: Sign in solid, Create your NexPoint account outlined", async () => {
       const row = await page.$$eval("#signContent .modal-actions button", (els) => els.map((b) => {
         const r = b.getBoundingClientRect();
         return { words: b.textContent.trim(), type: b.type, cls: b.className, top: Math.round(r.top), height: Math.round(r.height) };
       }));
-      eq(row.map((b) => b.words), ["Sign in", "Create your hub account"], "the buttons");
+      eq(row.map((b) => b.words), ["Sign in", "Create your NexPoint account"], "the buttons");
       eq(row.map((b) => b.type), ["submit", "button"], "the button types");
       eq(row.map((b) => b.cls), ["btn btn-primary", "btn btn-outline"], "the button classes");
       eq(row[0].height, row[1].height, "the heights");
-      eq(row[0].top, row[1].top, "side by side");
-      return has(await page.textContent("#signContent .privacy span"), "New here? Create your hub account. Two minutes, in confidence.", "the small line, still there");
+      return eq(row[0].top, row[1].top, "side by side");
     });
-    await step("Create your hub account closes the box and opens the questionnaire", async () => {
+    await step("Create your NexPoint account opens the questionnaire in the box, the page still blurred, and Sign in instead goes back", async () => {
       await page.click("#signCreate");
-      await page.waitForSelector("#signOverlay.open", { state: "detached" });
+      await page.waitForSelector('#npAccountOverlay.open form[data-np-step="1"]');
+      eq((await wallState(page)).walled, true, "the page walled");
+      await page.keyboard.press("Escape");
+      eq(await page.isVisible('#npAccountOverlay.open form[data-np-step="1"]'), true, "the questionnaire after Escape");
+      await page.click("#npAccountOverlay [data-np-to-signin]");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      return eq((await page.textContent("#signTitle")).trim(), "Sign in or create your NexPoint account", "the heading");
+    });
+    /* Code review (plan 110): the box on the wall has no close, so an address
+       that already has an account is given the way to sign in right there. */
+    await step("on the wall, an address that already has an account gets a Sign in instead link, with the address carried over", async () => {
+      world.api["POST /auth/register"] = () => [409, { error: "account_exists" }];
+      await page.click("#signCreate");
       await page.waitForSelector('form[data-np-step="1"]');
-      return true;
+      await page.fill("#qName", "Walk Tester"); await page.fill("#qCompany", "ZZ Walk Test Ltd"); await page.fill("#qEmail", USER.email);
+      await page.click("#npAccountContent button[type=submit]");
+      await page.waitForSelector('form[data-np-step="2"]');
+      await page.fill("#qCountry", "United Kingdom");
+      await page.waitForSelector("#qTerms");
+      await page.check("#qTerms");
+      await page.waitForSelector('form[data-np-step="2"] button[type=submit]:not([disabled])');
+      await page.click("#npAccountContent button[type=submit]");
+      await page.waitForSelector("#npAccountContent .np-sign-error:visible");
+      const line = (await page.textContent("#npAccountContent .np-sign-error")).trim();
+      eq(line, "There's already an account for that email. Sign in instead", "the refusal");
+      eq(line.includes("Close this"), false, "a close the wall does not have");
+      await page.click('#npAccountContent .np-sign-error a:has-text("Sign in instead")');
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      delete world.api["POST /auth/register"];
+      return eq(await page.inputValue("#sEmail"), USER.email, "the address in the sign-in box");
     });
-    clean(world, errors, "the newcomer's box");
-    await context.close();
-  }
-  /* The home page's own Sign in link carries the home page's address as the
-     return address: that is not a hub page, and the box stays as it was. */
-  {
-    const world = newWorld();
-    const { context, page, errors } = await visit(world);
-    await page.goto(`${APEX}/hub/?signin=1&return=${encodeURIComponent(`${APEX}/`)}`);
-    await page.waitForSelector("#signOverlay.open");
-    await step("the home page's Sign in link keeps Welcome back, with one button", async () => {
-      eq((await page.textContent("#signTitle")).trim(), "Welcome back", "the heading");
-      eq(await page.isVisible("#signLead"), false, "the line is shown");
-      return eq(await page.isVisible("#signCreate"), false, "Create your hub account is shown");
-    });
-    clean(world, errors, "the home page's way in");
+    clean(world, errors, "the wall's two buttons");
     await context.close();
   }
 
-  area = "Signing in at the door";
+  area = "Signing in at the wall";
   const world = newWorld();
   const { context, page, errors } = await visit(world);
   await page.goto(`${PRINT}/find.html`);
-  await page.waitForSelector("#signOverlay.open");
+  await page.waitForSelector("#npAccountOverlay.open #sPass");
   await step("the sign-in box has the eye too (plan 046)", async () => {
     await page.fill("#sPass", "peek-at-me");
     await page.click("#signContent .np-eye__btn");
@@ -1684,12 +1830,13 @@ async function walkWall() {
     await page.click("#signContent .np-eye__btn");
     return (await page.getAttribute("#sPass", "type")) === "password";
   });
-  await step("a wrong password says so and stays at the door", async () => {
+  await step("a wrong password says so and stays on the page, still walled", async () => {
     await page.fill("#sEmail", USER.email); await page.fill("#sPass", "wrong-password");
     await page.click("#signContent button[type=submit]");
     await page.waitForSelector("#signContent .np-sign-error:visible");
     has(await page.textContent("#signContent .np-sign-error"), "don't match", "the refusal");
-    return new URL(page.url()).pathname === "/hub/";
+    eq((await wallState(page)).walled, true, "the page walled");
+    return eq(page.url(), `${PRINT}/find.html`, "the address");
   });
   /* Audit of 11 November 2026, finding 10a-01: the worker answers
      email_unconfirmed (403) to the right password on an address not yet
@@ -1715,61 +1862,101 @@ async function walkWall() {
     await page.waitForFunction(() => /don't match/.test((document.querySelector("#signContent .np-sign-error") || {}).textContent || ""));
     return eq(await page.locator("#signContent .np-sign-resend").count(), 0, "the offer");
   });
-  await step("the right password goes back to the page that was asked for, now open", async () => {
+  await step("Forgotten your password? on the wall asks with the page's address, and Go to sign in comes back to the form", async () => {
+    await page.click('#signContent a:has-text("Forgotten your password?")');
+    await page.waitForSelector("#npAccountContent .success");
+    eq(apiCalls(world, "POST /auth/reset-request").pop().body, { email: USER.email, return_to: `${PRINT}/find.html` }, "the reset asked for");
+    eq((await page.textContent("#npAccountContent .success button")).trim(), "Go to sign in", "the button");
+    await page.click("#npAccountContent .success button");
+    await page.waitForSelector("#npAccountOverlay.open #sEmail");
+    eq(await page.inputValue("#sEmail"), USER.email, "the address kept");
+    return eq((await wallState(page)).walled, true, "the page walled");
+  });
+  await step("the right password opens the page it is on", async () => {
     await page.fill("#sPass", PASSWORD);
     await page.click("#signContent button[type=submit]");
-    await page.waitForURL(`${PRINT}/find.html`);
     await page.waitForSelector("body[data-np-open]");
+    await page.waitForSelector("#findForm");
+    eq(page.url(), `${PRINT}/find.html`, "the address");
     await page.waitForSelector(".np-chip");
     return has(await page.textContent(".np-chip__name"), "Walk Tester", "the chip");
   });
-  await step("signing out closes the page and returns to the door", async () => {
+  await step("signing out puts the wall back on the same page, and nothing of the account stays", async () => {
     await page.click(".np-chip__out");
-    await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/");
+    await page.waitForSelector("#npAccountOverlay.open #signTitle");
     eq(apiCalls(world, "POST /auth/logout").length, 1, "sign-outs sent");
+    eq(page.url(), `${PRINT}/find.html`, "the address");
+    eq((await wallState(page)).walled, true, "the page walled");
+    return eq(await page.locator("#findForm").count(), 0, "the find form");
   });
   clean(world, errors, "the sign-in round trip");
   await context.close();
 }
 
-/* Plan 052 item 1: a signed-in visitor sent to the door by mistake (a slow
-   page, a dropped /auth/me, a busy sign-in service) was left on the Global
-   Hub's front page with ?return= ignored. */
-async function walkDoorReturn() {
-  area = "The door sends a signed-in visitor back (plan 052 item 1)";
-  const doorWith = (ret) => `${APEX}/hub/?signin=1&return=${encodeURIComponent(ret)}`;
-  {
-    const world = newWorld({ user: USER });
-    const { context, page, errors } = await visit(world);
-    await step("a signed-in visitor at the door with ?return= goes straight back, page open", async () => {
-      await page.goto(doorWith(`${PRINT}/find.html`));
-      await page.waitForURL(`${PRINT}/find.html`);
-      await page.waitForSelector("body[data-np-open]");
-      return !(await page.isVisible("#signOverlay.open"));
-    });
-    clean(world, errors, "the door's way back");
+/* WALK_SHOTS (plan 110): pictures of the blurred wall and the pages around it,
+   on a computer and a phone, for reading by eye before the switch. Nothing is
+   checked here that the parts above do not check; without WALK_SHOTS it does
+   nothing. */
+async function walkWallShots() {
+  if (!SHOTS) return;
+  area = "Pictures of the wall (plan 110, WALK_SHOTS)";
+  const SIZES = [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]];
+  const picture = async (page, name) => {
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+    return true;
+  };
+  const PAGES = [
+    ["home-signed-out", `${APEX}/`, null], ["home-signed-in", `${APEX}/`, USER],
+    ["print-hub-signed-out", `${PRINT}/`, null], ["print-find-signed-out", `${PRINT}/find.html`, null],
+    ["mill-hub-signed-out", `${MILL}/`, null], ["account-page-signed-out", `${APEX}/hub/account/`, null],
+  ];
+  for (const [name, url, user] of PAGES) {
+    for (const [size, viewport] of SIZES) {
+      const world = newWorld(user ? { user } : {});
+      const { context, page } = await visit(world);
+      await page.setViewportSize(viewport);
+      await page.goto(url);
+      if (url === `${APEX}/`) { await settled(page); if (user) await page.waitForSelector(".np-chip"); }
+      else await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      await step(`picture: ${name}, ${size}`, () => picture(page, `${name}-${size}`));
+      await context.close();
+    }
+  }
+  for (const [size, viewport] of SIZES) {
+    const world = newWorld();
+    const { context, page } = await visit(world);
+    await page.setViewportSize(viewport);
+    await page.goto(`${PRINT}/`);
+    await page.waitForSelector("#npAccountOverlay.open #sEmail");
+    await page.fill("#sEmail", USER.email); await page.fill("#sPass", PASSWORD);
+    await page.click("#signContent button[type=submit]");
+    await page.waitForSelector("body[data-np-open]");
+    await step(`picture: the 3D Print Hub just after signing in, ${size}`, () => picture(page, `print-hub-just-signed-in-${size}`));
     await context.close();
   }
-  {
-    const world = newWorld({ user: USER });
-    const { context, page, errors } = await visit(world);
-    /* A real page there, so a navigation would land (the catch-all's 204
-       would leave the browser where it was and hide one). */
-    let foreign = 0;
-    await context.route("https://evil.example/**", (route) => { foreign++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>elsewhere</p>" }); });
-    await step("a ?return= to another site is not followed", async () => {
-      await page.goto(doorWith("https://evil.example/phish"));
-      await settled(page);
-      await page.waitForTimeout(300);
-      const u = new URL(page.url());
-      eq([u.origin, u.pathname], [APEX, "/hub/"], "where the visitor is");
-      eq(foreign, 0, "requests to the other site");
-    });
-    clean(world, errors, "a foreign return");
+  for (const [name, from] of [["old-address-plain", `${APEX}/hub/`], ["old-address-signin", `${APEX}/hub/?signin=1`],
+    ["old-address-signin-return-print-find", `${APEX}/hub/?signin=1&return=${encodeURIComponent(`${PRINT}/find.html`)}`],
+    ["old-address-hostile-return", `${APEX}/hub/?signin=1&return=${encodeURIComponent("https://evil.example/")}`]]) {
+    const world = newWorld();
+    const { context, page } = await visit(world);
+    await page.goto(from);
+    await page.waitForFunction(() => !/\/hub\/(index\.html)?$/.test(location.pathname));
+    await settled(page);
+    if (/signin/.test(from)) await page.waitForSelector("#npAccountOverlay.open #signTitle");
+    const landed = page.url().replace(/^https:\/\//, "").replace(/[^a-z0-9]+/gi, "-").replace(/-+$/, "");
+    await step(`picture: ${name}, landed on ${page.url()}`, () => picture(page, `${name}--landed-${landed}`));
     await context.close();
   }
-  /* A dropped /auth/me is asked again, not read as signed out. The browser
-     logs its own line for the aborted request, so `clean` is not used. */
+}
+
+/* Plan 052 item 1, kept since plan 110: a dropped or unsure /auth/me is asked
+   again, never read as signed out on its first miss. What changed is where a
+   second miss goes: no longer to a door on another page (which then had to
+   send the visitor back, and once looped: the np_back marker stopped that),
+   but to the wall's sign-in box on the page itself, so nothing can loop. */
+async function walkWallUnsure() {
+  area = "An unsure /auth/me on a walled page (plan 052 item 1; plan 110)";
   for (const [what, over] of [
     ["a network failure", { meFailures: 1 }],
     ["an unsure answer (signed_in null)", { api: { "GET /auth/me": (w) => {
@@ -1809,12 +1996,12 @@ async function walkDoorReturn() {
   {
     const world = newWorld({ user: USER, api: { "GET /auth/me": () => [200, { signed_in: true, confirmed: true, member: null, closed: false }] } });
     const { context, page, errors } = await visit(world);
-    await step("signed in with no account twice running keeps the page, and is never sent to the door", async () => {
+    await step("signed in with no account twice running keeps the page, and is never walled", async () => {
       await page.goto(`${PRINT}/find.html`);
       await page.waitForSelector("body[data-np-open]");
       await page.waitForSelector("#findForm, #findSubmit");
       eq(page.url(), `${PRINT}/find.html`, "the page");
-      eq(world.calls.filter((c) => c.path === "/auth/me" && c.origin === APEX).length, 0, "asks from the door");
+      eq((await wallState(page)).walled, false, "the page walled");
       return eq((await page.textContent(".np-chip__name")).trim(), "Your account", "the chip, with no name to show");
     });
     clean(world, errors, "signed in with no account");
@@ -1823,62 +2010,38 @@ async function walkDoorReturn() {
   {
     const world = newWorld({ user: USER, meFailures: 2 });
     const { context, page } = await visit(world);
-    await step("two network failures in a row go to the door, which sends the visitor back once it can tell", async () => {
+    await step("two network failures in a row show the wall's box on the page itself, and signing in there opens it", async () => {
       await page.goto(`${PRINT}/find.html`);
-      await until(() => apiCalls(world, "GET /auth/me").length >= 3, "the door asking");
-      await page.waitForURL(`${PRINT}/find.html`);
-      await page.waitForSelector("body[data-np-open]");
-      eq(apiCalls(world, "GET /auth/me").length, 4, "asked twice on the page, once at the door, once back on the page");
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      eq([page.url(), apiCalls(world, "GET /auth/me").length], [`${PRINT}/find.html`, 2], "the page, and the asks (both failed)");
+      await page.fill("#sEmail", USER.email);
+      await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await page.waitForSelector("#findForm");
+      return eq(page.url(), `${PRINT}/find.html`, "the page");
     });
     await context.close();
   }
   {
-    /* The page can never tell, the door always can: one trip back, then the
-       visitor stays at the door rather than bouncing for ever. */
-    const world = newWorld({ user: USER, api: { "GET /auth/me": (w, req) => (req.origin === PRINT
-      ? [200, { signed_in: null, retry: true }] : [200, { ok: true, signed_in: true, member: w.user }]) } });
+    /* The page can never tell: it asks twice, shows the box, and stays. */
+    const world = newWorld({ user: USER, api: { "GET /auth/me": () => [200, { signed_in: null, retry: true }] } });
     const { context, page } = await visit(world);
-    await step("a page that never tells sends the visitor back once, then the door holds", async () => {
+    await step("a page that never tells asks twice, shows the box, and goes nowhere", async () => {
       await page.goto(`${PRINT}/find.html`);
-      const fromPage = () => world.calls.filter((c) => c.path === "/auth/me" && c.origin === PRINT).length;
-      await until(() => fromPage() >= 4, "the second visit to the page", 12000);
-      await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
       await page.waitForTimeout(3000);
-      eq(fromPage(), 4, "the page asked twice on each of two visits, no third");
-      eq(new URL(page.url()).pathname, "/hub/", "where the visitor is");
+      eq(apiCalls(world, "GET /auth/me").length, 2, "times /auth/me was asked");
+      return eq(page.url(), `${PRINT}/find.html`, "where the visitor is");
     });
     await context.close();
   }
   {
-    /* Review, round 1: with sessionStorage refused, the way back carries
-       np_back=1, and a return that already has it is not followed again:
-       the sign-in box opens instead. */
-    const world = newWorld({ user: USER, api: { "GET /auth/me": (w, req) => (req.origin === PRINT
-      ? [200, { signed_in: null, retry: true }] : [200, { ok: true, signed_in: true, member: w.user }]) } });
-    const { context, page } = await visit(world);
-    await context.addInitScript(() => {
-      Object.defineProperty(window, "sessionStorage", { configurable: true, get() { throw new Error("storage refused"); } });
-    });
-    await step("with no session storage, the np_back marker stops a second trip back", async () => {
-      await page.goto(`${PRINT}/find.html`);
-      const fromPage = () => world.calls.filter((c) => c.path === "/auth/me" && c.origin === PRINT).length;
-      await until(() => fromPage() >= 4, "the second visit to the page", 12000);
-      await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/");
-      await page.waitForSelector("#signOverlay.open");
-      await page.waitForTimeout(3000);
-      eq(fromPage(), 4, "the page asked twice on each of two visits, no third");
-      eq(new URL(new URL(page.url()).searchParams.get("return")).searchParams.get("np_back"), "1", "the marker on the way back");
-    });
-    await context.close();
-  }
-  /* The wall timer: 20 seconds, and gone once the account module is in. */
-  {
-    const world = newWorld({ user: USER, meHang: true });
-    const { context, page } = await visit(world);
     /* Review, round 1: with the wall timer gone once the module is in, a
        hanging /auth/me must not leave the page blank for ever. The fetch
-       gives up after 8 s, asks once more after 1.5 s, then the door. */
-    await step("a hanging /auth/me gives up at 8 s, asks again, then the door", async () => {
+       gives up after 8 s, asks once more after 1.5 s, then the wall's box. */
+    const world = newWorld({ user: USER, meHang: true });
+    const { context, page } = await visit(world);
+    await step("a hanging /auth/me gives up at 8 s, asks again, then the wall's box on the same page", async () => {
       await page.clock.install();
       await page.goto(`${PRINT}/find.html`);
       const fromPage = () => world.calls.filter((c) => c.path === "/auth/me" && c.origin === PRINT).length;
@@ -1889,23 +2052,77 @@ async function walkDoorReturn() {
       await page.clock.runFor(3000);
       await until(() => fromPage() === 2, "the second ask");
       await page.clock.runFor(9000);
-      await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq(page.url(), `${PRINT}/find.html`, "the page");
       eq(fromPage(), 2, "times the page asked");
     });
     await context.close();
   }
   {
+    /* The wall timer: with no account module after 20 seconds (not 10), the
+       page blurs its shell and asks for the module once more. It never leaves. */
     const world = newWorld({ user: USER });
     const { context, page } = await visit(world);
-    await context.route("https://nexpoint.co.uk/assets/hub-account.js*", (route) => route.fulfill({ status: 404, body: "" }));
-    await step("with no account module the wall waits 20 seconds, not 10, then goes to the door", async () => {
+    let asked = 0;
+    await context.route("https://nexpoint.co.uk/assets/hub-account.js*", (route) => { asked++; return route.fulfill({ status: 404, body: "" }); });
+    await step("with no account module the wall waits 20 seconds, not 10, then blurs the page and asks for the module again, on the same page", async () => {
       await page.clock.install();
       await page.goto(`${PRINT}/find.html`);
       await page.clock.runFor(15000);
       await page.waitForTimeout(200);
-      eq(new URL(page.url()).hostname, "printhub.nexpoint.co.uk", "the host after 15 s");
+      eq([new URL(page.url()).hostname, asked, await page.evaluate(() => document.body.hasAttribute("data-np-walled"))],
+        ["printhub.nexpoint.co.uk", 1, false], "at 15 s: the page, the module asked for once, not walled");
       await page.clock.runFor(6000);
-      await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/");
+      await until(() => asked === 2, "the module asked for again");
+      eq(await page.evaluate(() => document.body.hasAttribute("data-np-walled")), true, "walled at 21 s");
+      return eq(page.url(), `${PRINT}/find.html`, "the page");
+    });
+    /* Code review (plan 110): with no module there is no sign-in form, so the
+       page's own timer puts up a box that needs nothing else loaded. */
+    await step("with no account module the page says the sign-in box is slow, and offers Reload the page and Go to the home page", async () => {
+      await page.waitForSelector("#npWallFallback");
+      const got = await page.evaluate(() => {
+        const box = document.getElementById("npWallFallback");
+        return { onBody: box.parentElement === document.body, visible: getComputedStyle(box).visibility === "visible" && box.getBoundingClientRect().height > 0,
+          blurred: /blur\(/.test(getComputedStyle(box).filter), title: box.querySelector("h2").textContent.trim(),
+          ways: [...box.querySelectorAll("button, a")].map((n) => [n.textContent.trim(), n.getAttribute("href")]) };
+      });
+      eq([got.onBody, got.visible, got.blurred], [true, true, false], "on <body>, shown, blurred");
+      eq(got.title, "The sign-in box is slow to load", "the heading");
+      return eq(got.ways, [["Reload the page", null], ["Go to the home page", "https://nexpoint.co.uk/"]], "the ways on");
+    });
+    await context.close();
+  }
+  {
+    /* The module arriving on the second ask takes the stand-in box away and
+       opens the sign-in box in its place. */
+    const world = newWorld();
+    const { context, page } = await visit(world);
+    let asked = 0;
+    await context.route("https://nexpoint.co.uk/assets/hub-account.js*", (route) => {
+      asked++;
+      return asked === 1 ? route.fulfill({ status: 404, body: "" }) : route.fallback();
+    });
+    await step("a module that arrives on the second ask takes the stand-in box away and opens the sign-in box", async () => {
+      await page.clock.install();
+      await page.goto(`${PRINT}/find.html`);
+      await page.clock.runFor(21000);
+      await until(() => asked === 2, "the module asked for again");
+      await page.waitForSelector("#npAccountOverlay.open #signTitle");
+      eq(await page.locator("#npWallFallback").count(), 0, "the stand-in box");
+      return eq((await page.textContent("#signTitle")).trim(), "Sign in or create your NexPoint account", "the heading");
+    });
+    /* Code review (plan 110): the page's own modules wait for the late
+       module's answer, so signing in still starts them. */
+    await step("signing in there still starts the page's own modules, which load its data", async () => {
+      await page.clock.resume();
+      eq(apiCalls(world, "GET /vocab").length, 0, "vocabulary reads before signing in");
+      await page.fill("#sEmail", USER.email);
+      await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await page.waitForSelector("body[data-np-open]");
+      await until(() => apiCalls(world, "GET /vocab").length > 0, "the vocabulary read after signing in");
+      return eq(page.url(), `${PRINT}/find.html`, "the page");
     });
     await context.close();
   }
@@ -1978,8 +2195,8 @@ async function walkWaits() {
     const { context, page } = await visit(world);
     await step("a sign-in that never answers is given up at 20 s, and the button comes back with the reason", async () => {
       await page.clock.install();
-      await page.goto(`${APEX}/hub/?signin=1`);
-      await page.waitForSelector("#signOverlay.open");
+      await page.goto(`${APEX}/?signin=1`);
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
       await page.fill("#sEmail", USER.email); await page.fill("#sPass", PASSWORD);
       await page.click("#signContent button[type=submit]");
       await until(() => apiCalls(world, "POST /auth/login").length === 1, "the sign-in being sent");
@@ -1995,13 +2212,14 @@ async function walkWaits() {
 
 async function walkSignedIn() {
   area = "The hub pages (a signed-in account)";
-  const pages = [["the door", `${APEX}/hub/`]].concat(WALLED.filter(([n]) => n !== "the account page"));
+  /* The home page carries the same chip since plan 110 (the door it stood beside is gone). */
+  const pages = [["the home page", `${APEX}/`]].concat(WALLED.filter(([n]) => n !== "the account page"));
   for (const [name, url] of pages) {
     const world = newWorld({ user: USER });
     const { context, page, errors } = await visit(world);
     await step(`${name} opens for an account, with the chip`, async () => {
       await page.goto(url);
-      if (url !== `${APEX}/hub/`) await page.waitForSelector("body[data-np-open]");
+      if (url !== `${APEX}/`) await page.waitForSelector("body[data-np-open]");
       await page.waitForSelector(".np-chip");
       has(await page.textContent(".np-chip__name"), "Walk Tester", "the chip's name");
       has(await page.textContent("[data-np-account-slot]"), "Sign out", "the chip's sign out");
@@ -2022,7 +2240,7 @@ async function walkSignedIn() {
       await page.setViewportSize({ width: 375, height: 740 });
       await page.waitForTimeout(150);
       const m = await page.evaluate(() => {
-        const nav = document.querySelector("header .nav");
+        const nav = document.querySelector("header .nav") || document.querySelector("header .navbar__inner"); // the home page names its row navbar__inner
         const out = document.querySelector(".np-chip__out").getBoundingClientRect();
         const name = document.querySelector(".np-chip__name").getBoundingClientRect();
         return { navScroll: nav.scrollWidth, navClient: nav.clientWidth, inner: window.innerWidth,
@@ -3763,7 +3981,7 @@ async function walkAccount() {
   });
   await step("Waiting on you heads the reading column beside the rail and names the one open action, Answer 1 introduction, lit (plan 055, decision 10)", async () => {
     await page.waitForSelector("#waiting:not([hidden])");
-    eq(await page.evaluate(() => document.getElementById("profile").previousElementSibling.id), "goHub", "the banner sits beside the Go to the Global Portal button");
+    eq(await page.evaluate(() => document.getElementById("profile").previousElementSibling.id), "goHub", "the banner sits beside the Go to the home page button");
     eq(await page.evaluate(() => document.querySelector(".acct-main .acct-section:not([hidden])").id), "waiting", "the first section of the reading column");
     has(await page.textContent("#waiting .hint"), "What needs your answer.", "the hint");
     const acts = await page.$$eval("#waiting .acct-action", (els) => els.map((e) => ({ text: e.textContent.replace(/\s+/g, " ").trim(), top: e.classList.contains("is-top"), href: e.getAttribute("href") })));
@@ -3865,24 +4083,24 @@ async function walkAccount() {
     const world = newWorld({ user: USER, summary: Object.assign({}, EMPTY_SUMMARY) });
     const { context, page, errors } = await visit(world);
     await page.goto(`${APEX}/hub/account/`);
-    await step("the page opens with Go to the Global Portal under the title, and no More of the network", async () => {
+    await step("the page opens with Go to the home page under the title, and no More of the network (plan 110)", async () => {
       await page.waitForSelector("body[data-np-open]");
       await page.waitForSelector("#profile:not([hidden])");
-      has(await page.textContent("#goHub"), "Go to the Global Portal", "the button");
-      eq(new URL(await page.getAttribute("#goHub", "href"), page.url()).pathname, "/hub/index.html", "where it goes");
+      has(await page.textContent("#goHub"), "Go to the home page", "the button");
+      eq(new URL(await page.getAttribute("#goHub", "href"), page.url()).href, `${APEX}/`, "where it goes");
       eq(await page.locator("#more").count(), 0, "More of the network sections");
       eq(apiCalls(world, "GET /opportunities/briefs").length, 0, "briefs reads");
     });
-    await step("Waiting on you is its one open action, List your site or ask a hub, lit, and it leaves the page for the door (plan 046, plan 055)", async () => {
+    await step("Waiting on you is its one open action, List your site or ask a hub, lit, and it leaves the page for the home page (plan 046, plan 055, plan 110)", async () => {
       await page.waitForSelector("#waiting:not([hidden])");
-      eq(await page.evaluate(() => document.getElementById("profile").previousElementSibling.id), "goHub", "the banner sits beside the Go to the Global Portal button");
+      eq(await page.evaluate(() => document.getElementById("profile").previousElementSibling.id), "goHub", "the banner sits beside the Go to the home page button");
       eq(await page.evaluate(() => document.querySelector(".acct-main .acct-section:not([hidden])").id), "waiting", "the first section of the reading column");
       eq(await page.locator("#acctNeeds").count(), 0, "the old Next step block");
       const links = await page.locator("#waiting .acct-action").all();
       eq(links.length, 1, "actions");
       has(await links[0].textContent(), "List your site, or ask a hub for what you need", "the action");
       eq(await links[0].getAttribute("class"), "acct-action is-top", "the one action is the lit one");
-      eq(new URL(await links[0].getAttribute("href"), page.url()).pathname, "/hub/index.html", "where the line goes");
+      eq(new URL(await links[0].getAttribute("href"), page.url()).href, `${APEX}/`, "where the line goes");
       has(await links[0].textContent(), "arrow_forward", "the trailing arrow");
       has(await page.textContent("#introductions"), "No introductions yet. Ask a hub for what you need, or list your site, and they appear here.", "the empty list");
     });
@@ -4774,7 +4992,7 @@ async function walkAccountAnswers() {
     await page.waitForSelector("#approved:not([hidden]) .approved__box");
     has(await page.textContent("#approved"), "Introduction approved", "the notice");
     has(await page.textContent("#approved"), "You have both been introduced.", "the notice with no company named");
-    has(await page.textContent("#approved"), "Walk, please declare this introduction's orders on your hub account page each month", "the small print with no company named");
+    has(await page.textContent("#approved"), "Walk, please declare this introduction's orders on your account page each month", "the small print with no company named");
     await page.click('#approved [data-act="approved-close"]');
     await page.waitForSelector("#approved", { state: "hidden" });
   });
@@ -4875,18 +5093,18 @@ async function walkAccountAnswers() {
       await page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/account/" && u.hash === "");
       eq(apiCalls(world, "GET /introductions/preview").length, 0, "reads of the old preview route");
     });
-    await step("a stranger sent to one introduction comes back to it after signing in", async () => {
+    await step("a stranger sent to one introduction signs in on that page and lands on it (plan 110)", async () => {
       await context.close();
       const w2 = newWorld({ summary: world.summary });
       const v2 = await visit(w2);
       await v2.page.goto(`${APEX}/hub/account/#intro-9`);
-      await v2.page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/" && u.searchParams.get("signin") === "1");
-      eq(new URL(v2.page.url()).searchParams.get("return"), `${APEX}/hub/account/#intro-9`, "the way back keeps the hash");
-      await v2.page.waitForSelector("#signOverlay.open");
+      await v2.page.waitForSelector("#npAccountOverlay.open #sEmail");
+      eq(v2.page.url(), `${APEX}/hub/account/#intro-9`, "the address, with its hash");
+      eq(apiCalls(w2, "GET /account/summary").length, 0, "summary reads before signing in");
       await v2.page.fill("#sEmail", USER.email); await v2.page.fill("#sPass", PASSWORD);
       await v2.page.click("#signContent button[type=submit]");
-      await v2.page.waitForURL((u) => u.origin === APEX && u.pathname === "/hub/account/" && u.hash === "#intro-9");
       await v2.page.waitForSelector("#intro-9.is-attention");
+      eq(v2.page.url(), `${APEX}/hub/account/#intro-9`, "the address after signing in");
       await v2.context.close();
     });
     check("the deep link: no script errors", errors.length === 0, errors.slice(0, 3).join(" | "));
@@ -4932,8 +5150,8 @@ async function walkAccountDevice() {
 
 // ================================================================ the board's Coming soon sign (1 December 2026)
 /* Will, 1 December 2026: the board is not ready, so a visitor sees Coming soon,
-   signed in or not; the doors on the home page and the Global Portal say so and
-   link nowhere; no hub page's bars or footer name it. Will and Chris open it on
+   signed in or not; the door on the home page says so and links nowhere (the
+   Global Portal's door left with its page, plan 110); no hub page's bars or footer name it. Will and Chris open it on
    a private link, held on the page only as a hash, so the walk sees a wrong
    secret leave the sign up and ?preview=off take the remembered link away. */
 async function walkBoardSoon() {
@@ -4957,7 +5175,7 @@ async function walkBoardSoon() {
       has(await page.textContent(".board-soon h1"), "The Opportunities Board opens soon.", "the heading");
       eq(await page.$$eval(".board-soon .hero-ctas a", (els) => els.map((a) => [a.textContent.trim(), a.getAttribute("href")])), [
         ["Enter the 3D Print Hub", "https://printhub.nexpoint.co.uk/"], ["Enter the Mill Hub", "https://millhub.nexpoint.co.uk/"],
-        ["Back to the Global Portal", "https://nexpoint.co.uk/hub/"]], "the ways on");
+        ["Go to the home page", "https://nexpoint.co.uk/"]], "the ways on");
       eq(await page.evaluate(() => [...document.querySelectorAll("header a, .hub-switch a, footer a")]
         .filter((a) => a.offsetParent !== null && /Opportunities/.test(a.textContent)).map((a) => a.textContent.trim())), [], "the board's own links shown");
     });
@@ -4994,7 +5212,7 @@ async function walkBoardSoon() {
   {
     const world = newWorld();
     const { context, page, errors } = await visit(world);
-    for (const [where, url] of [["the home page", `${APEX}/`], ["the Global Portal", `${APEX}/hub/`]]) {
+    for (const [where, url] of [["the home page", `${APEX}/`]]) {
       await step(`${where}: the board's door says Coming soon and links nowhere`, async () => {
         await page.goto(url);
         const door = await page.evaluate(() => {
@@ -5006,13 +5224,13 @@ async function walkBoardSoon() {
         eq(await page.$$eval('a[href^="https://opportunities.nexpoint.co.uk"]', (els) => els.length), 0, "links to the board");
       });
     }
-    clean(world, errors, "the two doors");
+    clean(world, errors, "the board's door");
     await context.close();
   }
-  /* Will, 1 December 2026: the four doors on the home page are the Global
-     Portal's, word for word and to the same places, and both Coming soon doors
-     carry a button and are not links (the home page's Education door used to
-     send its visitor to the Global Portal). */
+  /* Will, 1 December 2026: the four doors on the home page were the Global
+     Portal's, word for word and to the same places; since plan 110 they are
+     the only ones, and are held to those words here. Both Coming soon doors
+     carry a button and are not links. */
   {
     const world = newWorld();
     const { context, page, errors } = await visit(world);
@@ -5025,25 +5243,21 @@ async function walkBoardSoon() {
         action: ((d.querySelector(".go") || d.querySelector("button")) || { textContent: "" }).textContent.replace(/arrow_forward/, "").trim(),
       })));
     };
-    await step("the home page's four doors are the Global Portal's: the same words, buttons and places", async () => {
-      const portal = await doors(`${APEX}/hub/`);
+    await step("the home page's four doors: the words, buttons and places they had beside the Global Portal's", async () => {
       const home = await doors(`${APEX}/`);
-      eq(portal.map((d) => [d.title, d.tag, d.href, d.status, d.action]), [
+      eq(home.map((d) => [d.title, d.tag, d.href, d.status, d.action]), [
         ["3D Print Hub", "A", "https://printhub.nexpoint.co.uk/", "Live", "Explore the 3D Print Hub"],
         ["Mill Hub", "A", "https://millhub.nexpoint.co.uk/", "Live", "Explore the Mill Hub"],
         ["Opportunities Board", "DIV", null, "Coming soon", "Register your interest"],
-        ["Education", "DIV", null, "Coming soon", "Put me on the list"]], "the portal's doors");
-      eq(home, portal, "the home page's doors");
+        ["Education", "DIV", null, "Coming soon", "Put me on the list"]], "the home page's doors");
     });
     const sends = [
       ["the home page", `${APEX}/`, "Register your interest", { name: "#lName", company: "#lCompany", email: "#lEmail", notes: "#lNotes" }, "#listContent", "Thank you, we have it."],
       ["the home page", `${APEX}/`, "Put me on the list", { name: "#lName", email: "#lEmail" }, "#listContent", "You\u2019re on the list."],
-      ["the Global Portal", `${APEX}/hub/`, "Register your interest", { name: "#bName", company: "#bCompany", email: "#bEmail", notes: "#bNotes" }, "#introContent", "Thank you, we have it."],
     ];
     for (const [where, url, button, f, box, done] of sends) {
       await step(`${where}: ${button} opens its form and sends what the worker files`, async () => {
         await page.goto(url);
-        await portalDoorsUp(page);
         /* on a wide screen a door opens when it is pointed at or reached with the keyboard (home
            page draft of 7 December 2026). The keyboard's way is the steady one here: a click
            scrolls the page, and a door that slides out from under the pointer shuts again. */
@@ -5763,7 +5977,7 @@ async function walkTerms() {
     const world = termsWorld({ user: null, terms: TERMS_STATE({ platform: { id: 10, version: "1.9", accepted: false } }) });
     const { context, page, errors } = await visit(world);
     await step("signing in with an older Platform version opens no pop-up either", async () => {
-      await page.goto(`${APEX}/hub/`);
+      await page.goto(`${APEX}/`);
       await page.waitForFunction(() => window.NPAccount && NPAccount.ready);
       await page.evaluate(() => NPAccount.ready);
       await page.evaluate(([e, p]) => NPAccount.signIn(e, p), [USER.email, PASSWORD]);
@@ -6380,7 +6594,7 @@ async function walkTerms() {
         has(meta, "Version 2.0", `the ${layer} version`); has(meta, "Download a copy", `the ${layer} copy`);
         eq(await page.getAttribute(`#${layer} .terms-meta a`, "href"), `https://api.nexpoint.co.uk/terms/${layer}/2.0.pdf`, `the ${layer} link`);
       }
-      eq(await page.title(), "Terms · The NexPoint Global Portal", "the title");
+      eq(await page.title(), "Terms · NexPoint", "the title");
       has(await page.getAttribute('meta[name="description"]', "content"), "Host Agreement and Seeker Agreement", "the description");
       eq(await page.$$eval(".terms-jump a", (els) => els.map((e) => e.getAttribute("href"))), ["#platform", "#host", "#seeker"], "the jump links");
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -6415,7 +6629,7 @@ async function walkTerms() {
 
   /* ── the old words, on every page a person reads ── */
   await step("no page says the retired names or asks a seeker to confirm an order", async () => {
-    const pages = ["hub/index.html", "hub/account/index.html", "hub/privacy.html", "hub/terms/index.html", "printhub/find.html", "millhub/find.html",
+    const pages = ["index.html", "hub/account/index.html", "hub/privacy.html", "hub/terms/index.html", "printhub/find.html", "millhub/find.html",
       "printhub/offer.html", "millhub/offer.html", "printhub/index.html", "millhub/index.html", "opportunities/index.html",
       "assets/hub-account.js", "hub/assets/find.js", "hub/assets/listing-form.js", "hub/assets/dashboard.js", "hub/assets/people.js", "hub/assets/invite.js"];
     const gone = ["Opportunity Terms", "introduction terms", "Introduction Acceptance", "the confirmations or disputes", "Declared orders to confirm"];
@@ -6433,20 +6647,36 @@ async function walkHomepage() {
   await page.goto(`${APEX}/`);
   await page.waitForSelector("#bookForm");
   // Plan 055 (Will, 12 Oct 2026): the main site's header carries the hub's
-  // controls, as links to the door; the hero sends people to the hub.
-  await step("the header offers Talk to the desk, then Sign in and Create your hub account as links to the door", async () => {
+  // controls. Plan 110: they open the account module's boxes on the home page
+  // itself (the door they once linked to is gone); the links stay for a
+  // browser without scripts.
+  await step("the header offers Talk to the desk, then Sign in and Create your NexPoint account, opening on this page", async () => {
     await page.waitForSelector("[data-np-account-slot] a[data-np-join]");
     const header = await page.innerHTML("header.navbar");
     has(header, ">Talk to the desk</button>", "the desk button");
     eq(header.indexOf("Talk to the desk") < header.indexOf("data-np-account-slot"), true, "the desk button comes before the slot");
-    eq(await page.getAttribute("[data-np-account-slot] a[data-np-join]", "href"), "/hub/?join=1", "the join link");
-    has(await page.getAttribute("[data-np-account-slot] a[data-np-signin]", "href"), "/hub/?signin=1&return=", "the sign-in link");
+    eq(await page.getAttribute("[data-np-account-slot] a[data-np-join]", "href"), "/?join=1", "the join link");
+    eq((await page.textContent("[data-np-account-slot] a[data-np-join]")).trim(), "Create your NexPoint account", "the join words");
+    eq(await page.getAttribute("[data-np-account-slot] a[data-np-signin]", "href"), "/?signin=1", "the sign-in link");
     eq(await page.locator("header.navbar .navbar__portal").count(), 0, "lock links left");
     eq(await page.locator("header.navbar >> text=Get in touch").count(), 0, "Get in touch buttons left");
+    await page.click("[data-np-account-slot] a[data-np-join]");
+    await page.waitForSelector('#npAccountOverlay.open form[data-np-step="1"]');
+    eq(page.url(), `${APEX}/`, "the address");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
   });
-  await step("the hero sends people to the hub, and Join our network opens the create-account box there", async () => {
-    eq(await page.getAttribute(".hero__ctas a.btn--primary-lg", "href"), "https://nexpoint.co.uk/hub/", "Explore the Global Portal");
-    eq(await page.getAttribute(".hero__ctas a.btn--ghost-lg", "href"), "https://nexpoint.co.uk/hub/?join=1", "Join our network");
+  await step("the hero leads to the four areas, and Create your NexPoint account opens the questionnaire on this page", async () => {
+    eq(await page.getAttribute(".hero__ctas a.btn--primary-lg", "href"), "#areas", "Explore the four areas");
+    has(await page.textContent(".hero__ctas a.btn--primary-lg"), "Explore the four areas", "the first button's words");
+    eq(await page.getAttribute(".hero__ctas a.btn--ghost-lg", "href"), "/?join=1", "Create your NexPoint account");
+    eq((await page.textContent(".hero__ctas a.btn--ghost-lg")).trim(), "Create your NexPoint account", "the second button's words");
+    await page.click(".hero__ctas a.btn--ghost-lg");
+    await page.waitForSelector('#npAccountOverlay.open form[data-np-step="1"]');
+    eq(page.url(), `${APEX}/`, "the address");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("npAccountOverlay").classList.contains("open"));
+    eq(await page.locator("#areas").count(), 1, "the four areas' section");
   });
   // 13 October 2026 (Will): the hub door's reveal, repeated on the home page;
   // 14 October (Will, NEXPOINT-1 #124): it runs under the visitor's scroll,
@@ -6466,7 +6696,7 @@ async function walkHomepage() {
     const got = await page.evaluate(() => {
       const v = document.getElementById("heroFilm"), stage = document.querySelector(".hero-reveal .globe-stage");
       const box = document.querySelector(".hero-reveal").getBoundingClientRect(), g = stage.getBoundingClientRect();
-      // 9 November 2026 (Will): the Global Portal's globe, a round disc centred on the film box.
+      // 9 November 2026 (Will): the globe the Global Portal had, a round disc centred on the film box.
       // 30 November 2026 (Will: "too small on the main page"): it stands taller than the film it
       // covers, 146% of the box's height, at most 640px and never taller than the screen below the
       // header; it is centred on the box both ways and stays clear of the header
@@ -6523,6 +6753,36 @@ async function walkHomepage() {
   clean(world, errors, "the homepage");
   await context.close();
 
+  /* Plan 110: "Create your NexPoint account" is longer than the words it
+     replaced, so a stranger's header is held to fitting on a phone: the row
+     does not run wide, and Sign in and the button are on screen. The home
+     page's header button reads "Create account" there; the board's keeps its
+     full words. */
+  for (const [where, url] of [["the home page", `${APEX}/`], ["the Opportunities Board", `${OPPS}/`]]) {
+    const narrow = newWorld({ boardSoon: true });
+    const phone = await visit(narrow);
+    await phone.page.goto(url);
+    await settled(phone.page);
+    await step(`${where} on a phone, signed out: the header fits, with Sign in and Create your NexPoint account on screen`, async () => {
+      for (const width of [360, 375, 390, 414, 430, 480, 560, 561, 640, 768, 1024]) {
+        await phone.page.setViewportSize({ width, height: 812 });
+        await phone.page.waitForTimeout(150);
+        const m = await phone.page.evaluate(() => {
+          const row = document.querySelector("header .navbar__inner") || document.querySelector("header .nav");
+          const box = (sel) => { const e = document.querySelector(sel); if (!e || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
+          return { over: row.scrollWidth - row.clientWidth, inner: window.innerWidth,
+            signin: box("[data-np-account-slot] [data-np-signin]"), join: box("[data-np-account-slot] [data-np-join]"),
+            words: (document.querySelector("[data-np-account-slot] [data-np-join]") || {}).innerText || "" };
+        });
+        eq(m.over <= 0, true, `the header row running wide at ${width}px (${m.over}px over)`);
+        for (const k of ["signin", "join"]) eq(!!m[k] && m[k][0] >= 0 && m[k][1] <= m.inner, true, `${k} on screen at ${width}px (${m[k]})`);
+        if (url === `${APEX}/`) eq(m.words.trim(), width <= 560 ? "Create account" : "Create your NexPoint account", `the button's words at ${width}px`);
+      }
+    });
+    clean(narrow, phone.errors, `${where} on a phone`);
+    await phone.context.close();
+  }
+
   const bot = newWorld();
   const second = await visit(bot);
   await second.page.goto(`${APEX}/`);
@@ -6546,7 +6806,25 @@ async function walkHomepage() {
     await third.page.waitForSelector("[data-np-account-slot] .np-chip__name");
     has(await third.page.textContent("[data-np-account-slot] .np-chip__name"), "Walk Tester", "the chip");
     has(await third.page.textContent("[data-np-account-slot]"), "Sign out", "the slot");
-    eq(await third.page.locator("[data-np-account-slot] [data-np-join]").count(), 0, "Create your hub account buttons");
+    eq(await third.page.locator("[data-np-account-slot] [data-np-join]").count(), 0, "Create your NexPoint account buttons");
+  });
+  /* Plan 110, code review: the hero, the banner and the foot band offer Go to
+     your account in place of Create your NexPoint account, in the same box,
+     swapped by visibility so the answer moves nothing; and a join link never
+     opens the questionnaire for someone signed in. */
+  await step("signed in, each Create your NexPoint account gives way to Go to your account in the same box, and none opens the questionnaire", async () => {
+    await third.page.waitForFunction(() => !document.body.hasAttribute("data-np-checking"));
+    const pairs = await third.page.$$eval(".np-either", (els) => els.map((e) => {
+      const s = e.querySelector(".np-stranger"), h = e.querySelector(".np-holder");
+      const rs = s.getBoundingClientRect(), rh = h.getBoundingClientRect();
+      return { stranger: getComputedStyle(s).visibility, holder: getComputedStyle(h).visibility,
+        sameBox: Math.abs(rs.top - rh.top) < 1 && Math.abs(rs.left - rh.left) < 1, words: h.textContent.replace(/\s+/g, " ").replace("arrow_forward", "").trim() };
+    }));
+    eq(pairs.length, 4, "the pairs (hero button, hero line, banner, foot band)");
+    for (const p of pairs) eq([p.stranger, p.holder, p.sameBox], ["hidden", "visible", true], `the pair "${p.words}"`);
+    await third.page.evaluate(() => document.querySelector("a.cta-banner__link[data-np-open-join]").click());
+    await third.page.waitForURL((u) => u.pathname === "/hub/account/");
+    return eq(await third.page.locator("#npAccountOverlay.open").count(), 0, "the questionnaire");
   });
   clean(holder, third.errors, "the homepage, signed in");
   await third.context.close();
@@ -6554,7 +6832,7 @@ async function walkHomepage() {
 
 // ================================================================ nothing slides on load (1 December 2026)
 /* Will saw the header's links and Talk to the desk slide sideways as the home
-   page and the Global Portal loaded for a signed-in visitor: the account slot
+   page and the Global Portal (gone since plan 110) loaded for a signed-in visitor: the account slot
    held the signed-out controls while the account check ran, at a different
    width from the chip that replaced them. Anything drawn twice like that, a
    guess first and the answer later, moves what sits beside it. This part loads
@@ -6596,12 +6874,13 @@ const STEADY_WATCH = () => {
   requestAnimationFrame(frame);
 };
 const STEADY_PAGES = [
-  ["the home page", `${APEX}/`, false], ["the Global Portal", `${APEX}/hub/`, false],
+  ["the home page", `${APEX}/`, false],
   ["the 3D Print Hub", `${PRINT}/`, true], ["the Mill Hub", `${MILL}/`, true], ["the Opportunities Board", `${OPPS}/`, false],
 ];
-/* The third field is whether a stranger is sent to the door before seeing the page. The
+/* The third field is whether a stranger meets the wall before seeing the page (plan 110:
+   the page stays blurred behind the sign-in box, so it is not watched for a stranger). The
    Opportunities Board is open to strangers while its Coming soon sign is up (1 December
-   2026); with its wall back, a stranger's load is the door's, which is watched anyway. */
+   2026). */
 async function steadyLoad(page) {
   await page.waitForFunction(() => performance.now() > 3000 && !document.body.hasAttribute("data-np-checking"), null, { timeout: 8000 });
   return page.evaluate(() => window.__npMoves || []);
@@ -6633,7 +6912,7 @@ async function walkSteady() {
       const moves = await steadyLoad(page);
       if (moves.length) throw new Error(moves.slice(0, 3).join("; "));
     });
-    if (name === "the Global Portal") {
+    if (name === "the home page") {
       await step("signing out forgets the chip's label, so the next load draws no stale name", async () => {
         await page.click(".np-chip__out");
         await page.waitForSelector("[data-np-account-slot] [data-np-signin]");
@@ -6663,7 +6942,7 @@ async function walkLandings() {
       await page.goto(`${APEX}/hub/confirm.html?t=walk-token&type=signup&return=${encodeURIComponent(back)}`);
       await page.waitForSelector("#setBtn");
       has(await page.textContent("#confirmBody h1"), "Choose your password.", "the heading");
-      has(await page.textContent("#confirmBody"), "You are one step from your hub account. Choose a password of at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol. We then confirm your email and sign you in on this device.", "the line");
+      has(await page.textContent("#confirmBody"), "You are one step from your NexPoint account. Choose a password of at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol. We then confirm your email and sign you in on this device.", "the line");
       has(await page.textContent("#setBtn"), "Confirm and sign in", "the button");
       eq([await page.getAttribute("#pass1", "minlength"), await page.getAttribute("#pass2", "minlength")], ["8", "8"], "the two boxes' minimum");
       await page.waitForTimeout(300);
@@ -6709,6 +6988,14 @@ async function walkLandings() {
       await page.waitForSelector("text=You're confirmed.");
       eq(apiCalls(world, "POST /auth/confirm").map((c) => c.body), [{ token_hash: "walk-token", type: "signup", password: PASSWORD }], "confirmations sent");
       eq(await page.getAttribute("a.btn.yes", "href"), back, "the way back");
+      eq((await page.textContent("a.btn.yes")).trim(), "Go to the 3D Print Hub", "the button");
+      has(await page.textContent("#confirmBody"), "Taking you to the 3D Print Hub now.", "the line");
+    });
+    /* Plan 110: a fresh confirmation goes back to the page it was asked from
+       by itself, after two seconds. */
+    await step("a fresh confirmation takes the visitor back to the page it was asked from, by itself", async () => {
+      await page.waitForURL(back, { timeout: 5000 });
+      return eq(page.url(), back, "where it went");
     });
     clean(world, errors, "the confirmation page");
     await context.close();
@@ -6730,6 +7017,25 @@ async function walkLandings() {
       await openAndPress(page, `&return=${encodeURIComponent("http://localhost:8080/anything")}`);
       await page.waitForSelector("text=You're confirmed.");
       eq(await page.locator('a[href*="localhost"]').count(), 0, "links to localhost");
+    });
+    await context.close();
+  }
+  /* Plan 110: the page goes to its return address by itself, so a return
+     that is not a NexPoint page over https is never followed, offered or
+     linked; the account page is offered instead and the page stays. */
+  for (const ret of ["https://evil.example/phish", "javascript:alert(document.cookie)", "data:text/html,<script>alert(1)</script>",
+    "http://printhub.nexpoint.co.uk/find.html", "//evil.example/x", "https://nexpoint.co.uk.evil.example/"]) {
+    const world = newWorld();
+    const { context, page } = await visit(world);
+    let foreign = 0;
+    await context.route("https://evil.example/**", (route) => { foreign++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>elsewhere</p>" }); });
+    await step(`a confirmation link with a hostile return (${ret.slice(0, 36)}) offers the account page only and stays`, async () => {
+      await openAndPress(page, `&return=${encodeURIComponent(ret)}`);
+      await page.waitForSelector("text=You're confirmed.");
+      eq(await page.$$eval("#confirmBody a", (els) => els.map((a) => a.href)), [`${APEX}/hub/account/`], "the links offered");
+      await page.waitForTimeout(2600);
+      eq(new URL(page.url()).pathname, "/hub/confirm.html", "where the visitor is after the two seconds");
+      return eq(foreign, 0, "requests to the other site");
     });
     await context.close();
   }
@@ -6780,7 +7086,7 @@ async function walkLandings() {
     const { context, page, errors } = await visit(world);
     await step("a password the sign-in service refuses for its characters is named in our words, and the button comes back", async () => {
       await openAndPress(page);
-      await errShows(page, "That password does not meet the rules for hub passwords. Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.");
+      await errShows(page, "That password does not meet the rules for NexPoint passwords. Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.");
       eq((await page.textContent("#formErr")).includes("abc, ABC"), false, "the sign-in service's list of characters");
       eq(await page.isDisabled("#setBtn"), false, "the button afterwards");
       return eq(apiCalls(world, "POST /auth/reset-confirm").length, 0, "passwords sent on the session so far");
@@ -6808,7 +7114,7 @@ async function walkLandings() {
     });
     await step("a retry the sign-in service refuses shows the rules line again", async () => {
       await page.click("#setBtn");
-      await errShows(page, "That password does not meet the rules for hub passwords. Password should be at least 14 characters.");
+      await errShows(page, "That password does not meet the rules for NexPoint passwords. Password should be at least 14 characters.");
       return eq(await page.isDisabled("#setBtn"), false, "the button afterwards");
     });
     await step("a retry after the fifteen minutes points to Forgotten your password, with the way to sign in", async () => {
@@ -6817,7 +7123,7 @@ async function walkLandings() {
       await page.waitForSelector("text=Your email is confirmed.");
       has(await page.textContent("#confirmBody"), "To choose your password, use Forgotten your password on the sign-in box.", "the line");
       eq(await page.locator("#setBtn").count(), 0, "the form");
-      return has(await page.getAttribute("#confirmBody a.btn.yes", "href"), "/hub/?signin=1", "the Sign in link");
+      return eq(await page.getAttribute("#confirmBody a.btn.yes", "href"), "/?signin=1", "the Sign in link (the home page's box, plan 110)");
     });
     clean(world, errors, "the confirmation page, a password that did not save");
     await context.close();
@@ -6830,7 +7136,7 @@ async function walkLandings() {
       await openAndPress(page);
       await page.waitForSelector("text=This link has been used or has expired.");
       eq(await page.locator("#needLink").count(), 1, "the way to a new link");
-      return has(await page.getAttribute("#confirmBody a.btn.yes", "href"), "/hub/?signin=1", "the Sign in link");
+      return eq(await page.getAttribute("#confirmBody a.btn.yes", "href"), "/?signin=1", "the Sign in link (the home page's box, plan 110)");
     });
     await step("the resend from there says what is true whether or not a link went", async () => {
       await page.click("#needLink");
@@ -6853,13 +7159,16 @@ async function walkLandings() {
     world.api["POST /auth/confirm"] = () => [401, { error: "invalid_or_expired" }];
     world.api["GET /auth/me"] = () => [200, { ok: true, signed_in: true, confirmed: true, member: USER }];
     const { context, page, errors } = await visit(world);
-    await step("a link already used on a signed-in device says the password just typed was not saved", async () => {
-      await openAndPress(page);
+    await step("a link already used on a signed-in device says the password just typed was not saved, and does not move on by itself", async () => {
+      await openAndPress(page, `&return=${encodeURIComponent(`${PRINT}/find.html`)}`);
       await page.waitForSelector("text=You're confirmed.");
       has(await page.textContent("#confirmBody"),
         "This link was already used, so the password you typed just now was not saved. If you need a new one, use Forgotten your password on the sign-in box.", "the line");
       eq(apiCalls(world, "POST /auth/reset-confirm").length, 0, "passwords sent on the session");
-      return has(await page.textContent("#confirmBody"), USER.email, "the account named");
+      has(await page.textContent("#confirmBody"), USER.email, "the account named");
+      eq((await page.textContent("#confirmBody")).includes("Taking you"), false, "a line saying it moves on");
+      await page.waitForTimeout(2600);
+      return eq(new URL(page.url()).pathname, "/hub/confirm.html", "where the visitor is after the two seconds");
     });
     clean(world, errors, "the confirmation page, a link used on this device");
     await context.close();
@@ -6996,7 +7305,7 @@ async function walkLandings() {
     const world = newWorld({ user: USER });
     const { context, page, errors } = await visit(world);
     await step("the shared reader on the hub pages joins wrapped lines the same way", async () => {
-      await page.goto(`${APEX}/hub/`);
+      await page.goto(`${PRINT}/`);
       await page.waitForFunction(() => window.NP && typeof NP.markdownLite === "function");
       const got = await page.evaluate(([md, read]) => {
         const root = document.createElement("div");
@@ -7018,7 +7327,7 @@ async function walkLandings() {
     await step("the reset page says the rule above the boxes, with a minimum of 8 on both", async () => {
       await page.goto(`${APEX}/hub/reset.html?t=walk-reset`);
       await page.waitForSelector("#setBtn");
-      has(await page.textContent("#resetBody"), "Choose a new password for your hub account. Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.", "the line");
+      has(await page.textContent("#resetBody"), "Choose a new password for your NexPoint account. Use at least 8 characters, with a lower-case letter, a capital letter, a number and a symbol.", "the line");
       return eq([await page.getAttribute("#pass1", "minlength"), await page.getAttribute("#pass2", "minlength")], ["8", "8"], "the two boxes' minimum");
     });
     await step("a reset password with no symbol is refused on the page, and nothing is sent", async () => {
@@ -7037,6 +7346,42 @@ async function walkLandings() {
       return eq(apiCalls(world, "POST /auth/reset-confirm").map((c) => c.body), [{ token_hash: "walk-reset", password: PASSWORD }], "resets sent");
     });
     clean(world, errors, "the reset page's password");
+    await context.close();
+  }
+  {
+    /* Plan 110: the reset asked for on a page comes back to it. */
+    const world = newWorld();
+    world.api["POST /auth/reset-confirm"] = () => [200, { ok: true, member: USER }];
+    const { context, page, errors } = await visit(world);
+    let foreign = 0;
+    await context.route("https://evil.example/**", (route) => { foreign++; return route.fulfill({ status: 200, contentType: "text/html", body: "<p>elsewhere</p>" }); });
+    await step("a reset with a return names the page, and goes back to it by itself", async () => {
+      await page.goto(`${APEX}/hub/reset.html?t=walk-reset&return=${encodeURIComponent(`${MILL}/offer.html`)}`);
+      await page.waitForSelector("#setBtn");
+      await page.fill("#pass1", PASSWORD); await page.fill("#pass2", PASSWORD);
+      await page.click("#setBtn");
+      await page.waitForSelector("text=Your password is set.");
+      has(await page.textContent("#resetBody"), "Taking you to the Mill Hub now.", "the line");
+      eq([(await page.textContent("#resetBody a.btn.yes")).trim(), await page.getAttribute("#resetBody a.btn.yes", "href")],
+        ["Go to the Mill Hub", `${MILL}/offer.html`], "the button");
+      await page.waitForURL(`${MILL}/offer.html`, { timeout: 5000 });
+      return eq(page.url(), `${MILL}/offer.html`, "where it went");
+    });
+    for (const ret of ["https://evil.example/phish", "javascript:alert(document.cookie)", "//evil.example/x", "https://nexpoint.co.uk@evil.example/"]) {
+      await step(`a reset with a hostile return (${ret.slice(0, 36)}) offers the account page only and stays`, async () => {
+        await page.goto(`${APEX}/hub/reset.html?t=walk-reset&return=${encodeURIComponent(ret)}`);
+        await page.waitForSelector("#setBtn");
+        await page.fill("#pass1", PASSWORD); await page.fill("#pass2", PASSWORD);
+        await page.click("#setBtn");
+        await page.waitForSelector("text=Your password is set.");
+        eq(await page.$$eval("#resetBody a", (els) => els.map((a) => a.href)), [`${APEX}/hub/account/`], "the links offered");
+        eq((await page.textContent("#resetBody")).includes("Taking you"), false, "a line saying it moves on");
+        await page.waitForTimeout(2600);
+        eq(new URL(page.url()).pathname, "/hub/reset.html", "where the visitor is after the two seconds");
+        return eq(foreign, 0, "requests to the other site");
+      });
+    }
+    clean(world, errors, "the reset page's way back");
     await context.close();
   }
   {
@@ -7069,7 +7414,7 @@ async function walkLandings() {
     await step(`${name} opens`, async () => {
       await page.goto(url);
       await settled(page);
-      if (name === "the old portal address") await page.waitForURL((u) => u.pathname === "/hub/");
+      if (name === "the old portal address") await page.waitForURL((u) => u.origin === APEX && u.pathname === "/");
       if (sign) await page.waitForSelector(`text=${sign}`);
     });
     clean(world, errors, name);
@@ -9084,7 +9429,7 @@ async function walkPlan106() {
       eq(await reads(page, "#approved h2"), "Introduction approved", "the heading");
       eq(await reads(page, "#approved .approved__lead"), `You and ${D} have been introduced.`, "the lead");
       eq(await reads(page, "#approved .approved__inbox"), "Check your email inbox. We have sent one email to you both, with each other's details. Reply to all to carry on.", "the inbox line");
-      eq(await reads(page, "#approved .approved__small"), `Walk, please declare ${D}'s orders on your hub account page each month, which keeps your listing in good standing.`, "the small print");
+      eq(await reads(page, "#approved .approved__small"), `Walk, please declare ${D}'s orders on your account page each month, which keeps your listing in good standing.`, "the small print");
       eq(await reads(page, "#approved button"), "Back to my account", "the one button");
       const box = await page.locator("#approved").boundingBox();
       eq([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], [0, 0, 1280, 900], "the notice fills the page");
@@ -9606,10 +9951,10 @@ const started = Date.now();
 /* A part that cannot get going (the page it starts on is broken) is one
    failed check with the reason, and the parts after it still run. */
 const parts = []
-  .concat(ONLY !== "boards" ? [walkDoor, walkRegister, walkJoin, walkJoinReady, walkJoinSignedIn, walkWall, walkDoorReturn, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
+  .concat(ONLY !== "boards" ? [walkOldAddresses, walkRegister, walkJoin, walkJoinReady, walkJoinSignedIn, walkWall, walkWallUnsure, walkWallShots, walkSignedIn, walkFindMap, walkAccount, walkLogo, walkAccountAnswers, walkHomepage, walkFilmTags, walkLandings, walkSign] : [])
   .concat(ONLY !== "public" ? [walkAdminDoor, walkBoards, walkMovedPages, walkInboxAndSystem, walkReviewedBoards, walkOrganisationsNames, walkProspectsCrm, walkBoardAdmin, walkSavesFirst] : []);
-/* The requests that never answer walk straight after the door's own waits. */
-if (ONLY !== "boards") parts.splice(parts.indexOf(walkDoorReturn) + 1, 0, walkWaits);
+/* The requests that never answer walk straight after the wall's own waits. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkWallUnsure) + 1, 0, walkWaits);
 /* The settings page's You and Users (plan 052, wave 3) walk straight after the account page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccount) + 1, 0, walkPeople);
 /* The Opportunities Board (plan 070) walks straight after the signed-in pages, and its

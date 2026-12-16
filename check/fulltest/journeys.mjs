@@ -15,7 +15,7 @@ const phoneStep = (id, who, pages) => ({ id, does: `As ${who}: ${pages.map((p) =
 const phone = [{
   id: "phone.public", title: "The phone pass: a stranger", pass: "phone", needs: [],
   steps: [(() => {
-    const pages = [[`${APEX}/`, "h1", "the home page"], [`${APEX}/hub/`, "h1", "the portal door"], [`${APEX}/hub/terms/`, "h1", "the terms page"]];
+    const pages = [[`${APEX}/`, "h1", "the home page"], [`${APEX}/hub/terms/`, "h1", "the terms page"]];
     return { ...phoneStep("pages", "a stranger", pages), run: async (ctx) => {
       const w = ctx.lastWindow = await windowFor(ctx, "stranger");
       for (const [url, main] of pages) await fits(w, url, main);
@@ -24,7 +24,7 @@ const phone = [{
 }, {
   id: "phone.seeker", title: "The phone pass: the seeker", pass: "phone", needs: ["seeker"],
   steps: [(() => {
-    const pages = [[`${PRINT}/`, "h1", "the 3D Print Hub door"], [`${MILL}/`, "h1", "the Mill Hub door"],
+    const pages = [[`${PRINT}/`, "h1", "the 3D Print Hub's page"], [`${MILL}/`, "h1", "the Mill Hub's page"],
       [`${PRINT}/find.html`, "#findForm", "the 3D Print Hub's find form"], [`${MILL}/find.html`, "#findForm", "the Mill Hub's find form"],
       [`${OPPS}/`, "#grid", "the board"], [`${APEX}/hub/account/`, "#introductions, #profile", "the account page"],
       [`${APEX}/hub/account/settings/`, "#you", "the settings page"]];
