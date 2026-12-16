@@ -464,6 +464,8 @@ button.qitem[aria-expanded="true"] { margin-bottom: 0; border-radius: var(--radi
 /* ---------- the toast: every action says what it did, in one line ---------- */
 .toast { position: fixed; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateY(20px); background: var(--toast-bg); color: var(--toast-fg); padding: 11px 16px; border-radius: 12px; font-size: var(--t-meta); font-weight: 500; opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease), transform 200ms var(--ease); box-shadow: var(--shadow-lift); max-width: calc(100vw - 32px); z-index: 30; text-align: center; }
 .toast.show { opacity: 1; transform: translateY(0); }
+.toast.show.linked { pointer-events: auto; }
+.toast a { color: inherit; text-decoration: underline; font-weight: 600; margin-left: 6px; }
 
 /* ---------- the sign-in door (admin-auth.js puts its code prompt in a .card here) ---------- */
 /* The door script shows the door with display:block, so it centres as a block. */

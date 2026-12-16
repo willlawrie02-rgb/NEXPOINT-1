@@ -339,7 +339,10 @@ async function loadCompany(cid){
   for(const [what,e] of [['folders',fq.error],['domains',dq.error],['sites',sq.error],['people',pq.error],['tags',tq.error||lq.error],
     ['changes',evq.error],['filed emails',mq.error],['notes',nq.error]])if(e)banners.push(`Could not read the ${what}: ${e.message}.`);
   const people=pq.data||[], ids=people.map(p=>p.id), folders=(fq.data||[]).filter(f=>!f.gone_at);
-  const slugs=[...new Set(folders.map(f=>f.slug))];
+  /* A row that waited on Prospects and was moved here (plan 109, Part 6) left a line naming its slug:
+     its Prospects notes and history are kept under that slug, which need not be a folder of this company. */
+  const movedSlugs=(evq.data||[]).filter(e=>e.kind==='company-edited'&&(e.detail||{}).field==='prospects'&&(e.detail||{}).slug).map(e=>e.detail.slug);
+  const slugs=[...new Set(folders.map(f=>f.slug).concat(movedSlugs))];
   const [eq,qq,prq,oq]=await Promise.all([
     ids.length?sb.from('crm_person_emails').select('id,person_id,email,is_primary,retired_at').in('person_id',ids):none,
     slugs.length?sb.from('engine_lead_queue').select('id,company,status,prospect_type,proposed_at,decided_at,decided_by,source').in('company',slugs):none,
@@ -1430,7 +1433,10 @@ function timelineItems(){
     if(e.kind==='adopted'&&d.source==='fit360')return; // the Fit360 load's own record of which database row this company is, not a change
     if(e.kind==='imported'||e.kind==='adopted'){title=e.person_id?`${personName(e.person_id)} added`:'Added to Contacts';body=SOURCE_WORD[d.source]?`From ${SOURCE_WORD[d.source]}.`:'';}
     else if(e.kind==='company-edited'){
-      if(d.field==='domain'){title=d.after?`Domain added: ${d.after}`:`Domain taken off: ${d.before}`;}
+      if(d.field==='prospects'){title='Moved here from Prospects';
+        body=['It was waiting on the Prospects page.',(d.found_for||[]).length?`Found for ${d.found_for.join(', ')}.`:'',d.why?`Why: ${String(d.why).replace(/\.$/,'')}.`:'','Its notes from there are on this timeline.'].filter(Boolean).join(' ');}
+      else if(d.carried_from&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from its Prospects row';body=`${editedWord(d.field,d.after)}.`;}
+      else if(d.field==='domain'){title=d.after?`Domain added: ${d.after}`:`Domain taken off: ${d.before}`;}
       else if(d.field==='archived'){title=d.after?'Archived':'Restored';body=d.after||'';}
       else if(d.field==='trading'){title=TRADING_WORD[d.after]||FIELD_WORD.trading;body=d.note||'';}
       else if(d.source==='fit360'&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from the Fit360 database';body=`${editedWord(d.field,d.after)}.`;}
@@ -1449,7 +1455,9 @@ function timelineItems(){
     else title=e.kind;
     out.push({when:e.at,cat:'change',icon:e.kind==='tagged'||e.kind==='untagged'?'sell':e.kind.startsWith('person')?'person':'edit_note',cls:'chg',kind:'Change',title,body:(body+by(e.by)).trim()});
   });
+  const movedRows=new Set(C.events.filter(e=>e.kind==='company-edited'&&(e.detail||{}).field==='prospects').map(e=>String((e.detail||{}).queue_row)));
   C.queue.forEach(r=>{
+    if(r.status==='withdrawn'&&movedRows.has(String(r.id))){out.push({when:r.proposed_at,cat:'change',icon:'person_search',cls:'chg',kind:'Prospects',title:'Proposed by the finder',body:[r.prospect_type,r.source].filter(Boolean).join(', ')});return;} // its move is the line above
     out.push({when:r.proposed_at,cat:'change',icon:'person_search',cls:'chg',kind:'Prospects',title:'Proposed by the finder',body:[r.prospect_type,r.source].filter(Boolean).join(', ')});
     if(r.decided_at&&QUEUE_WORD[r.status])out.push({when:r.decided_at,cat:'change',icon:'how_to_reg',cls:'chg',kind:'Prospects',title:QUEUE_WORD[r.status],body:by(r.decided_by).trim()});
   });

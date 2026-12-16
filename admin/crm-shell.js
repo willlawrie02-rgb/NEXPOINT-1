@@ -156,13 +156,18 @@
   }
 
   let toastTimer = null;
-  function toast(msg) {
+  /* link, when given, is {href, label}: one link after the words, for a
+     press whose result is on another page. The toast then takes a click and
+     stays longer. */
+  function toast(msg, link) {
     const el = document.getElementById('toast');
     if (!el) return;
     el.textContent = msg;
+    if (link && link.href) el.innerHTML = `${esc(msg)} <a href="${esc(link.href)}">${esc(link.label || 'Open')}</a>`;
+    el.classList.toggle('linked', !!(link && link.href));
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 4600);
+    toastTimer = setTimeout(() => el.classList.remove('show'), link && link.href ? 9000 : 4600);
   }
 
   window.NXShell = { SECTIONS, esc, ms, personOf, railHtml, headHtml, comingHtml, tileHtml, readCounts, mount, toast };

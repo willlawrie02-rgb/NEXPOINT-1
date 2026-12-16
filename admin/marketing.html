@@ -109,24 +109,26 @@ function showAdmin(u){
 }
 
 /* Prospects, the first of Marketing's four pages (plan 077, D2): Chris's page
-   (plan 065) in the CRM's look. Everything the finders, the Fit360 campaign
-   list, LinkedIn and a person's own additions surface arrives here; each row
-   says what it was found for and whether the company is in Contacts already.
-   Accept makes the company in Contacts, its folder and its lead (D3); one
-   already in Contacts is tagged with its fit, not made again (D5). Every
-   decision is an engine_intents row the engine acts on within a minute or
-   two; nothing here writes anything else. */
+   (plan 065) in the CRM's look. Since plan 109, Part 6 it holds cold
+   companies only: ones that are not in Contacts yet, from the cold finder,
+   LinkedIn and a person's own additions. A company already in Contacts is
+   never listed here; a finder's match on one is a suggested campaign on its
+   company page. Accept makes the company in Contacts, its folder and its
+   lead (D3), and the row leaves this page: an accepted company is found in
+   Contacts, and this page reads no accepted row. Every decision is an
+   engine_intents row the engine acts on within a minute or two; nothing
+   here writes anything else. */
 const esc=NXCRM.esc, ms=NXShell.ms;
 /* The Marketing section's four tabs (plan 077, D1): one page each, so each can be linked to. */
 const MARKETING_TABS=[['marketing.html','Prospects'],['marketing-campaigns.html','Campaigns'],['marketing-linkedin.html','LinkedIn'],['marketing-finder.html','Finder']];
 const sectionTabs=cur=>`<div class="views" role="tablist" aria-label="Marketing">`+MARKETING_TABS.map(([href,label])=>`<a role="tab" href="${href}" aria-selected="${href===cur}">${label}</a>`).join('')+'</div>';
 
 // PLAN065 (Chris's CRM categorisation, Will 2026-10-14): five fields, Park and Kill, notes, edits, add.
-let prospects=[],parked=[],leads=[],rejected=[],campaigns=[],members={},pendingFor={},tab='prospects',pre0047=false,pre0065=false,pre0092=false;
+let prospects=[],parked=[],rejected=[],campaigns=[],pendingFor={},tab='prospects',pre0047=false,pre0065=false,pre0092=false;
 let opts={sector:[],company_type:[]},notes={},opportunities=[],kindOf={},C=null,banners=[],loaded=false;
 // Review fix: a dropdown changed but not yet saved survives every re-render.
 const choices={},drafts={},asks={};
-const UI={open:null,ask:null,add:false,addValues:null,declinedOpen:false,sort:'found'};
+const UI={open:null,ask:null,add:false,addValues:null,addKnown:null,declinedOpen:false,sort:'found'};
 /* Every field here is kept in choices, drafts, asks or addValues and a redraw puts it back, so only typing holds a reload. */
 const checkBack=NXJOBS.poll(sb,load);
 function choose(id,field,value){(choices[id]=choices[id]||{})[field]=value;}
@@ -137,10 +139,6 @@ const NO_CAMPAIGN=['Known contact','Former contact'];
 const QUALITIES=['high','medium','low'];
 const SORT_WORDS={found:'newest found first',name:'A-Z'};
 const SOURCES={finder:'Weekend finder','fit360-list':'Fit360 campaign list','existing-lead':'Existing lead',manual:'Added by hand',linkedin:'LinkedIn comment'};
-/* A campaign version's name, as Campaigns shows it. */
-const VERSION_WORDS={current:'Current customer',former:'Former customer',enquired:'Enquired',enquired_new:'Enquired (new contact)',cold:'Cold'};
-const MEMBER_WORDS={waiting:'Waiting',ready:'Ready to go into Smartlead',in_smartlead:'In Smartlead',
-  remove:'Being taken out of Smartlead',removed:'Removed',replied:'Replied',error:'Smartlead refused it'};
 /* The field in prospect_options, and what the row and the engine call its several values. */
 const MANY={sector:'sectors',company_type:'company_types'};
 const FILTERS=['f-search','f-type','f-sector','f-ctype','f-quality','f-campaign','f-source','f-finder'];
@@ -149,7 +147,7 @@ const typeLabel=t=>TYPE_LABEL[t]||t;
 const cap=s=>String(s||'').replace(/^./,c=>c.toUpperCase());
 
 function startUi(){
-  try{const t=localStorage.getItem('nx-prospects-tab');if(['prospects','parked','leads'].includes(t))tab=t;}catch(e){}
+  try{const t=localStorage.getItem('nx-prospects-tab');if(['prospects','parked'].includes(t))tab=t;}catch(e){}
   try{const f=JSON.parse(localStorage.getItem('nx-prospects-filters')||'{}');FILTERS.forEach(k=>{if(f[k]!=null)F[k]=String(f[k]);});}catch(e){}
   try{const o=localStorage.getItem('nx-prospects-sort');if(o in SORT_WORDS)UI.sort=o;}catch(e){}
 }
@@ -197,8 +195,7 @@ function finderTags(r){
    by the rule Accept tags with (073's fit_from_match: a supply match on the
    3D Print Hub or the Mill Hub; a demand or deal match makes no fit), read
    through each opportunity's kind so no opportunity is named here. A LinkedIn
-   find carries its source as a tag. An accepted lead shows the fit Contacts
-   holds. */
+   find carries its source as a tag. */
 const FIT_FROM_KIND={'print-supply':'3D Print Hub provider','mill-supply':'Mill Hub provider'};
 function fitsOf(r){
   const out=[];
@@ -206,26 +203,23 @@ function fitsOf(r){
   return out;
 }
 function foundFor(r){
-  const known=r.status==='approved'?inContacts(r):null;
-  const fits=known&&C?(C.fits[known.id]||[]):fitsOf(r);
   const tags=[];
   if(r.source==='linkedin')tags.push(`<span class="tag">${ms('forum','sm')}LinkedIn comment</span>`);
-  fits.forEach(f=>tags.push(NXCRM.fitTag(f)));
-  /* A fit its matches give that Contacts has never held (Accept could not
-     reach Contacts, and crm-sync adopts the folder without it): tag it on
-     the company page, where its Lead card follows. One a person took off
-     stays off. */
-  if(known)fitsOf(r).filter(f=>!fits.includes(f)&&!(C.retired[known.id]||[]).includes(f)).forEach(f=>
-    tags.push(`<a class="tag empty" href="company.html?id=${encodeURIComponent(known.id)}" title="Tag it on the company page">${esc(f)}: not tagged yet</a>`));
+  fitsOf(r).forEach(f=>tags.push(NXCRM.fitTag(f)));
   if(!tags.length)tags.push('<span class="tag empty">Neither pipeline</span>');
   return tags.join('');
 }
 
-/* In Contacts (D2, D5): the company Accept would find, in its order: the
+/* The company in Contacts a row already is, if any: the one Accept and Add
+   a company would find, in their order (the engine's match_in_contacts): the
    folder slug, else a live domain of the website, else one company of the
    same squashed name. Archived companies are not matched (Accept revives
-   one through its folder). Contacts never holds a free-mail domain. */
+   one through its folder). Contacts never holds a free-mail domain. No row
+   should be one after plan 109, Part 6; a company that joins Contacts while
+   its row waits here says so under its name, and Add a company refuses one. */
 const squash=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+/* The folder name the engine gives a company added by hand (its _slug). */
+const slugOf=s=>String(s||'').normalize('NFKD').replace(/[^\x00-\x7f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
 function domainOf(w){
   const h=siteHref(w);if(!h)return null;
   try{const d=new URL(h).hostname.toLowerCase().replace(/\.$/,'').replace(/^www\./,'');return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)?d:null;}
@@ -238,12 +232,6 @@ function inContacts(r){
   if(d&&C.byDomain[d])return C.byDomain[d];
   const named=C.byName[squash(r.display_name||'')]||[];
   return named.length===1?named[0]:null;
-}
-function contactsCell(r){
-  if(!C)return '<span class="muted-t">Not read</span>';
-  const c=inContacts(r);
-  if(c)return `<a class="st info" href="company.html?id=${encodeURIComponent(c.id)}" title="Open ${esc(c.name)}">${ms('contacts','sm')}Already in Contacts</a>`;
-  return r.status==='approved'?'<span class="muted-t">Joins Contacts on the next sync</span>':'<span class="st">New</span>';
 }
 
 const BASE='id,company,category,matched_json,reasoning,judge_reason,website,quality,judged,judge_confidence,proposed_at,decided_at,decided_by,decision_note,status';
@@ -268,7 +256,7 @@ async function readQueue(cols){
   const PAGE=1000;let all=[];
   for(let from=0;;from+=PAGE){
     const {data,error}=await sb.from('engine_lead_queue').select(cols)
-      .in('status',['pending','approved','rejected','blocked']).order('id',{ascending:true})
+      .in('status',['pending','rejected','blocked']).order('id',{ascending:true})
       .range(from,from+PAGE-1);
     if(error)return {data:null,error};
     all=all.concat(data||[]);
@@ -276,41 +264,21 @@ async function readQueue(cols){
   }
 }
 
-/* campaign_members, read in pages (code review, 4 October 2026). One
-   unpaged read ordered by ascending id drops the NEWEST members past
-   PostgREST's 1,000-row cap, the same failure readQueue's comment on the
-   Prospects page describes. A failed page returns what was read so far. */
-async function readMembers(cols){
-  const PAGE=1000;let all=[];
-  for(let from=0;;from+=PAGE){
-    const {data,error}=await sb.from('campaign_members').select(cols)
-      .in('status',['waiting','ready','in_smartlead','remove','error','replied'])
-      .order('id',{ascending:true}).range(from,from+PAGE-1);
-    if(error)return all;
-    all=all.concat(data||[]);
-    if(!data||data.length<PAGE)return all;
-  }
-}
-
-/* Contacts, for In Contacts and a lead's fit (plan 071's tables). A failed
-   read leaves the column saying so; the rest of the page stands. */
+/* Contacts, to know a company that is already there (plan 071's tables). A
+   failed read says so in a banner; the rest of the page stands. */
 async function readContacts(){
-  const [cq,fq,dq,tq,lq]=await Promise.all([
+  const [cq,fq,dq]=await Promise.all([
     NXCRM.readAll(()=>sb.from('crm_companies').select('id,name,slug,archived_at').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_company_folders').select('company_id,area,slug,gone_at').order('id',{ascending:true})),
     NXCRM.readAll(()=>sb.from('crm_company_domains').select('company_id,domain,retired_at').order('id',{ascending:true})),
-    sb.from('crm_tags').select('id,grp,label'),
-    NXCRM.readAll(()=>sb.from('crm_company_tags').select('company_id,tag_id,retired_at').order('id',{ascending:true})),
   ]);
-  const bad=[cq,fq,dq,tq,lq].find(q=>q.error);
-  if(bad){banners.push(`Could not read Contacts, so In Contacts is blank: ${bad.error.message}.`);return null;}
+  const bad=[cq,fq,dq].find(q=>q.error);
+  if(bad){banners.push(`Could not read Contacts, so a company already there is not marked: ${bad.error.message}.`);return null;}
   const live={};(cq.data||[]).forEach(c=>{if(!c.archived_at)live[c.id]=c;});
-  const out={bySlug:{},byDomain:{},byName:{},fits:{},retired:{}};
+  const out={bySlug:{},byDomain:{},byName:{}};
   (fq.data||[]).forEach(f=>{if(!f.gone_at&&live[f.company_id]&&!out.bySlug[f.slug])out.bySlug[f.slug]=live[f.company_id];});
   (dq.data||[]).forEach(d=>{if(!d.retired_at&&live[d.company_id]&&!out.byDomain[d.domain])out.byDomain[d.domain]=live[d.company_id];});
   Object.values(live).forEach(c=>{const k=squash(c.name);if(k)(out.byName[k]=out.byName[k]||[]).push(c);});
-  const fit={};(tq.data||[]).forEach(t=>{if(t.grp==='fit')fit[t.id]=t.label;});
-  (lq.data||[]).forEach(l=>{if(!fit[l.tag_id])return;const m=l.retired_at?out.retired:out.fits;(m[l.company_id]=m[l.company_id]||[]).push(fit[l.tag_id]);});
   return out;
 }
 
@@ -324,7 +292,7 @@ async function load(){
     pre=true;pre65=true;
     ({data,error}=await readQueue(BASE));
   }
-  if(error){banners.push(['err',`Could not read the prospects: ${error.message}.`]);loaded=true;prospects=parked=leads=rejected=[];render();return;}
+  if(error){banners.push(['err',`Could not read the prospects: ${error.message}.`]);loaded=true;prospects=parked=rejected=[];render();return;}
   pre0047=pre;
   pre0092=pre92||pre65||pre;
   if(pre92)banners.push('Migration 0092 has not been applied: Sector, Company type and Campaign hold one value each until it is.');
@@ -345,9 +313,6 @@ async function load(){
   const all=data||[];
   prospects=all.filter(r=>r.status==='pending'&&r.quality!=='watch');
   parked=all.filter(r=>r.status==='pending'&&r.quality==='watch');
-  const byCompany={};
-  all.filter(r=>r.status==='approved').forEach(r=>{byCompany[r.company]=r;});   // ascending id: newest wins
-  leads=Object.values(byCompany);
   rejected=all.filter(r=>r.status==='rejected'||r.status==='blocked')
     .sort((a,b)=>String(b.decided_at||'').localeCompare(String(a.decided_at||'')));
 
@@ -359,15 +324,13 @@ async function load(){
   NXSAVE.use((await sb.from('crm_settings').select('key,value').eq('key','direct_writes')).data);
   const {data:kinds}=await sb.from('opportunities').select('id,kind');
   kindOf={};(kinds||[]).forEach(k=>{kindOf[k.id]=k.kind;});
-  const mem=await readMembers('id,company,campaign_id,version,status,reason,contact_email,updated_at');
-  members={};mem.forEach(m=>{(members[m.company]=members[m.company]||[]).push(m);});
   C=await readContacts();
 
   const {data:intents}=await sb.from('engine_intents')
     .select('id,type,payload_json,status,result_note')
     .in('status',['pending','claimed','failed','done'])
-    .in('type',['accept-prospect','reject-lead','block-lead','unblock-lead','change-campaign',
-                'watch-lead','unpark-lead','edit-prospect','return-to-prospect','add-prospect-note',
+    .in('type',['accept-prospect','reject-lead','block-lead','unblock-lead',
+                'watch-lead','unpark-lead','edit-prospect','add-prospect-note',
                 'add-prospect','add-prospect-option'])
     .order('id',{ascending:false}).limit(1000);
   checkBack.watch(intents);
@@ -404,10 +367,8 @@ function passes(r,campaignIds){
   return true;
 }
 const gradeOf=r=>(r.quality&&r.quality!=='watch')?r.quality:(r.judge_confidence||'medium');
-/* A lead's campaigns are the lists it is on, in the order it joined them; a prospect's are the ones picked on its row. */
-const ON_LIST=['waiting','ready','in_smartlead','error'];
-const campsOf=r=>r.status==='approved'?(members[r.company]||[]).filter(m=>ON_LIST.includes(m.status)).map(m=>m.campaign_id)
-  :many(r,'recommended_campaign_ids','recommended_campaign_id');
+/* A prospect's campaigns are the ones picked on its row. */
+const campsOf=r=>many(r,'recommended_campaign_ids','recommended_campaign_id');
 const switchedOn=c=>campaigns.some(x=>String(x.id)===String(c));
 /* The campaigns the row offers: its own, while switched on (the buttons list
    only those), as strings. Accept sends exactly these, the first goes first. */
@@ -416,17 +377,17 @@ const campChoices=r=>campsOf(r).filter(switchedOn).map(String);
 /* ---------- the page ---------- */
 function render(){
   const actions=`<button type="button" class="btn primary" data-act="toggleAdd"${pre0065?' disabled':''}>${ms('add_business','sm')}Add a company</button>`;
-  let h=NXShell.headHtml({title:'Prospects',lede:'Companies the finders, campaign lists and LinkedIn turn up. Accept a new one to add it to Contacts; one already there is tagged with its fit.',actions:loaded?actions:''});
+  let h=NXShell.headHtml({title:'Prospects',lede:'New cold companies to decide: ones the cold finder, LinkedIn and your own additions turn up that are not in Contacts yet. Accept one to add it to Contacts. A company already in Contacts is never listed here: its suggested campaign is on its company page.',actions:loaded?actions:''});
   h+=sectionTabs('marketing.html');
   if(!loaded){$('page').innerHTML=h+`<section class="panel"><div class="empty-state">${ms('hourglass_top')}<span>Reading the prospects.</span></div></section>`;return;}
   h+=banners.map(b=>Array.isArray(b)
     ?`<div class="banner err">${ms('error')}<div class="banner-text"><span>${esc(b[1])}</span></div></div>`
     :`<div class="banner">${ms('info')}<div class="banner-text"><span>${esc(b)}</span></div></div>`).join('');
   h+=addFormHtml()+addsHtml();
-  const n={prospects:prospects.length,parked:parked.length,leads:leads.length};
+  const n={prospects:prospects.length,parked:parked.length};
   /* The page's own views are the design's segmented control under the section's tabs. */
-  h+=`<div class="seg" role="group" aria-label="Prospects, parked or leads">`+
-    [['prospects','Prospects'],['parked','Parked'],['leads','Leads']].map(([id,name])=>
+  h+=`<div class="seg" role="group" aria-label="Prospects or parked">`+
+    [['prospects','Prospects'],['parked','Parked']].map(([id,name])=>
       `<button type="button" data-act="tab" data-f="${id}" aria-pressed="${tab===id}">${name} <span class="num">${n[id].toLocaleString('en-GB')}</span></button>`).join('')+'</div>';
   h+=toolbarHtml();
   $('page').innerHTML=h+`<div id="plist">${listHtml()}</div>`;
@@ -455,21 +416,14 @@ function sorted(rows){
 }
 const companyHead=()=>`<button type="button" class="th-sort" data-act="sortCompany" aria-label="Company, in order ${esc(SORT_WORDS[UI.sort])}. Change the order">Company <span class="order">${esc(SORT_WORDS[UI.sort])}</span>${ms('swap_vert','sm')}</button>`;
 function listHtml(){
-  let rows,head,body;
-  if(tab==='leads'){
-    rows=sorted(leads.filter(r=>passes(r,campsOf(r))));
-    head=`<th>${companyHead()}</th><th>Found for</th><th>Status</th><th>Campaign</th><th>In Contacts</th><th></th>`;
-    body=rows.map(leadCard).join('');
-  }else{
-    const list=tab==='parked'?parked:prospects;
-    rows=sorted(list.filter(r=>passes(r,campsOf(r))));
-    head=`<th>${companyHead()}</th><th>Found for</th><th>Status</th><th>Campaign</th><th>Why it fits</th><th>In Contacts</th><th></th>`;
-    body=rows.map(r=>prospectCard(r,tab==='parked')).join('');
-  }
-  const empty={prospects:'No prospects to decide. New ones arrive after the weekend finders run.',parked:'Nothing parked. Park keeps a company for a later decision.',leads:'No accepted leads yet.'}[tab];
+  const list=tab==='parked'?parked:prospects;
+  const rows=sorted(list.filter(r=>passes(r,campsOf(r))));
+  const head=`<th>${companyHead()}</th><th>Found for</th><th>Status</th><th>Campaign</th><th>Why it fits</th><th></th>`;
+  const body=rows.map(r=>prospectCard(r,tab==='parked')).join('');
+  const empty={prospects:'No prospects to decide. New ones arrive after the weekend finders run.',parked:'Nothing parked. Park keeps a company for a later decision.'}[tab];
   const table=rows.length
     ?`<section class="list"><div class="tscroll"><table class="tbl ptbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></section>`
-    :`<section class="list"><div class="empty-state">${ms(tab==='leads'?'person_search':'task_alt')}<span>${esc(empty)}</span></div></section>`;
+    :`<section class="list"><div class="empty-state">${ms('task_alt')}<span>${esc(empty)}</span></div></section>`;
   return table+declinedHtml();
 }
 
@@ -482,7 +436,8 @@ function site(r){
 function companyCell(r,extra){
   const c=inContacts(r);
   const name=c?`<a class="linkish" href="company.html?id=${encodeURIComponent(c.id)}">${esc(nameOf(r))}</a>`:`<span class="co-name">${esc(nameOf(r))}</span>`;
-  return `<td><div class="co-cell">${name}<small>${site(r)}</small>${extra?`<small>${esc(extra)}</small>`:''}</div></td>`;
+  const there=c?`<small><a class="st info" href="company.html?id=${encodeURIComponent(c.id)}" title="Open ${esc(c.name)}">${ms('contacts','sm')}Already in Contacts</a></small>`:'';
+  return `<td><div class="co-cell">${name}<small>${site(r)}</small>${extra?`<small>${esc(extra)}</small>`:''}${there}</div></td>`;
 }
 function options(list,selected,labelFn){
   return list.map(v=>`<option value="${esc(v)}"${String(v)===String(selected)?' selected':''}>${esc(labelFn?labelFn(v):v)}</option>`).join('');
@@ -509,7 +464,7 @@ function optionField(label,field,id,selected){
   return manyField(label,id,MANY[field],vals.map(v=>[v,v]),selected,pre0065,'',
     id==='add'?'':`<button type="button" class="opt add" data-act="askOption" data-id="${esc(id)}" data-f="${esc(field)}"${pre0065?' disabled':''}>Add an option</button>`);
 }
-/* The five fields and the website, shared by the prospect, parked and lead rows. */
+/* The five fields and the website, shared by the prospect and parked rows. */
 function fields(r,isParked){
   const id=r.id,attr=f=>`data-id="${esc(id)}" data-f="${f}" data-edit="1"`;
   const t=pick(r,'type',typeOf(r)),noCamp=NO_CAMPAIGN.includes(t);
@@ -552,14 +507,10 @@ const saveBtn=r=>`<button class="btn sm primary" id="save-${esc(r.id)}" type="bu
    can offer Save with nothing typed (see changed), and there is nothing of the person's to cancel then. */
 const edited=r=>Object.keys(choices[r.id]||{}).length>0&&Object.keys(changed(r)).length>0;
 const cancelBtn=r=>`<button class="btn sm quiet" id="cancel-${esc(r.id)}" type="button" data-act="cancelRow" data-id="${esc(r.id)}"${edited(r)?'':' hidden'}>Cancel changes</button>`;
-/* Before migration 0065 only a lead's campaign change can be saved (the old change-campaign intent). */
-function saveAllowed(r){
-  if(!pre0065)return true;
-  const k=Object.keys(changed(r));
-  return r.status==='approved'&&k.length===1&&k[0]==='campaigns';
-}
+/* Before migration 0065 there is nothing a row's Save can send. */
+const saveAllowed=()=>!pre0065;
 const queuedWords={'accept-prospect':'Accept','reject-lead':'Decline','block-lead':'Kill','watch-lead':'Park','unpark-lead':'Unpark',
-  'edit-prospect':'Save','return-to-prospect':'Return to prospect','change-campaign':'Campaign change','unblock-lead':'Restore'};
+  'edit-prospect':'Save','unblock-lead':'Restore'};
 const queuedLine=q=>`<span class="status-line">${ms('schedule','sm')}${esc(queuedWords[q.type]||'Decision')} queued</span>`;
 const failedLine=q=>q&&q.status==='failed'?`<span class="fail">The engine could not do it: ${esc(q.result_note||'no reason recorded')}</span>`:'';
 const toggleBtn=r=>`<button type="button" class="btn sm quiet" data-act="openRow" data-id="${esc(r.id)}" aria-expanded="${UI.open===r.id}">${UI.open===r.id?'Hide details':'Show details'}</button>`;
@@ -573,8 +524,8 @@ function acceptCampaign(r){
   if(NO_CAMPAIGN.includes(pick(r,'type',typeOf(r))))return campaignWords([]);
   return campaignWords(pick(r,'campaigns',campChoices(r)));
 }
-/* Plan 101 (D13): a lead that came back from the Leads tab, by the Return
-   button or by the back-through run, says so, and names the campaigns it
+/* Plan 101 (D13): a lead that came back through as a prospect, by the
+   back-through run or by the engine's return, says so, and names the campaigns it
    was on, as the return recorded them at the end of its note. A return made
    before that record has no "Was on" line, never a guess from the
    recommendation. */
@@ -593,7 +544,7 @@ function prospectCard(r,isParked){
     :`<button class="btn sm primary" type="button" data-act="accept" data-id="${esc(r.id)}"${pre0047?' disabled title="Waiting for migration 0047"':''}>${ms('check','sm')}Accept</button> ${toggleBtn(r)}`;
   let out=`<tr${UI.open===r.id?' class="open"':''}>${companyCell(r,src)}<td><div class="pills">${backPill(r)}${foundFor(r)}</div></td>`+
     `<td>${esc(typeLabel(typeOf(r)))}<small>${esc(cap(gradeOf(r)))}</small></td><td>${esc(acceptCampaign(r))}</td><td class="why">${esc(why)||'Not checked yet.'}</td>`+
-    `<td>${contactsCell(r)}</td><td class="act">${failedLine(q)}${act}</td></tr>`;
+    `<td class="act">${failedLine(q)}${act}</td></tr>`;
   if(UI.open!==r.id)return out;
   let decide;
   if(queued)decide=queuedLine(q);
@@ -607,7 +558,7 @@ function prospectCard(r,isParked){
   }
   const ask=UI.ask==='reject:'+r.id?askHtml('Reject',r.id,'Why not now? It is recorded, and a later finder lap may propose it again.','Optional','Decline it',false)
     :UI.ask==='block:'+r.id?askHtml('Block',r.id,'Kill this company? It is never proposed or researched again; only an admin can restore it. Say why.','Required','Kill it',true):'';
-  out+=`<tr class="detail"><td colspan="7"><div class="detail-body">
+  out+=`<tr class="detail"><td colspan="6"><div class="detail-body">
     ${finderTags(r)}
     ${wasOnLine(r)}
     ${r.list_overlap?`<div class="hint">${ms('info')}<span>Already on the campaign list (${esc(r.list_overlap)}).</span></div>`:''}
@@ -617,51 +568,6 @@ function prospectCard(r,isParked){
     ${notesBlock(r)}
   </div></td></tr>`;
   return out;
-}
-
-function memberLine(r){
-  const rows=members[r.company]||[];
-  if(!rows.length)return '<span class="muted-t">No campaign: Chris contacts personally</span>';
-  return rows.map(m=>{
-    const word=MEMBER_WORDS[m.status]||m.status;
-    const why=(m.status==='waiting'||m.status==='error')&&m.reason?`: ${m.reason}`:'';
-    const cls=m.status==='error'?' err':(m.status==='in_smartlead'||m.status==='replied'?' ok':'');
-    return `<div class="camp-line">${esc(campaignName(m.campaign_id)||'A switched-off campaign')}<small><span class="st${cls}">${esc(word)}</span> ${esc(VERSION_WORDS[m.version]||m.version)} version${esc(why)}</small></div>`;
-  }).join('');
-}
-function leadCard(r){
-  const q=pendingFor['q'+r.id]||pendingFor['c'+r.company],queued=q&&q.status!=='failed';
-  const by=r.decided_by?' by '+NXShell.personOf(r.decided_by):'';
-  let out=`<tr${UI.open===r.id?' class="open"':''}>${companyCell(r,'Accepted '+NXCRM.fmtDate(r.decided_at)+by)}<td><div class="pills">${foundFor(r)}</div></td>`+
-    `<td>${esc(typeLabel(typeOf(r)))}<small>${esc(cap(gradeOf(r)))}</small></td><td>${memberLine(r)}</td><td>${contactsCell(r)}</td>`+
-    `<td class="act">${failedLine(q)}${queued?queuedLine(q):toggleBtn(r)}</td></tr>`;
-  if(UI.open!==r.id)return out;
-  const control=queued?queuedLine(q)
-    :`${saveBtn(r)}${cancelBtn(r)}<button class="btn sm" type="button" data-act="returnLead" data-id="${esc(r.id)}">${ms('undo','sm')}Return to prospect</button>`;
-  const ask=UI.ask==='return:'+r.id?askHtml('Return',r.id,'Return this lead to Prospects? It leaves its campaign; its folder is kept. Say why.','Required','Return it',false)
-    :UI.ask==='move:'+r.id&&'campaigns' in changed(r)?moveAsk(r):'';
-  out+=`<tr class="detail"><td colspan="6"><div class="detail-body">
-    ${finderTags(r)}
-    ${fields(r,false)}
-    <span><a href="company.html?slug=${esc(encodeURIComponent(r.company))}">Company page</a></span>
-    <div class="actions" id="act-${esc(r.id)}">${control}</div>${ask}
-    ${notesBlock(r)}
-  </div></td></tr>`;
-  return out;
-}
-function moveAsk(r){
-  const was=campChoices(r),next=changed(r).campaigns.map(String);
-  const leaving=was.filter(c=>!next.includes(c)),joining=next.filter(c=>!was.includes(c));
-  const names=l=>esc(l.map(c=>campaignName(c)||'the new campaign').join(' and '));
-  const who=esc(nameOf(r));
-  let question,verb;
-  if(!next.length){question=`Take ${who} off ${was.length>1?'its campaigns':'its campaign'}? If it is already in Smartlead, it is taken out there too.`;verb='Take it off';}
-  else if(leaving.length===1&&joining.length===1&&was.length===1){question=`Move ${who} to ${names(joining)}? If it is already in Smartlead it is taken out of its current campaign.`;verb='Move it';}
-  else if(!leaving.length){question=`Add ${who} to ${names(joining)}? It stays on what it is on, and these emails wait until that has finished.`;verb='Add it';}
-  else if(!joining.length){question=`Take ${who} off ${names(leaving)}? If it is already in Smartlead, it is taken out there too.`;verb='Take it off';}
-  else{question=`Take ${who} off ${names(leaving)} and add it to ${names(joining)}? If it is already in Smartlead, it is taken out there too.`;verb='Change them';}
-  return `<div class="inline-choice"><span>${question}</span>`+
-    `<button type="button" class="btn sm primary" data-act="confirmMove" data-id="${esc(r.id)}">${verb}</button><button type="button" class="btn sm quiet" data-act="closeAsk">Cancel</button></div>`;
 }
 
 /* The Declined archive (the design's; the Rejected tab until plan 077):
@@ -700,6 +606,7 @@ function addFormHtml(){
     <div class="field"><label for="add-quality">Lead quality</label><select class="input" id="add-quality">${options(QUALITIES,v.quality||'medium',cap)}</select></div>
     ${campaignField('add',v.campaigns||[],NO_CAMPAIGN.includes(v.type||'Cold'))}
   </div><div class="field"><label for="add-note">First note</label><textarea class="input" id="add-note" rows="2">${esc(v.note||'')}</textarea></div>
+  ${UI.addKnown?`<div class="hint" id="add-known">${ms('contacts')}<span>${esc(UI.addKnown.name)} is already in Contacts: <a href="company.html?id=${encodeURIComponent(UI.addKnown.id)}">open its company page</a>. Nothing was added.</span></div>`:''}
   <div class="actions"><button class="btn primary" id="add-go" type="button" data-act="addCompany">${ms('add','sm')}Add to Prospects</button><button type="button" class="btn quiet" data-act="toggleAdd">Cancel</button></div></section>`;
 }
 /* What Add a company and Add an option are waiting for, or why the engine refused them. */
@@ -712,10 +619,10 @@ function addsHtml(){
   }
   return lines.length?`<div class="hint">${ms('schedule')}<span>${lines.map(esc).join('. ')}.</span></div>`:'';
 }
-function toggleAdd(){UI.add=!UI.add;render();if(UI.add){const f=$('add-name');if(f&&f.focus)f.focus();}}
+function toggleAdd(){UI.add=!UI.add;UI.addKnown=null;render();if(UI.add){const f=$('add-name');if(f&&f.focus)f.focus();}}
 
 /* ---------- writing: engine_intents only ---------- */
-async function raise(type,payload,verb,key,toastText){
+async function raise(type,payload,verb,key,toastText,link){
   if(NXSAVE.direct(type)){
     const saved=await NXSAVE.press(sb,type,payload,load);
     if(saved!==null)return saved;
@@ -723,7 +630,7 @@ async function raise(type,payload,verb,key,toastText){
   const {error}=await sb.from('engine_intents').insert({type,payload_json:payload,requested_by:me.email});
   if(error){NXShell.toast(`Could not queue it: ${error.message}`);return false;}
   if(key)pendingFor[key]={type,status:'pending',payload_json:payload};
-  NXShell.toast(toastText||`${verb}, queued. This page updates by itself.`);
+  NXShell.toast(toastText||`${verb}, queued. This page updates by itself.`,link);
   checkBack.pressed();
   setTimeout(load,1200);
   return true;
@@ -735,22 +642,18 @@ function changed(r){
   const cur={type:typeOf(r),sectors:sectorsOf(r),company_types:ctypesOf(r),quality:gradeOf(r),
              campaigns:campChoices(r),website:r.website||''};
   for(const k in c){
-    if(Array.isArray(cur[k])){if(!sameList(c[k],cur[k],k==='campaigns'&&r.status!=='approved'))out[k]=c[k];}
+    if(Array.isArray(cur[k])){if(!sameList(c[k],cur[k],k==='campaigns'))out[k]=c[k];}
     else if(String(c[k]??'')!==String(cur[k]??''))out[k]=c[k];
   }
   if(NO_CAMPAIGN.includes(c.type||cur.type)){delete out.campaigns;if(cur.campaigns.length)out.campaigns=[];}
   if(r.quality==='watch')delete out.quality;
   return out;
 }
-const rowById=id=>[...prospects,...parked,...leads,...rejected].find(r=>String(r.id)===String(id));
-/* A switched-off campaign a lead is on has no button: saving keeps it, first, as it joined first. */
+const rowById=id=>[...prospects,...parked,...rejected].find(r=>String(r.id)===String(id));
 function payloadFields(r,diff){
   const out={};
   for(const k in diff){
-    if(k==='campaigns'){
-      const off=r.status==='approved'&&!NO_CAMPAIGN.includes(pick(r,'type',typeOf(r)))?campsOf(r).filter(c=>!switchedOn(c)):[];
-      out.campaign_ids=off.concat(diff[k]).map(Number);
-    }
+    if(k==='campaigns')out.campaign_ids=diff[k].map(Number);
     else if(Array.isArray(diff[k]))out[k]=diff[k];
     else out[k]=diff[k]===''?null:diff[k];
   }
@@ -761,16 +664,10 @@ function refreshSave(id){
   if(r&&b){b.hidden=!Object.keys(changed(r)).length;b.disabled=!saveAllowed(r);}
   if(r&&x)x.hidden=!edited(r);
 }
-async function saveRow(id,moved){
-  const r=rowById(id);if(!r)return;
+async function saveRow(id){
+  const r=rowById(id);if(!r||pre0065)return;
   const diff=changed(r);if(!Object.keys(diff).length)return;
-  if(r.status==='approved'&&'campaigns' in diff&&!moved){UI.ask='move:'+id;$('plist').innerHTML=listHtml();return;}
-  let ok;
-  if(pre0065){
-    const target=diff.campaigns.length?Number(diff.campaigns[0]):null;
-    ok=await raise('change-campaign',{company:r.company,campaign_id:target,display_name:nameOf(r)},target==null?'Taken off its campaign':'Moved to '+(campaignName(target)||'the new campaign'),'c'+r.company);
-  }else ok=await raise('edit-prospect',{queue_row:Number(id),fields:payloadFields(r,diff)},'Saved','q'+id);
-  if(ok){delete choices[id];UI.ask=null;render();}
+  if(await raise('edit-prospect',{queue_row:Number(id),fields:payloadFields(r,diff)},'Saved','q'+id)){delete choices[id];UI.ask=null;render();}
 }
 async function accept(id){
   const r=rowById(id);if(!r)return;
@@ -788,7 +685,9 @@ async function accept(id){
   const toastText=!tagOnly?null:fitsOf(r).length?`Accepted ${nameOf(r)}, queued: it is in Contacts already, so only its fit is tagged.`
     :`Accepted ${nameOf(r)}, queued: it is in Contacts already and fits neither pipeline, so nothing is tagged.`;
   const verb='Accepted as '+(!ids.length?'a lead with no campaign':ids.length>1?`a lead on ${ids.length} campaigns, one at a time`:'a lead on '+(campaignName(ids[0])||'its campaign'));
-  if(await raise('accept-prospect',payload,verb,'q'+id,toastText)){delete choices[id];UI.open=null;render();}
+  /* The accepted row leaves this page (plan 109, Part 6): the toast is the way to its company page. */
+  const link={href:known?`company.html?id=${encodeURIComponent(known.id)}`:`company.html?slug=${encodeURIComponent(r.company)}`,label:'Open its company page'};
+  if(await raise('accept-prospect',payload,verb,'q'+id,toastText||`${verb}, queued. It leaves this page and is found in Contacts.`,link)){delete choices[id];UI.open=null;render();}
 }
 
 const val=id=>String(($(id)||{}).value||'').trim();
@@ -805,7 +704,6 @@ const ACT={
     const held=isAdd?((UI.addValues||{})[f]||[]):pick(r,f,f==='sectors'?sectorsOf(r):f==='company_types'?ctypesOf(r):campChoices(r));
     const on=held.map(String).includes(v);
     const next=on?held.filter(x=>String(x)!==v):pre0092?[v]:held.concat([v]);
-    if(UI.ask==='move:'+id)UI.ask=null;
     if(isAdd){UI.addValues=Object.assign(UI.addValues||{},{[f]:next});render();}
     else{choose(id,f,next);$('plist').innerHTML=listHtml();}
     focusOn(el.id);
@@ -815,7 +713,6 @@ const ACT={
   saveRow(el){saveRow(el.dataset.id);},
   cancelRow(el){delete choices[el.dataset.id];UI.ask=null;$('plist').innerHTML=listHtml();},
   sortCompany(){UI.sort=UI.sort==='name'?'found':'name';try{localStorage.setItem('nx-prospects-sort',UI.sort);}catch(e){}$('plist').innerHTML=listHtml();},
-  confirmMove(el){saveRow(el.dataset.id,true);},
   async park(el){const id=el.dataset.id;delete choices[id];if(await raise('watch-lead',{queue_row:Number(id)},'Parked','q'+id))render();},
   async unpark(el){const id=el.dataset.id;if(await raise('unpark-lead',{queue_row:Number(id)},'Unparked','q'+id))render();},
   reject(el){ask('reject:'+el.dataset.id,el.dataset.id);},
@@ -825,10 +722,6 @@ const ACT={
   async confirmBlock(el){const id=el.dataset.id,reason=val('ask-'+id);
     if(!reason){focusOn('ask-'+id);return NXShell.toast('Say why first: Kill stops the finders proposing it again.');}
     if(await raise('block-lead',{queue_row:Number(id),reason},'Killed','q'+id)){UI.ask=null;UI.open=null;render();}},
-  returnLead(el){ask('return:'+el.dataset.id,el.dataset.id);},
-  async confirmReturn(el){const id=el.dataset.id,reason=val('ask-'+id);
-    if(!reason){focusOn('ask-'+id);return NXShell.toast('Say why it goes back to Prospects.');}
-    if(await raise('return-to-prospect',{queue_row:Number(id),reason},'Returned to prospect','q'+id)){UI.ask=null;UI.open=null;render();}},
   unblock(el){UI.declinedOpen=true;UI.ask='unblock:'+el.dataset.id;$('plist').innerHTML=listHtml();},
   async confirmUnblock(el){const id=el.dataset.id;
     if(await raise('unblock-lead',{queue_row:Number(id)},'Restored','q'+id)){UI.ask=null;render();}},
@@ -849,6 +742,10 @@ const ACT={
     const name=val('add-name');
     if(!name){focusOn('add-name');return NXShell.toast('A company needs a name.');}
     const t=val('add-type'),v=UI.addValues||{};
+    /* Plan 109, Part 6: a company already in Contacts is not a prospect. The engine refuses it too. */
+    const known=inContacts({company:slugOf(name),website:val('add-web'),display_name:name});
+    if(known){UI.addKnown={name,id:known.id};render();return;}
+    UI.addKnown=null;
     const ok=await raise('add-prospect',{display_name:name,website:val('add-web')||null,type:t,
       sectors:v.sectors||[],company_types:v.company_types||[],quality:val('add-quality'),
       campaign_ids:NO_CAMPAIGN.includes(t)?[]:(v.campaigns||[]).map(Number),note:val('add-note')||null},
@@ -884,7 +781,7 @@ document.addEventListener('change',e=>{
   refreshSave(id);
 });
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='declined')UI.declinedOpen=e.target.open;},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(UI.ask||UI.add)){UI.ask=null;UI.add=false;render();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(UI.ask||UI.add)){UI.ask=null;UI.add=false;UI.addKnown=null;render();}});
 
 boot();
 </script>
