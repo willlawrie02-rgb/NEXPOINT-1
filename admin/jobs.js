@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=117a">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=125">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -14,6 +14,11 @@
      view member. A kind with no entry still shows, in the green group with
      its kind name (Architecture rule 2): nothing in the view is hidden.
    - GROUPS: To approve, Waiting on us, Money, Problems, in that order.
+   - TAGS and tagOf(row): the Inbox's one list (Will, 16 December 2026). Every
+     row carries one of five tags, most urgent first: Problem, Money, Approve,
+     Reply, To do. OFF_INBOX names the two kinds the view yields that the
+     Inbox neither lists nor counts: a card gone quiet has its own closed box,
+     and a drafted opportunity waits on Live Listings.
    - The deciding renderers, moved from hub-board.js, orders.html and the
      Dashboard with the handlers they raise unchanged. Every decision is an
      inline choice with its own Cancel; there are no pop-ups. Every raise
@@ -48,6 +53,15 @@ const GROUPS=[{id:'approve',name:'To approve'},{id:'waiting',name:'Waiting on us
 const GROUP_NAME={};GROUPS.forEach(g=>{GROUP_NAME[g.id]=g.name;});
 /* One job's group, as Needs you tags it (the prototype's words). */
 const GROUP_TAG={approve:'To approve',waiting:'Waiting on us',money:'Money',problem:'Problem'};
+/* The Inbox's tags (Will, 16 December 2026): one list, most urgent first.
+   Approve, Money and Problem are the groups of those names. Reply is a
+   question to the desk and a company that wrote last; every other waiting
+   kind is something to do. */
+const TAGS=[{id:'problem',name:'Problem',icon:'error'},{id:'money',name:'Money',icon:'payments'},
+  {id:'approve',name:'Approve',icon:'task_alt'},{id:'reply',name:'Reply',icon:'reply'},{id:'todo',name:'To do',icon:'checklist'}];
+const REPLY_KINDS=['desk','enquiry','reply'];
+/* Not on the Inbox, in its list, its counts or the rail's red count. */
+const OFF_INBOX=['stale','opportunity_draft'];
 const HUB_NAME={print:'3D Print Hub',mill:'Mill Hub',opportunities:'Opportunities Board',education:'Education list'};
 const hubName=h=>HUB_NAME[h]||h||'hub';
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -216,6 +230,11 @@ function kindOf(r){
   return k.labelOf?{...k,label:k.labelOf(r)}:k;
 }
 const lineOf=(r,now)=>kindOf(r).line(r,now);
+function tagOf(r){
+  if(REPLY_KINDS.includes((r||{}).kind))return 'reply';
+  const g=kindOf(r).group;
+  return g==='waiting'?'todo':g;
+}
 
 /* Where a row opens (D2). A company page takes the job's key so it can
    scroll to it; a row whose board is the Inbox, or that no company page
@@ -1176,7 +1195,10 @@ const ACT={
 
 /* ── Our tasks (D3): one list, shared, each signed with who added it ──── */
 
-const TASK_TYPES=['add-task','edit-task','done-task'];
+/* park-inbox-task (Will, 16 December 2026): a task that still matters but is
+   not urgent goes to the closed Parked for later shelf, and Put back returns
+   it. Not done and not removed. */
+const TASK_TYPES=['add-task','edit-task','done-task','park-inbox-task'];
 function sundayOf(today){
   const d=new Date(today+'T12:00:00Z');
   d.setUTCDate(d.getUTCDate()+((7-d.getUTCDay())%7));
@@ -1235,8 +1257,9 @@ function taskForm(ctx,t,o){
     t?btn('taskSave','Save the task','',{task:t.id,form:f},'primary'):btn('taskAdd','Add task','',{form:f,company:opt.companyId==null?'':opt.companyId},'primary')}${
     btn('taskClose','Cancel','',{},'quiet')}</div>`;
 }
-/* canEdit false where the page has no list of companies to move a task to (the company page). */
-function taskRow(t,ctx,showCo,canEdit){
+/* canEdit false where the page has no list of companies to move a task to (the company page).
+   opt.park: offer Park for later (the Inbox, once the page has read the column). */
+function taskRow(t,ctx,showCo,canEdit,opt){
   const b=dueBucket(t.due_on,ctx.today||todayIn()), q=(ctx.pending||{})['task:'+t.id];
   const failed=!!q&&q.status==='failed', queued=!!q&&!failed;
   const co=coOf(ctx,t.company_id);
@@ -1247,7 +1270,8 @@ function taskRow(t,ctx,showCo,canEdit){
     :`<button type="button" class="tick" data-act="taskDone" data-task="${esc(t.id)}" aria-label="Mark done: ${esc(t.title)}">${ms('check')}</button>`;
   const editing=!!(ctx.ui&&ctx.ui.open==='task:edit:'+t.id);
   return `<div class="task-row" id="task-${esc(t.id)}">${tick}<div class="task-main"><span class="task-text">${esc(t.title)}</span><span class="task-meta">${meta}</span>${
-    failed?failLine(q):''}${editing?taskForm(ctx,t):''}</div>${queued||editing||canEdit===false?'':btn('taskEdit','Edit','',{task:t.id},'quiet')}</div>`;
+    failed?failLine(q):''}${editing?taskForm(ctx,t):''}</div>${queued||editing||canEdit===false?'':btn('taskEdit','Edit','',{task:t.id},'quiet')}${
+    queued||editing||!(opt&&opt.park)?'':btn('taskPark','Park for later','inventory_2',{task:t.id},'quiet')}</div>`;
 }
 function findCompany(ctx,typed){
   const t=String(typed||'').trim().toLowerCase();
@@ -1300,6 +1324,14 @@ Object.assign(ACT,{
     const t=taskOf(el,ctx);if(!t)return;
     return ctx.raise('done-task',{task_id:t.id,done:false},'task:'+t.id,'Task put back');
   },
+  taskPark(el,ctx){
+    const t=taskOf(el,ctx);if(!t)return;
+    return ctx.raise('park-inbox-task',{task_id:t.id,parked:true},'task:'+t.id,'Parked for later');
+  },
+  taskUnpark(el,ctx){
+    const t=taskOf(el,ctx);if(!t)return;
+    return ctx.raise('park-inbox-task',{task_id:t.id,parked:false},'task:'+t.id,'Put back');
+  },
 });
 
 /* ── The intents: which job each belongs to, and Done today's words ─────── */
@@ -1335,7 +1367,8 @@ function intentKey(i){
   if(i.type==='answer-missed-declaration')return 'miss:'+p.miss_id;
   if(i.type==='dismiss-inbox-item'||i.type==='restore-inbox-item')return 'nn:'+p.item_key;
   if(i.type==='record-sub-paid'||i.type==='extend-membership-clock')return 'membership:'+p.org_id;
-  if(i.type==='edit-task'||i.type==='done-task')return 'task:'+p.task_id;
+  if(i.type==='edit-task'||i.type==='done-task'||i.type==='park-inbox-task')return 'task:'+p.task_id;
+  if(i.type==='park-task'||i.type==='unpark-task')return 'park:'+(p.source||'')+'\u0001'+(p.task||'');
   if(i.type==='add-task')return 'add:'+String(p.title||'').trim().toLowerCase();
   if(i.type==='tick-task')return 'tick:'+(p.source||'')+'\u0001'+(p.task||'');
   if(i.type==='rerun-job')return 'rerun:'+p.job;
@@ -1356,10 +1389,14 @@ const DONE_WORDS={
   'match-order-evidence':['problem',p=>p.introduction_id==null?'Marked not an introduction order':'Order email matched'],
   'confirm-order-evidence':['problem',p=>p.answer==='order'?'Order email confirmed as an order':'Order email marked not an order'],
   'answer-missed-declaration':['problem',p=>p.answer==='strike'?'Missed declaration: strike opened':'Missed declaration: let go'],
-  'dismiss-inbox-item':[p=>(KINDS[p.kind]||{}).group||null,p=>(p.kind==='flagged_host'?'Kept live: ':'Not now: ')+(p.reason||'no reason given')],
+  'dismiss-inbox-item':[p=>p.kind==='reply'?'waiting':(KINDS[p.kind]||{}).group||null,
+    p=>p.kind==='reply'?(p.reason||'No reply needed'):(p.kind==='flagged_host'?'Kept live: ':'Not now: ')+(p.reason||'no reason given')],
   'tick-task':[null,p=>'Workspace task ticked: '+(p.task||'')],
   'done-task':[null,(p,o)=>{const t=o&&o.taskTitle?o.taskTitle(p.task_id):'';return (p.done?'Task done':'Task put back')+(t?': '+t:'');}],
   'rerun-job':['problem',p=>'Re-run asked for: '+(p.job||'a job')],
+  'park-inbox-task':[null,(p,o)=>{const t=o&&o.taskTitle?o.taskTitle(p.task_id):'';return (p.parked?'Task parked for later':'Task put back from parked')+(t?': '+t:'');}],
+  'park-task':[null,p=>'Workspace task parked for later: '+(p.task||'')],
+  'unpark-task':[null,p=>'Workspace task put back from parked: '+(p.task||'')],
 };
 /* `opt.taskTitle(id)` names a task the page has read. */
 function doneWords(i,opt){
@@ -1549,7 +1586,7 @@ function poll(sb,load,hold){
   };
 }
 
-window.NXJOBS={GROUPS,KINDS,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
+window.NXJOBS={GROUPS,KINDS,TAGS,OFF_INBOX,tagOf,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
   read,poll,use,body,item,ACT,intentKey,doneWords,london,todayIn,freeUntil,paidFrom,longDay,dueBucket,dueText,sundayOf,taskRow,taskForm,
   humanise,lab,fmtVal,monthName,revisionDiff,machineDiff,mixesNoReview,diffTable,submittedTable,machineLines,needLines,
   shipsTo,shipsToUnset,capacityOf,successorOf,rerouteControl,partyGuess,

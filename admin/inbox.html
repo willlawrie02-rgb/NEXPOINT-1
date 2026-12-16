@@ -11,16 +11,76 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300..500,0..1,0&display=block" rel="stylesheet">
 <link rel="stylesheet" href="crm.css?v=3">
 <style>
-  /* Activity (plan 106): the queue's look, in the page's own blue, with no button column.
-     A list of its own under the queue's four groups, at a group's distance from them. */
-  .desk.activity { margin-top: -6px; }
-  .gdot.activity { background: var(--info-ink); }
-  .qicon.activity { background: var(--info-wash); color: var(--info-ink); }
-  .phase.activity .phase-head .sub { font-size: var(--t-label); color: var(--fg-2); }
-  .qitem.activity { box-shadow: none; border: 1px solid var(--border-faint); }
-  /* The other company, named inside the sentence: a link to its own page, with the tile the shell gives it. */
-  .qitem.activity .ditem-title a.linkish { font-weight: 600; }
-  .qitem.activity .ditem-title .tile { width: 18px; height: 18px; border-radius: 6px; font-size: 8.5px; margin-right: 6px; }
+  /* The Inbox (Will, 16 December 2026): what waits on us on the left, what
+     has happened on the website on the right, our tasks and the payment
+     clocks under them, and three closed boxes at the foot. One column on a
+     narrow screen. The colours are the shared tokens; nothing here is new. */
+  .ib-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  /* Each side is a stack of its own, so a panel sits right under the list above it whatever the other side's length. */
+  .ib-stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .ib-col { min-width: 0; }
+  .ib-col > h2 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 9px; margin: 0 0 4px; }
+  .ib-col > h2 .cnt { font: 600 var(--t-label)/1 var(--font-body); background: var(--bg-alt); border-radius: 999px; padding: 4px 9px; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+  .ib-col > p { margin: 0 0 12px; color: var(--fg-2); font-size: var(--t-meta); }
+  .ib-list { display: flex; flex-direction: column; gap: 8px; }
+  .ib-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .ib-f { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-rest); font: 600 var(--t-meta)/1.2 var(--font-body); color: var(--fg-1); transition: background 150ms var(--ease), color 150ms var(--ease); }
+  .ib-f:hover { color: var(--blue); }
+  .ib-f:focus-visible { box-shadow: var(--ring); }
+  .ib-f[aria-pressed="true"] { background: var(--fg); color: var(--surface); }
+  .ib-f .n { font-variant-numeric: tabular-nums; opacity: 0.7; }
+  .ib-f .ms { font-size: 17px; }
+  /* One row of the list: the icon, what it is, and on the right its tag over its age and its button. */
+  .ib-col .qitem { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; margin-bottom: 0; border-radius: var(--radius-card); box-shadow: var(--shadow-rest); }
+  .ib-col .qitem.open { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+  .ib-col .ditem.inplace { margin-top: -8px; }
+  .ib-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+  .ib-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .ib-age { font-size: var(--t-label); color: var(--fg-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ib-tag { font: 600 var(--t-label)/1 var(--font-body); padding: 4px 9px; border-radius: 999px; white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; background: var(--bg-alt); color: var(--fg-1); }
+  .ib-tag .ms { font-size: 15px; }
+  .ib-tag.approve { background: var(--info-wash); color: var(--info-ink); }
+  .ib-tag.money { background: var(--cold-wash); color: var(--cold-ink); }
+  .ib-tag.problem { background: var(--err-wash); color: var(--err-ink); }
+  .ib-tag.reply { background: var(--ok-wash); color: var(--ok-ink); }
+  .qicon.reply { background: var(--ok-wash); color: var(--ok-ink); }
+  .qicon.todo { background: var(--bg-alt); color: var(--fg-1); }
+  /* Activity: a day's name over its lines. Nothing here can be pressed away. */
+  .ib-fold summary .ib-newchip { margin-left: 8px; }
+  .ib-none { margin: 0; padding: 4px 2px; color: var(--fg-2); font-size: var(--t-meta); }
+  .ib-act { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 9px 12px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--border-faint); min-width: 0; }
+  .ib-ai { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; grid-row: 1 / span 2; background: var(--info-wash); color: var(--info-ink); }
+  .ib-ai .ms { font-size: 17px; }
+  .ib-ai.cash { background: var(--ok-wash); color: var(--ok-ink); }
+  .ib-ai.decl { background: var(--cold-wash); color: var(--cold-ink); }
+  .ib-ai.intro { background: var(--info-wash); color: var(--blue); }
+  .ib-ai.bad { background: var(--err-wash); color: var(--err-ink); }
+  .ib-at { color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+  /* A company inside a sentence: its name only, no tile, and it wraps with the words. */
+  .ib-at a.linkish, .ib-at .qco { display: inline; font-size: inherit; }
+  .ib-at .tile { display: none; }
+  .ib-as { font-size: var(--t-label); color: var(--fg-2); grid-column: 2 / span 2; min-width: 0; overflow-wrap: anywhere; }
+  .ib-tm { font-size: var(--t-label); color: var(--fg-2); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .ib-new { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px var(--info-wash); flex: none; }
+  .ib-newchip { font: 600 var(--t-label)/1 var(--font-body); background: var(--blue); color: var(--on-blue); border-radius: 999px; padding: 4px 9px; }
+  /* Declarations, while the window is open: one line, no row for each lab. */
+  .ib-decl { background: var(--surface); border-radius: var(--radius-big); box-shadow: var(--shadow-card); padding: 14px 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ib-decl .ic { width: 36px; height: 36px; border-radius: 50%; background: var(--ok-wash); color: var(--ok-ink); display: grid; place-items: center; flex: none; }
+  .ib-decl b { color: var(--fg); }
+  .ib-decl .sub { font-size: var(--t-meta); color: var(--fg-2); }
+  .ib-bar { flex: 1 1 180px; height: 8px; border-radius: 9px; background: var(--bg-alt); overflow: hidden; min-width: 120px; }
+  .ib-bar i { display: block; height: 100%; background: var(--green); border-radius: 9px; }
+  /* The three closed boxes at the foot. */
+  .ib-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .ib-q { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-faint); font-size: var(--t-meta); }
+  .ib-q > span:last-child { color: var(--fg-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .task-meta .since { color: var(--err-ink); font-weight: 600; }
+  @media (max-width: 1000px) { .ib-cols, .ib-shelf { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .ib-col .qitem { grid-template-columns: 36px minmax(0, 1fr); }
+    .ib-col .qitem > .ib-side { grid-column: 2; align-items: flex-start; }
+    .ib-foot { justify-content: flex-start; }
+  }
 </style>
 </head>
 <body>
@@ -49,10 +109,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="admin-auth.js"></script>
-<script src="crm-shell.js?v=6"></script>
+<script src="crm-shell.js?v=7"></script>
 <script src="crm.js?v=110"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=117a"></script>
+<script src="jobs.js?v=125"></script>
 <script src="todo.js?v=1"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -82,25 +142,38 @@ async function doLogin(){
 }
 function showAdmin(u){$('login').style.display='none';$('admin').style.display='';me=u;NXShell.mount(sb,u,PAGE_SECTION);render();load();}
 
-/* The Inbox (plan 072): every job that needs us, in one queue. The queue is
-   the `inbox` view, one row per job; jobs.js (NXJOBS) chooses its words,
-   icon and group, and each row opens the page where the job is decided (a
-   company page, or the board that decides it today) or, for a job no
-   company page decides, opens in place under its row. Beside it our own
-   tasks (with the workspace checkboxes), who wrote to us last and the
-   payment clocks. Every change is an engine_intents row the engine acts on
-   through the handler that decides it today; nothing here writes anything
-   else. */
+/* The Inbox (plan 072; one list and the website's activity since Will's
+   redesign of 16 December 2026). On the left, what waits on us: the rows of
+   the `inbox` view, one per job, and a row for each company that wrote last,
+   in ONE list, each with a tag (Problem, Money, Approve, Reply, To do), the
+   most urgent first. jobs.js (NXJOBS) chooses a row's words, icon and tag,
+   and each row opens the page where the job is decided (a company page, or
+   the board that decides it today) or, for a job no company page decides,
+   opens in place under its row. On the right, Activity: what has happened
+   on the website in the last 14 days, to read and nothing more. Under them
+   our tasks for the week (with the workspace checkboxes) and the payment
+   clocks, and at the foot three closed boxes: Gone quiet, Done today, Set
+   aside. Two kinds the view yields are not on this page: a card gone quiet
+   is in its closed box only, and a drafted opportunity waits on Live
+   Listings (NXJOBS.OFF_INBOX). Every change is an engine_intents row the
+   engine acts on through the handler that decides it today; nothing here
+   writes anything else. */
 const esc=NXCRM.esc, ms=NXShell.ms;
-const LEDE='Every job that needs us, in one queue. Each line opens the page where it is decided.';
+const LEDE='What is waiting on us, and what has happened on the website.';
 /* Done today: the decisions jobs.js raises, a workspace tick, a task done or put back, and a re-run asked for on System. */
 const DONE_TYPES=[...NXJOBS.TYPES,...NXJOBS.BY_ITSELF_TYPES,'tick-task','rerun-job'];
+/* Parked for later (Will, 16 December 2026): a workspace checkbox goes from "[ ]" to "[>]" and back. */
+const PARK_TYPES=['park-task','unpark-task'];
 const CAP=500;
-const UI={filter:'all',open:null,rows:new Set()};
+/* How many lines a list shows before "Show all": Gone quiet, and each part of the tasks. */
+const SHOW={quiet:5,tasks:6};
+const UI={filter:'all',open:null,rows:new Set(),more:new Set(),boxes:new Set()};
 const checkBack=NXJOBS.poll(sb,load,()=>!!UI.open);
-let loaded=false, queueError=false, banners=[], rows=[], J={problems:[]};
-let base=[], sending=[], sendSeq=0, intents=[], intentById={}, pending={}, tickByKey={};
+let loaded=false, queueError=false, banners=[], rows=[], quiet=[], J={problems:[]};
+let base=[], sending=[], sendSeq=0, intents=[], intentById={}, pending={}, tickByKey={}, parkByKey={};
 let T={missing:false,error:'',open:[],done:[]}, WS={error:'',rows:[]}, M={error:'',rows:[]}, P={ok:false,rows:[],names:{}};
+/* Whether the two tables carry the parked columns yet (migration 0125): without them nothing offers Park. */
+let PARK={tasks:false,ws:false};
 /* To-dos that tick themselves (0124): what Claude ticked from an email we sent, and what it asks about.
    todo.js reads it and draws it; this page only places it in the Tasks panel. */
 let TD=NXTODO.empty();
@@ -109,31 +182,45 @@ function todoCtx(){return {sb,email:me&&me.email,company:id=>(companies[id]||{})
 let SA={ok:false,rows:[]};
 let companies={}, companyList=[], companyBySlug={};
 let deskCo={};
-/* Activity (plan 106): the introduction events of the last 14 days, and the names they need. */
+/* Activity: the events of the last 14 days, and the names they need. */
 let ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{}};
+/* Declarations, while last month's window is open: how many labs are in. */
+let DECL=null;
+/* When this person last opened the page: an Activity line after it shows a blue dot. */
+let SEEN={read:false,at:null};
 
 const isMissing=e=>!!e&&/does not exist|schema cache|Could not find/i.test(e.message||'');
+const none={data:[],error:null};
+/* A read that names a column migration 0125 adds: before that migration it is read again without it. */
+async function withParked(q){
+  const r=await q(true);
+  if(!r.error||!isMissing(r.error))return {res:r,parked:!r.error};
+  return {res:await q(false),parked:false};
+}
+const TASK_COLS='id,title,company_id,due_on,source,created_at,created_by,done_at,done_by';
 
 async function load(){
   banners=[];
   NXSAVE.use((await sb.from('crm_settings').select('key,value').eq('key','direct_writes')).data);
   const day=864e5, since14=new Date(Date.now()-14*day).toISOString(), since30=new Date(Date.now()-30*day).toISOString();
-  const [iq,oq,dq,eq,cq,mq,vq,nq,sq,kq]=await Promise.all([
+  const [iq,oqp,dq,eqp,cq,mq,vq,nq,sq,kq]=await Promise.all([
     sb.from('inbox').select('*').order('created_at',{ascending:true}).limit(CAP),
-    sb.from('crm_tasks').select('id,title,company_id,due_on,source,created_at,created_by,done_at,done_by').is('done_at',null).order('id',{ascending:true}).limit(1000),
-    sb.from('crm_tasks').select('id,title,company_id,due_on,source,created_at,created_by,done_at,done_by').gte('done_at',since14).order('done_at',{ascending:false}).limit(200),
-    sb.from('engine_tasks').select('owner,task,source,collected_at').order('owner'),
+    withParked(p=>sb.from('crm_tasks').select(TASK_COLS+(p?',parked_at,parked_by':'')).is('done_at',null).order('id',{ascending:true}).limit(1000)),
+    sb.from('crm_tasks').select(TASK_COLS).gte('done_at',since14).order('done_at',{ascending:false}).limit(200),
+    withParked(p=>sb.from('engine_tasks').select('owner,task,source,collected_at'+(p?',parked':'')).order('owner')),
     NXCRM.readAll(()=>sb.from('crm_companies').select('id,name,slug,archived_at').order('id',{ascending:true})),
     sb.from('crm_email_index').select('company_id,sent_at,subject,from_text,direction,gone_at').gte('sent_at',since30).order('sent_at',{ascending:false}).limit(1000),
     /* Plan 049's invoices (0075): probed, a missing table hides the panel. */
     sb.from('membership_invoices').select('id,org_id,period,amount,currency,xero_invoice_number,xero_online_url,invoice_date,invoiced_at,clock_start,hide_on,reminder_7_at,reminder_12_at,hidden_at,restored_at,extended_to,paid_at,voided_at,last_error,last_error_at,hide_held_at,hide_held_reason').is('paid_at',null).is('voided_at',null).limit(CAP),
     sb.from('engine_intents').select('id,type,payload_json,status,result_note,requested_at,requested_by')
-      .in('status',['pending','claimed','failed','done']).in('type',[...NXJOBS.TYPES,...NXJOBS.BY_ITSELF_TYPES,...NXJOBS.TASK_TYPES,'restore-inbox-item','tick-task','rerun-job'])
+      .in('status',['pending','claimed','failed','done']).in('type',[...NXJOBS.TYPES,...NXJOBS.BY_ITSELF_TYPES,...NXJOBS.TASK_TYPES,...PARK_TYPES,'restore-inbox-item','tick-task','rerun-job'])
       .order('id',{ascending:false}).limit(1000),
     sb.from('crm_inbox_dismissals').select('id,item_key,kind,reason,dismissed_at,dismissed_by,restored_at').is('restored_at',null).order('dismissed_at',{ascending:false}).limit(500),
     /* Which company each open Desk conversation belongs to, so its job card can link to it. */
     sb.from('desk_threads').select('id,company_id').eq('status','open').eq('waiting_on','us').limit(CAP),
   ]);
+  const oq=oqp.res, eq=eqp.res;
+  PARK={tasks:oqp.parked,ws:eqp.parked};
   deskCo={};
   (kq.data||[]).forEach(t=>{if(t.company_id!=null)deskCo[String(t.id)]=t.company_id;});
   TD=await NXTODO.read(sb,{});
@@ -141,8 +228,11 @@ async function load(){
   queueError=!!iq.error;
   SA={ok:!sq.error,rows:sq.data||[]};
   if(iq.error)banners.push(['err',`Could not read the queue: ${iq.error.message}.`]);
-  rows=(iq.data||[]).map(r=>r.item_key?r:Object.assign({},r,{item_key:`${r.kind}:${r.item_id}`}));
-  if(rows.length===CAP)banners.push(['info',`Showing the oldest ${CAP} jobs. Newer ones show here as these are decided.`]);
+  const all=(iq.data||[]).map(r=>r.item_key?r:Object.assign({},r,{item_key:`${r.kind}:${r.item_id}`}));
+  /* A card gone quiet has its closed box; a drafted opportunity is on Live Listings. Neither is in the list. */
+  quiet=all.filter(r=>r.kind==='stale');
+  rows=all.filter(r=>!NXJOBS.OFF_INBOX.includes(r.kind));
+  if(all.length===CAP)banners.push(['info',`Showing the oldest ${CAP} jobs. Newer ones show here as these are decided.`]);
   if((iq.data||[]).length&&!('item_key' in iq.data[0]))
     banners.push(['info','Migration 0077 has not been applied: the queue is the older list, its cards open the old boards, and Not now and our tasks wait for it.']);
 
@@ -154,7 +244,8 @@ async function load(){
   companies={};companyBySlug={};
   (cq.data||[]).forEach(c=>{companies[c.id]=c;if(c.slug)companyBySlug[c.slug]=c;});
   companyList=(cq.data||[]).filter(c=>!c.archived_at).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-  M={error:mq.error?(isMissing(mq.error)?'Migration 0071 has not been applied: who wrote last shows here once it is.':`Could not read the filed emails: ${mq.error.message}.`):'',rows:mq.data||[]};
+  M={error:mq.error?(isMissing(mq.error)?'':`Could not read the filed emails: ${mq.error.message}.`):'',rows:mq.error?[]:(mq.data||[])};
+  if(M.error)banners.push(['info',M.error+' A company that wrote last may be missing from the list.']);
 
   P={ok:!vq.error,rows:(vq.data||[]).filter(m=>m.invoiced_at),names:{}};
   const orgIds=[...new Set(P.rows.map(m=>m.org_id).filter(Boolean))];
@@ -170,6 +261,7 @@ async function load(){
   watch(NXSAVE.live(nq.data));
   checkBack.watch(nq.data);
 
+  rows=rows.concat(replyRows());
   await loadActivity(since14);
 
   /* The jobs decided in place read what their panels need, once. */
@@ -177,33 +269,146 @@ async function load(){
   J.problems.forEach(p=>banners.push(['info',p]));
   loaded=true;
   render();
+  markSeen();
 }
 
-/* Activity (plan 106, C8): every introduction event of the last 14 days,
-   read here from `introductions` as the Introductions board reads it, with
-   the accounts' names, the company pages they belong to and, on the
-   Opportunities Board, which side owns the opportunity. Nothing in it is a
-   job: it has no button, no Not now, and no tile or total counts it.
-   The company page of BOTH sides is read (N1, 24 November 2026): crm_sites
-   ties an account (org_id) to its company in Contacts, as the company page's
-   own Introductions panel reads it. crm-sync writes that tie every two hours,
-   so an account newer than the last sync has none yet. */
+/* A company that wrote last (Will, 16 December 2026): its newest filed
+   email of the last 30 days came from it, so it may be waiting on a reply.
+   One row a company, tagged Reply, opening its company page. "No reply
+   needed" sets it aside for both of us (0077's table, by the engine); the
+   row's key carries the email's time, so a newer email from the same
+   company is a new row and comes back by itself. A company with a Desk
+   conversation already waiting on us has that row instead. */
+const replyKey=e=>`reply:${e.company_id}:${Math.floor(Date.parse(e.sent_at)/1000)}`;
+function replyRows(){
+  const newest={};
+  M.rows.filter(e=>!e.gone_at&&e.sent_at&&e.company_id!=null).forEach(e=>{const c=newest[e.company_id];if(!c||e.sent_at>c.sent_at)newest[e.company_id]=e;});
+  const aside=new Set(SA.rows.map(d=>d.item_key)), onDesk=new Set(Object.values(deskCo).map(String));
+  return Object.values(newest).filter(e=>e.direction==='inbound').map(e=>{
+    const co=companies[e.company_id];
+    if(!co||co.archived_at||onDesk.has(String(e.company_id)))return null;
+    const key=replyKey(e);
+    if(!/^reply:\d+:\d+$/.test(key)||aside.has(key))return null;
+    return {kind:'reply',item_key:key,item_id:String(e.company_id),name:co.name,created_at:e.sent_at,
+      age_hours:Math.max(0,(Date.now()-Date.parse(e.sent_at))/36e5),board:'company.html?id='+encodeURIComponent(e.company_id),email:e};
+  }).filter(Boolean);
+}
+
+/* Activity (plan 106, C8; widened 16 December 2026): what has happened on
+   the website in the last 14 days, newest first. Each kind of event is read
+   from the table that already records it, and a table or a column that is
+   not there yet hides that kind and nothing else. Nothing in it is a job: it
+   has no button, no Not now, and nothing counts it.
+   The introductions are read as the Introductions board reads them, with the
+   company page of BOTH sides (N1, 24 November 2026): crm_sites ties an
+   account (org_id) to its company in Contacts. crm-sync writes that tie
+   every two hours, so an account newer than the last sync has none yet. */
+const HUBS={print:'3D Print Hub',mill:'Mill Hub',opportunities:'Opportunities Board'};
+const hubOf=h=>HUBS[h]||'';
+const money=(v,c)=>{try{return Number(v||0).toLocaleString('en-GB',{style:'currency',currency:c||'GBP',minimumFractionDigits:0,maximumFractionDigits:2});}catch(e){return String(v);}};
+const monthOf=p=>{const d=new Date(String(p||'').slice(0,7)+'-01T12:00:00Z');return isNaN(d)?String(p||''):d.toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'});};
 async function loadActivity(since){
-  ACT_LOG={ok:false,events:[]};
-  const nq=await sb.from('introductions').select('id,ref,hub,stage,org_a,org_b,brief_id,created_at,introduced_at,acceptance_expires_at,first_order_at,declined_at,seeker_request_id,rerouted_from,updated_at').order('id',{ascending:false}).limit(1000);
-  if(nq.error){banners.push(['info',`Could not read the introductions for Activity: ${nq.error.message}.`]);return;}
-  const intros=nq.data||[], now=Date.now(), from=Date.parse(since);
+  ACT_LOG={ok:false,events:[],orgs:{},orgCompany:{},opps:{}};
+  DECL=null;
+  const recent=(table,cols,at)=>sb.from(table).select(cols).gte(at,since).order(at,{ascending:false}).limit(200);
+  const period=declPeriod();
+  const [nq,og,oh,mp,ta,rs,rd,cs,cp,mi,fi,dc,ol,oc,bo,wr,dp]=await Promise.all([
+    sb.from('introductions').select('id,ref,hub,stage,org_a,org_b,brief_id,created_at,introduced_at,acceptance_expires_at,first_order_at,declined_at,seeker_request_id,rerouted_from,updated_at,fee_model').order('id',{ascending:false}).limit(1000),
+    recent('organisations','id,name,created_at','created_at'),
+    recent('organisations','id,name,hidden_at,paused_by,paused_reason','hidden_at'),
+    recent('member_profiles','user_id,org_id,name,company,email_confirmed_at','email_confirmed_at'),
+    recent('terms_acceptances','id,org_id,user_id,accepted_at','accepted_at'),
+    recent('listing_revisions','id,listing_id,status,submitted_at,decided_at','submitted_at'),
+    recent('listing_revisions','id,listing_id,status,submitted_at,decided_at','decided_at'),
+    recent('membership_card_setups','org_id,set_up_at,first_charge_on,cancelled_at','set_up_at'),
+    recent('membership_card_payments','org_id,paid_at,received_at,amount_minor,currency,problem,kind','received_at'),
+    recent('membership_invoices','id,org_id,amount,currency,paid_at,paid_source,period,voided_at','paid_at'),
+    recent('fee_invoices','id,org_id,amount,currency,paid_at,paid_source,voided_at','paid_at'),
+    recent('declarations','id,org_id,hub,period,status,nothing_declared,submitted_at','submitted_at'),
+    recent('orders','id,org_provider,org_seeker,hub,units,value,currency,period,logged_at,confirmed_at','logged_at'),
+    recent('orders','id,org_provider,org_seeker,hub,units,value,currency,period,logged_at,confirmed_at','confirmed_at'),
+    recent('board_opportunities','id,ref,status,created_at,owner_org_id,owner_company_id,display_name,post_request_id,public','created_at'),
+    sb.from('web_requests').select('id,created_at,company,side').eq('side','list_opportunity').gte('created_at',since).order('created_at',{ascending:false}).limit(200),
+    period?sb.from('declarations').select('org_id,hub,period,status').eq('period',period).limit(2000):none,
+  ]);
+  /* A kind whose table is not there yet is left out without a word; any other failure is said once. */
+  const failed=[];
+  const got=(q,what)=>{if(!q.error)return q.data||[];if(!isMissing(q.error))failed.push(what);return [];};
+  const now=Date.now(), from=Date.parse(since);
   const inWindow=v=>{const t=Date.parse(v);return !isNaN(t)&&t>=from&&t<=now;};
   const events=[];
+  const add=(at,ev)=>{if(at&&inWindow(at))events.push(Object.assign({at},ev));};
+
+  const intros=nq.error?[]:(nq.data||[]);
+  if(nq.error)banners.push(['info',`Could not read the introductions for Activity: ${nq.error.message}.`]);
   intros.forEach(i=>{
-    if(inWindow(i.created_at))events.push({i,what:'asked',at:i.created_at});
-    if(i.introduced_at&&inWindow(i.introduced_at))events.push({i,what:'introduced',at:i.introduced_at});
-    if(i.declined_at&&inWindow(i.declined_at))events.push({i,what:'declined',at:i.declined_at});
-    if(i.stage==='expired'&&i.acceptance_expires_at&&inWindow(i.acceptance_expires_at))events.push({i,what:'expired',at:i.acceptance_expires_at});
+    add(i.created_at,{i,what:'asked'});
+    if(i.introduced_at)add(i.introduced_at,{i,what:'introduced'});
+    if(i.declined_at)add(i.declined_at,{i,what:'declined'});
+    if(i.stage==='expired'&&i.acceptance_expires_at)add(i.acceptance_expires_at,{i,what:'expired'});
   });
-  const shown=[...new Set(events.map(e=>e.i))];
-  const orgIds=[...new Set(shown.flatMap(i=>[i.org_a,i.org_b]).filter(Boolean))];
-  const briefIds=[...new Set(shown.filter(i=>i.hub==='opportunities'&&i.brief_id).map(i=>i.brief_id))];
+
+  got(og,'new accounts').forEach(o=>add(o.created_at,{org:o.id,rest:' signed up',sub:'A new account.',icon:'person_add',tone:'acct'}));
+  got(oh,'paused accounts').filter(o=>o.paused_by).forEach(o=>add(o.hidden_at,{org:o.id,rest:' was paused',sub:o.paused_reason||'',icon:'pause_circle',tone:'bad'}));
+  got(mp,'confirmed emails').forEach(m=>add(m.email_confirmed_at,{org:m.org_id,name:m.org_id?null:(m.company||m.name||'A new sign-up'),rest:' confirmed its email',sub:m.name||'',icon:'mark_email_read',tone:'acct'}));
+  /* The documents one person accepts together are one line. */
+  const terms={};
+  got(ta,'accepted terms').forEach(t=>{const k=`${t.org_id}|${t.user_id}|${String(t.accepted_at).slice(0,16)}`;(terms[k]=terms[k]||{t,n:0}).n++;});
+  Object.values(terms).forEach(({t,n})=>add(t.accepted_at,{org:t.org_id,rest:' accepted the terms',sub:n>1?`${n} documents.`:'',icon:'description',tone:'acct'}));
+
+  const revs={};
+  got(rs,'listings').concat(got(rd,'listings')).forEach(r=>{revs[r.id]=r;});
+  const listingIds=[...new Set(Object.values(revs).map(r=>r.listing_id).filter(v=>v!=null))];
+  const [lq,aq]=listingIds.length?await Promise.all([
+    sb.from('listings').select('id,org_id,hub').in('id',listingIds),
+    sb.from('listing_revisions').select('id,listing_id,submitted_at').in('listing_id',listingIds).limit(2000),
+  ]):[none,none];
+  const listings={};got(lq,'listings').forEach(l=>{listings[l.id]=l;});
+  const firstOf={};
+  got(aq,'listings').forEach(r=>{const f=firstOf[r.listing_id];if(r.submitted_at&&(!f||r.submitted_at<f))firstOf[r.listing_id]=r.submitted_at;});
+  Object.values(revs).forEach(r=>{
+    const l=listings[r.listing_id];if(!l)return;
+    const sub=hubOf(l.hub), changed=!!firstOf[r.listing_id]&&firstOf[r.listing_id]<r.submitted_at;
+    add(r.submitted_at,{org:l.org_id,rest:changed?' changed its listing':' sent a listing for approval',sub,icon:changed?'edit_document':'storefront',tone:'acct'});
+    if(r.decided_at&&(r.status==='approved'||r.status==='superseded'))add(r.decided_at,{org:l.org_id,rest:changed?': listing change approved and live':': listing approved and live',sub,icon:'check_circle',tone:'acct'});
+    if(r.decided_at&&r.status==='declined')add(r.decided_at,{org:l.org_id,rest:changed?': listing change declined':': listing declined',sub,icon:'cancel',tone:'bad'});
+  });
+
+  got(cs,'card set-ups').forEach(c=>add(c.set_up_at,{org:c.org_id,rest:' set up a card',sub:c.first_charge_on?`First payment on ${NXJOBS.day(c.first_charge_on)}.`:'',icon:'credit_card',tone:'cash'}));
+  got(cp,'card payments').forEach(c=>{
+    const amount=c.amount_minor!=null?money(Number(c.amount_minor)/100,c.currency):'';
+    if(c.problem)add(c.received_at,{org:c.org_id,rest:': card payment failed',sub:[amount,c.problem].filter(Boolean).join('. '),icon:'credit_card_off',tone:'bad'});
+    else add(c.paid_at||c.received_at,{org:c.org_id,rest:c.kind==='checkout'?' started its subscription':': card payment taken',sub:amount,icon:c.kind==='checkout'?'autorenew':'payments',tone:'cash'});
+  });
+  /* An invoice a card paid is the card payment's line already. */
+  const paidHow=s=>s==='hand'?'recorded by hand':s==='xero'?'paid in Xero':'';
+  got(mi,'membership invoices').filter(m=>!m.voided_at&&m.paid_source!=='card').forEach(m=>add(m.paid_at,{org:m.org_id,rest:' paid its membership invoice',
+    sub:[money(m.amount,m.currency),m.period==='monthly'?'monthly':'yearly',paidHow(m.paid_source)].filter(Boolean).join(', '),icon:'paid',tone:'cash'}));
+  got(fi,'fee invoices').filter(f=>!f.voided_at).forEach(f=>add(f.paid_at,{org:f.org_id,rest:' paid a fee invoice',
+    sub:[money(f.amount,f.currency),paidHow(f.paid_source)].filter(Boolean).join(', '),icon:'paid',tone:'cash'}));
+
+  got(dc,'declarations').forEach(d=>{
+    const nothing=d.status==='nothing'||d.nothing_declared;
+    add(d.submitted_at,{org:d.org_id,rest:(nothing?' declared nothing for ':' sent its declaration for ')+monthOf(d.period),sub:hubOf(d.hub),icon:nothing?'event_available':'fact_check',tone:'decl'});
+  });
+  const orders={};
+  got(ol,'orders').concat(got(oc,'orders')).forEach(o=>{orders[o.id]=o;});
+  const orderSub=o=>[o.units!=null?`${o.units} ${Number(o.units)===1?'unit':'units'}`:'',o.value!=null?money(o.value,o.currency):'',hubOf(o.hub)].filter(Boolean).join(', ');
+  Object.values(orders).forEach(o=>{
+    add(o.logged_at,{org:o.org_provider,other:o.org_seeker,rest:' logged an order',before:' for ',sub:orderSub(o),icon:'receipt_long',tone:'decl'});
+    if(o.confirmed_at)add(o.confirmed_at,{org:o.org_seeker,other:o.org_provider,rest:' confirmed an order',before:' from ',sub:orderSub(o),icon:'task_alt',tone:'decl'});
+  });
+
+  /* An opportunity posted: the board's own row when it has one, else the website's request. */
+  const opps=got(bo,'opportunities'), viaPost=new Set(opps.map(o=>String(o.post_request_id)).filter(v=>v!=='null'&&v!=='undefined'));
+  opps.forEach(o=>add(o.created_at,{org:o.owner_org_id,companyId:o.owner_org_id?null:o.owner_company_id,name:o.owner_org_id||o.owner_company_id!=null?null:(o.display_name||'A company'),
+    rest:' posted an opportunity',sub:[o.ref,(o.public||{}).title].filter(Boolean).join(': '),icon:'post_add',tone:'intro'}));
+  got(wr,'opportunity posts').filter(w=>!viaPost.has(String(w.id))).forEach(w=>add(w.created_at,{name:w.company||'A company',rest:' posted an opportunity',sub:'Waiting to be drafted.',icon:'post_add',tone:'intro'}));
+  if(failed.length)banners.push(['info',`Could not read some of the activity (${[...new Set(failed)].join(', ')}). The rest is shown.`]);
+
+  const shownIntros=[...new Set(events.filter(e=>e.i).map(e=>e.i))];
+  const orgIds=[...new Set(shownIntros.flatMap(i=>[i.org_a,i.org_b]).concat(events.flatMap(e=>[e.org,e.other])).filter(Boolean))];
+  const briefIds=[...new Set(shownIntros.filter(i=>i.hub==='opportunities'&&i.brief_id).map(i=>i.brief_id))];
   const [oq,sq,bq]=await Promise.all([
     orgIds.length?sb.from('organisations').select('id,name').in('id',orgIds):none,
     orgIds.length?sb.from('crm_sites').select('org_id,company_id').in('org_id',orgIds):none,
@@ -211,27 +416,52 @@ async function loadActivity(since){
   ]);
   for(const [what,e] of [['accounts',oq.error],['company pages',sq.error],['opportunities',bq.error]])
     if(e)banners.push(['info',`Could not read the ${what} for Activity: ${e.message}.`]);
-  ACT_LOG.orgs={};(oq.data||[]).forEach(o=>{ACT_LOG.orgs[o.id]=o;});
-  ACT_LOG.orgCompany={};(sq.data||[]).forEach(s=>{if(s.company_id!=null)ACT_LOG.orgCompany[s.org_id]=s.company_id;});
-  ACT_LOG.opps={};(bq.data||[]).forEach(o=>{ACT_LOG.opps[o.id]=o;});
-  ACT_LOG.events=events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.i.id-a.i.id);
+  (oq.data||[]).forEach(o=>{ACT_LOG.orgs[o.id]=o;});
+  (sq.data||[]).forEach(s=>{if(s.company_id!=null)ACT_LOG.orgCompany[s.org_id]=s.company_id;});
+  (bq.data||[]).forEach(o=>{ACT_LOG.opps[o.id]=o;});
+  ACT_LOG.events=events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||((b.i||{}).id||0)-((a.i||{}).id||0));
   ACT_LOG.ok=true;
+
+  /* Declarations for last month, while its window is open. A lab owes one
+     for each hub it was introduced on before the month ended (listings.html's
+     declOwed, the page's twin of declarations.py), or has a row for the
+     month; it is in when every one of those is in. */
+  if(period&&!dp.error&&!nq.error){
+    const y=Number(period.slice(0,4)), m=Number(period.slice(5,7));
+    const end=m===12?`${y+1}-01-01`:`${y}-${String(m+1).padStart(2,'0')}-01`;
+    const owed={}, has={};
+    intros.forEach(i=>{
+      if(i.org_a&&i.hub&&i.introduced_at&&String(i.introduced_at).slice(0,10)<end&&!['dead','expired','declined'].includes(i.stage)&&i.fee_model!=='success_fee')
+        (owed[i.org_a]=owed[i.org_a]||new Set()).add(i.hub);
+    });
+    (dp.data||[]).forEach(d=>{(owed[d.org_id]=owed[d.org_id]||new Set()).add(d.hub);has[d.org_id+'|'+d.hub]=d.status;});
+    const labs=Object.keys(owed), isIn=o=>[...owed[o]].every(h=>['submitted','nothing','closed'].includes(has[o+'|'+h]));
+    if(labs.length)DECL={period,due:labs.length,in:labs.filter(isIn).length,closes:`${y+(m===12?1:0)}-${String(m===12?1:m+1).padStart(2,'0')}-15`};
+  }
 }
-const none={data:[],error:null};
+/* Last month, as YYYY-MM, while its window is open: the 1st to the 15th in London (declarations.py). */
+function declPeriod(){
+  const today=NXJOBS.todayIn();
+  if(!today||Number(today.slice(8,10))>15)return null;
+  const y=Number(today.slice(0,4)), m=Number(today.slice(5,7));
+  return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`;
+}
 
 /* The newest intent for a job decides what it shows (ascending id, last
    write wins; a done one clears it, so the job's own state decides its
    buttons again). A workspace tick keeps its done intent: the checkboxes
-   are collected at 07:00, so a tick done since then shows ticked. */
+   are collected at 07:00, so a tick done since then shows ticked; a
+   checkbox parked or put back since then shows where it now is. */
 const keyOf=t=>(t.source||'')+'\u0001'+(t.task||'');
 /* The intents read, plus those on their way since (sending): a press shows
    its job queued before the insert returns, so it cannot be pressed twice. */
 function watch(list){base=list;reduce(base.concat(sending));}
 function reduce(list){
-  intents=list;intentById={};pending={};tickByKey={};
+  intents=list;intentById={};pending={};tickByKey={};parkByKey={};
   list.slice().sort((a,b)=>a.id-b.id).forEach(i=>{
     intentById[i.id]=i;
     if(i.type==='tick-task')tickByKey[keyOf(i.payload_json||{})]=i;
+    if(PARK_TYPES.includes(i.type))parkByKey[keyOf(i.payload_json||{})]=i;
     const k=NXJOBS.intentKey(i);
     if(k==null)return;
     if(i.status==='done')delete pending[k];else pending[k]=i;
@@ -239,6 +469,12 @@ function reduce(list){
 }
 const newer=(a,b)=>!!a&&!!b&&new Date(a).getTime()>new Date(b).getTime();
 const isTicked=t=>{const q=tickByKey[keyOf(t)];return !!q&&q.status==='done'&&newer(q.requested_at,t.collected_at);};
+/* Whether a workspace checkbox is parked: as it was collected, unless it was parked or put back since. */
+function wsParked(t){
+  const q=parkByKey[keyOf(t)];
+  if(q&&q.status==='done'&&newer(q.requested_at,t.collected_at))return q.type==='park-task';
+  return !!t.parked;
+}
 
 /* ---------- the page ---------- */
 function todayTitle(){
@@ -247,18 +483,25 @@ function todayTitle(){
     .formatToParts(new Date()).forEach(x=>{p[x.type]=x.value;});
   return `${p.weekday}, ${p.day} ${p.month} ${p.year}`;
 }
-const groupOf=r=>NXJOBS.kindOf(r).group;
+const tagOf=r=>NXJOBS.tagOf(r);
 const oldest=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''));
+/* The list as it is drawn: the tags in their order, the oldest first within each. */
+function listed(){
+  return NXJOBS.TAGS.flatMap(t=>UI.filter!=='all'&&UI.filter!==t.id?[]:rows.filter(r=>tagOf(r)===t.id).sort(oldest));
+}
 const btn=(act,label,icon,data,cls)=>`<button type="button" class="btn sm${cls?' '+cls:''}" data-act="${act}"${Object.entries(data||{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('')}>${icon?ms(icon,'sm'):''}${esc(label)}</button>`;
 const emptyMini=(text,icon)=>`<div class="empty-state">${ms(icon||'inbox')}<span>${esc(text)}</span></div>`;
 const failLine=q=>`<div class="actions"><span class="status-line fail">${ms('error','sm')}Failed: ${esc(NXJOBS.sentence(q.result_note))}</span>${btn('retry','Try again','refresh',{intent:q.id},'quiet')}</div>`;
+/* A closed box that stays as the person left it when the page draws again. */
+const box=(id,cls,summary,body)=>`<details class="archive${cls?' '+cls:''}" data-box="${id}"${UI.boxes.has(id)?' open':''}><summary>${summary}</summary><div class="arch-body">${body}</div></details>`;
 
-function statTiles(){
-  return '<div class="stat-row" role="group" aria-label="Show one group">'+NXJOBS.GROUPS.map(g=>{
-    const n=rows.filter(r=>groupOf(r)===g.id).length;
-    return `<button type="button" class="stat ${g.id}" data-act="filter" data-f="${g.id}" aria-pressed="${UI.filter===g.id}"><span class="stat-n num">${n}</span><span class="stat-l"><span class="gdot ${g.id}"></span>${esc(g.name)}</span></button>`;
-  }).join('')+'</div>'+(UI.filter==='all'?'':`<div class="active-filters">Showing one group:<button type="button" class="chip-x" data-act="filter" data-f="all">${
-    esc((NXJOBS.GROUPS.find(g=>g.id===UI.filter)||{}).name||'')}${ms('close')}</button></div>`);
+/* The filters: All, then each tag that has a row, with how many. */
+function filtersHtml(){
+  const f=(id,name,icon,n)=>`<button type="button" class="ib-f" data-act="filter" data-f="${id}" aria-pressed="${UI.filter===id}">${icon?ms(icon):''}${esc(name)} <span class="n num">${n}</span></button>`;
+  return '<div class="ib-filters" role="group" aria-label="Show one kind">'+f('all','All','',rows.length)+NXJOBS.TAGS.map(t=>{
+    const n=rows.filter(r=>tagOf(r)===t.id).length;
+    return n?f(t.id,t.name,t.icon,n):'';
+  }).join('')+'</div>';
 }
 
 /* The job's company: its name and its own page. A job always names its
@@ -276,51 +519,58 @@ function coOf(r){
 function whatOf(r,co){
   const line=String(NXJOBS.lineOf(r)||'');
   if(!co||line.indexOf(co.name)!==0)return line;
-  const rest=line.slice(co.name.length).replace(/^[\s:,]+/,'');
+  /* "Kintec’s invoice was not raised" under the name Kintec reads "Its invoice was not raised". */
+  const rest=line.slice(co.name.length).replace(/^[’']s\s+/,'its ').replace(/^[\s:,]+/,'');
   return rest?rest.charAt(0).toUpperCase()+rest.slice(1):'';
 }
-/* One card per job: its icon, its company (a link), what happened, how long
-   it has waited, and one button that opens the place where it is decided. */
+const tagHtml=id=>{const t=NXJOBS.TAGS.find(x=>x.id===id)||NXJOBS.TAGS[NXJOBS.TAGS.length-1];return `<span class="ib-tag ${esc(t.id)}">${ms(t.icon)}${esc(t.name)}</span>`;};
+/* One row per job: its icon, its company (a link), what happened, its tag,
+   how long it has waited, and one button that opens the place where it is
+   decided. */
 function qitem(r){
-  const k=NXJOBS.kindOf(r), href=NXJOBS.hrefOf(r), key=r.item_key, co=coOf(r);
+  if(r.kind==='reply')return replyItem(r);
+  const k=NXJOBS.kindOf(r), href=NXJOBS.hrefOf(r), key=r.item_key, co=coOf(r), tag=tagOf(r);
   const who=co?(co.href?`<a class="linkish qco" href="${esc(co.href)}">${esc(co.name)}</a>`:`<span class="qco">${NXShell.tileHtml(co.name)}${esc(co.name)}</span>`)
     :`<span class="qco none">${esc(k.label)}</span>`;
   const what=whatOf(r,co);
-  const inner=`<span class="qicon ${esc(k.group)}">${ms(k.icon)}</span><span class="qmain">${who}<span class="ditem-title">${esc(what||k.label)}</span>${co&&what?`<span class="ditem-meta">${esc(k.label)}</span>`:''}</span><span class="st num">${esc(NXJOBS.ageText(r.age_hours))}</span>`;
-  const verb=k.group==='approve'?'Review':'Open';
-  /* The card reads aloud as the job's whole sentence, as the queue line always has. */
+  const inner=`<span class="qicon ${esc(tag)}">${ms(k.icon)}</span><span class="qmain">${who}<span class="ditem-title">${esc(what||k.label)}</span>${co&&what?`<span class="ditem-meta">${esc(k.label)}</span>`:''}</span>`;
+  const side=b=>`<span class="ib-side">${tagHtml(tag)}<span class="ib-foot"><span class="ib-age num">${esc(NXJOBS.ageText(r.age_hours))}</span>${b}</span></span>`;
+  const verb=tag==='approve'?'Review':'Open';
+  /* The row reads aloud as the job's whole sentence, as the queue line always has. */
   const label=esc(NXJOBS.lineOf(r));
   if(NXJOBS.inPlace(r)){
     const open=UI.rows.has(key);
-    return `<div class="qitem${open?' open':''}" role="group" aria-label="${label}">${inner}<button type="button" class="btn sm" data-act="toggleRow" data-key="${esc(key)}" aria-expanded="${open}">${open?'Close':verb}${ms(open?'expand_less':'expand_more')}</button></div>`
+    return `<div class="qitem${open?' open':''}" role="group" aria-label="${label}">${inner}${side(`<button type="button" class="btn sm" data-act="toggleRow" data-key="${esc(key)}" aria-expanded="${open}">${open?'Close':verb}${ms(open?'expand_less':'expand_more')}</button>`)}</div>`
       +(open?`<div class="ditem inplace" id="job-${esc(NXJOBS.domId(key))}">${NXJOBS.body(r,jobCtx())}</div>`:'');
   }
-  if(href)return `<div class="qitem" role="group" aria-label="${label}">${inner}<a class="btn sm" href="${esc(href)}">${verb}${ms('chevron_right')}</a></div>`;
-  return `<div class="qitem" role="group" aria-label="${label}">${inner}<span></span></div>`;
+  if(href)return `<div class="qitem" role="group" aria-label="${label}">${inner}${side(`<a class="btn sm" href="${esc(href)}">${verb}${ms('chevron_right')}</a>`)}</div>`;
+  return `<div class="qitem" role="group" aria-label="${label}">${inner}${side('')}</div>`;
+}
+const daysText=h=>{const d=Math.floor((Number(h)||0)/24);return d<1?'Today':d===1?'1 day':`${d} days`;};
+function replyItem(r){
+  const e=r.email||{}, q=pending['nn:'+r.item_key], href=esc(r.board);
+  const beneath=[e.from_text,NXJOBS.day(e.sent_at),e.subject||'(no subject)'].filter(Boolean).join(' · ');
+  const inner=`<span class="qicon reply">${ms('reply')}</span><span class="qmain"><a class="linkish qco" href="${href}">${esc(r.name)}</a><span class="ditem-title">Wrote last</span><span class="ditem-meta" title="${esc(e.subject||'')}">${esc(beneath)}</span>${q&&q.status==='failed'?failLine(q):''}</span>`;
+  const buttons=q&&q.status!=='failed'?'<span class="status-line">Set aside, queued</span>'
+    :(SA.ok?btn('noReply','No reply needed','',{key:r.item_key},'quiet'):'')+`<a class="btn sm" href="${href}">Open${ms('chevron_right')}</a>`;
+  return `<div class="qitem" role="group" aria-label="${esc(`${r.name} wrote last`)}">${inner}<span class="ib-side">${tagHtml('reply')}<span class="ib-foot"><span class="ib-age num">${esc(daysText(r.age_hours))}</span>${buttons}</span></span></div>`;
 }
 
 function queueHtml(){
-  let h=`<section class="desk" aria-labelledby="queue-h"><div class="desk-head"><h2 id="queue-h">${ms('inbox')}The queue</h2><span class="sub">Blue to approve, green waiting on us, grey money, red problems</span></div>`;
-  let shown=0;
-  NXJOBS.GROUPS.forEach(g=>{
-    if(UI.filter!=='all'&&UI.filter!==g.id)return;
-    const items=rows.filter(r=>groupOf(r)===g.id).sort(oldest);
-    if(!items.length)return;
-    shown+=items.length;
-    h+=`<div class="phase"><div class="phase-head"><span class="gdot ${g.id}"></span><span class="pname">${esc(g.name)}</span><span class="pcount num">${items.length}</span></div>${items.map(qitem).join('')}</div>`;
-  });
-  if(!shown)h+=emptyMini(rows.length?'Nothing in this group.':'Nothing needs us.','task_alt');
+  let h=`<section class="ib-col" aria-labelledby="queue-h"><h2 id="queue-h"><span class="gdot problem"></span>Waiting on us<span class="cnt num">${queueError?'':rows.length}</span></h2>`+
+    '<p>Most urgent first. Each line opens the page where it is decided.</p>';
+  /* A queue that could not be read shows its banner and nothing that reads as an empty queue. */
+  if(queueError)return h+'</section>';
+  const items=listed();
+  h+=filtersHtml()+'<div class="ib-list">'+(items.length?items.map(qitem).join(''):emptyMini(rows.length?'Nothing with this tag.':'Nothing needs us.','task_alt'))+'</div>';
   return h+'</section>';
 }
 
-/* Activity (plan 106, C8): one line per introduction event, newest first,
-   in the queue's own look, in a section of its own under the queue's four
-   groups and not one of them: no button, no Not now, and nothing here is
-   counted as a job. It shows under All only. On the hubs
-   org_a is the host and org_b the seeker; on the Opportunities Board the
-   owner is the side its opportunity names (org_a until it is read), as the
-   Introductions board has it. */
-const ACT_HUB={print:'3D Print Hub',mill:'Mill Hub',opportunities:'Opportunities Board'};
+/* Activity: one line per event, newest first, under Today, Yesterday and
+   Earlier. No button, no Not now, and nothing here is counted as a job. On
+   the hubs org_a is the host and org_b the seeker; on the Opportunities
+   Board the owner is the side its opportunity names (org_a until it is
+   read), as the Introductions board has it. */
 const actRef=i=>i.ref||'INTRO-'+String(i.id).padStart(4,'0');
 const actName=o=>(ACT_LOG.orgs[o]||{}).name||'A company';
 function actSides(i){
@@ -328,51 +578,108 @@ function actSides(i){
   const o=i.brief_id?ACT_LOG.opps[i.brief_id]:null, asked=o&&o.owner_org_id&&o.owner_org_id===i.org_b?i.org_b:i.org_a;
   return {asked,asker:asked===i.org_b?i.org_a:i.org_b,opp:true};
 }
-/* When: "today 14:02", "yesterday 09:10", else "17 Nov 14:02". */
-function actWhen(v){
-  const at=NXJOBS.london(v);if(!at)return '';
-  const today=NXJOBS.todayIn(), y=NXJOBS.london(new Date(Date.now()-864e5));
-  return (at.iso===today?'today':y&&at.iso===y.iso?'yesterday':NXJOBS.day(v))+' '+at.hm;
-}
-/* What happened, as the company that acted (by), the words before the other
-   company's name, the other company, and any words after it. */
+/* What an introduction's event says: the company that acted (by), the words
+   up to the other company's name, the other company, and any words after it. */
 function actLine(e){
   const {asked,asker,opp}=actSides(e.i);
-  if(e.what==='asked')return {by:asker,other:asked,before:'Asked to be introduced to ',after:opp?' on its opportunity':'',icon:'connect_without_contact',
-    whole:`${actName(asker)} asked to be introduced to ${actName(asked)}`};
-  if(e.what==='introduced')return {by:asked,other:asker,before:'Accepted: introduced to ',after:'',icon:'handshake',
-    whole:`${actName(asked)} accepted: introduced to ${actName(asker)}`};
-  if(e.what==='declined')return {by:asked,other:asker,before:'Declined the introduction to ',after:'',icon:'do_not_disturb_on',
-    whole:`${actName(asked)} declined the introduction to ${actName(asker)}`};
-  return {by:asked,other:asker,before:'No answer in time: the introduction to ',after:' expired',icon:'schedule',
-    whole:`${actName(asked)}: no answer in time: the introduction to ${actName(asker)} expired`};
+  if(e.what==='asked')return {by:asker,other:asked,before:' asked to be introduced to ',after:opp?' on its opportunity':'',icon:'connect_without_contact',tone:'intro'};
+  if(e.what==='introduced')return {by:asked,other:asker,before:' accepted: introduced to ',after:'',icon:'handshake',tone:'intro'};
+  if(e.what==='declined')return {by:asked,other:asker,before:' declined the introduction to ',after:'',icon:'do_not_disturb_on',tone:'bad'};
+  return {by:asked,other:asker,before:': no answer in time: the introduction to ',after:' expired',icon:'schedule',tone:'bad'};
 }
-/* A company on a line (N1): BOTH names are links, each to its own company
-   page, on every line, old or new. An account crm-sync has not yet tied to a
+/* A company on a line (N1): every name is a link to its own company page,
+   on every line, old or new. An account crm-sync has not yet tied to a
    company (a sign-up of the last two hours) has no page to open, so its name
    is plain words until the next sync ties it; it is never a link that leads
    nowhere. */
 const actPage=org=>{const cid=ACT_LOG.orgCompany[org];return cid!=null?'company.html?id='+encodeURIComponent(cid):null;};
-function actLead(org){
-  const name=actName(org), href=actPage(org);
-  return href?`<a class="linkish qco" href="${esc(href)}">${esc(name)}</a>`:`<span class="qco">${NXShell.tileHtml(name)}${esc(name)}</span>`;
+function actLead(name,href){
+  return href?`<a class="linkish qco" href="${esc(href)}">${esc(name)}</a>`:`<span class="qco">${esc(name)}</span>`;
 }
 function actNamed(org){
   const name=actName(org), href=actPage(org);
   return href?`<a class="linkish" href="${esc(href)}">${esc(name)}</a>`:esc(name);
 }
-function actItem(e){
-  const l=actLine(e);
-  const meta=`${actRef(e.i)} \u00b7 ${ACT_HUB[e.i.hub]||'3D Print Hub'}`;
-  const when=actWhen(e.at);
-  return `<div class="qitem activity" role="group" aria-label="${esc(`${l.whole} \u00b7 ${meta} \u00b7 ${when}`)}"><span class="qicon activity">${ms(l.icon)}</span>`+
-    `<span class="qmain">${actLead(l.by)}<span class="ditem-title">${esc(l.before)}${actNamed(l.other)}${esc(l.after)}</span><span class="ditem-meta">${esc(meta)}</span></span><span class="st num">${esc(when)}</span><span></span></div>`;
+/* One event as its sentence (markup and plain words), its second line, icon and colour. */
+function actParts(e){
+  if(e.i){
+    const l=actLine(e), by=actName(l.by);
+    return {html:actLead(by,actPage(l.by))+esc(l.before)+actNamed(l.other)+esc(l.after),whole:by+l.before+actName(l.other)+l.after,
+      sub:`${actRef(e.i)} · ${hubOf(e.i.hub)||'3D Print Hub'}`,icon:l.icon,tone:l.tone};
+  }
+  const co=e.companyId!=null?companies[e.companyId]:null;
+  const name=e.org?actName(e.org):co?co.name:(e.name||'A company');
+  const href=e.org?actPage(e.org):co?'company.html?id='+encodeURIComponent(co.id):null;
+  const other=e.other?{html:esc(e.before)+actNamed(e.other),text:e.before+actName(e.other)}:{html:'',text:''};
+  return {html:actLead(name,href)+esc(e.rest)+other.html,whole:name+e.rest+other.text,sub:e.sub||'',icon:e.icon,tone:e.tone};
 }
+const isNew=e=>!!SEEN.at&&Date.parse(e.at)>Date.parse(SEEN.at);
+function actItem(e,group){
+  const p=actParts(e), at=NXJOBS.london(e.at)||{};
+  const when=group==='Earlier'?`${NXJOBS.day(e.at)} ${at.hm||''}`:(at.hm||'');
+  const said=`${group==='Earlier'?'':group.toLowerCase()+' '}${when}`;
+  const fresh=isNew(e);
+  return `<div class="ib-act" role="group" aria-label="${esc([p.whole,p.sub,said].filter(Boolean).join(' · '))}"><span class="ib-ai ${esc(p.tone||'acct')}">${ms(p.icon)}</span>`+
+    `<span class="ib-at">${p.html}</span><span class="ib-tm num">${fresh?'<span class="ib-new" title="New since you last looked"></span><span class="sr">New. </span>':''}${esc(when)}</span>`+
+    (p.sub?`<span class="ib-as">${esc(p.sub)}</span>`:'')+'</div>';
+}
+/* Today's lines show; Yesterday and Earlier are closed folds, each with how
+   many lines it holds and how many of them are new, so nothing new is hidden
+   without a sign. A fold draws its lines only while it is open, and shows
+   all of them. */
 function activityHtml(){
-  if(!ACT_LOG.ok)return '';
-  const list=ACT_LOG.events;
-  return `<section class="desk activity" aria-labelledby="activity-h"><div class="phase activity"><div class="phase-head"><span class="gdot activity"></span><h2 class="pname" id="activity-h">Activity</h2><span class="pcount num">${list.length}</span><span class="sub">Introductions in the last 14 days. Nothing here needs us.</span></div>`+
-    (list.length?list.map(actItem).join(''):emptyMini('No introductions in the last 14 days.','connect_without_contact'))+'</div></section>';
+  const list=ACT_LOG.events, fresh=list.filter(isNew).length;
+  const today=NXJOBS.todayIn(), y=(NXJOBS.london(new Date(Date.now()-864e5))||{}).iso;
+  const groupOf=e=>{const d=(NXJOBS.london(e.at)||{}).iso;return d===today?'Today':d===y?'Yesterday':'Earlier';};
+  const of=g=>list.filter(e=>groupOf(e)===g);
+  const fold=g=>{
+    const rows=of(g), id='act-'+g.toLowerCase(), n=rows.filter(isNew).length;
+    if(!rows.length)return '';
+    return box(id,'ib-fold',`${g} (${rows.length})${n?`<span class="ib-newchip num">${n} new</span>`:''}`,UI.boxes.has(id)?`<div class="ib-list">${rows.map(e=>actItem(e,g)).join('')}</div>`:'');
+  };
+  const now=of('Today');
+  const body=!list.length?emptyMini('Nothing has happened on the website in the last 14 days.','history')
+    :(now.length?now.map(e=>actItem(e,'Today')).join(''):'<p class="ib-none">Nothing yet today.</p>')+fold('Yesterday')+fold('Earlier');
+  return `<section class="ib-col" aria-labelledby="activity-h"><h2 id="activity-h">${ms('history')}Activity${fresh?`<span class="ib-newchip num">${fresh} new</span>`:''}</h2>`+
+    '<p>What has happened on the website today. Open Yesterday or Earlier for the rest of the last 14 days. A blue dot means it is new since you last looked.</p>'+
+    `<div class="ib-list">${body}</div></section>`;
+}
+/* The page remembers, for each of us, when it was last opened. It is read
+   once, before the first draw, so the dots stay while the page checks back
+   by itself, and it is written after that first draw. */
+const seenKey=()=>'nx-inbox-seen:'+String((me&&me.email)||'').toLowerCase();
+function readSeen(){
+  if(SEEN.read)return;
+  SEEN.read=true;
+  try{SEEN.at=window.localStorage.getItem(seenKey());}catch(e){SEEN.at=null;}
+}
+function markSeen(){
+  if(SEEN.marked)return;
+  SEEN.marked=true;
+  try{window.localStorage.setItem(seenKey(),new Date().toISOString());}catch(e){/* a browser that keeps nothing shows no dots */}
+}
+
+/* Declarations, while the window is open: how many labs are in, and where the rest are chased. */
+function declHtml(){
+  if(!DECL||!DECL.due)return '';
+  const left=DECL.due-DECL.in, pct=Math.round(DECL.in/DECL.due*100);
+  const rest=left?`${left} ${left===1?'lab':'labs'} still to declare. The window closes on ${NXJOBS.day(DECL.closes)}.`:`Every lab has declared. The window closes on ${NXJOBS.day(DECL.closes)}.`;
+  return `<div class="ib-decl"><span class="ic">${ms('fact_check')}</span><div><b>Declarations for ${esc(monthOf(DECL.period))}: <span class="num">${DECL.in} of ${DECL.due}</span> in</b><div class="sub">${esc(rest)}</div></div>`+
+    `<div class="ib-bar" role="img" aria-label="${DECL.in} of ${DECL.due} in"><i style="width:${pct}%"></i></div><a class="btn sm quiet" href="orders.html">See who is left${ms('chevron_right')}</a></div>`;
+}
+
+/* Gone quiet: the cards with no email and no step for a while, the longest
+   silence first. A closed box, and nothing in the list above. */
+function quietHtml(){
+  if(queueError||!quiet.length)return '';
+  const days=r=>Math.max(14,Math.floor((Number(r.age_hours)||0)/24));
+  const seen=new Set();
+  const list=quiet.slice().sort((a,b)=>days(b)-days(a)).filter(r=>{const k=(r.name||'')+'|'+(coOf(r)||{}).href;if(seen.has(k))return false;seen.add(k);return true;});
+  const shown=UI.more.has('quiet')?list:list.slice(0,SHOW.quiet);
+  return box('quiet','',`Gone quiet (${list.length})`,shown.map(r=>{
+    const co=coOf(r)||{name:String(r.name||'A company'),href:NXJOBS.hrefOf(r)};
+    return `<div class="ib-q">${co.href?`<a class="linkish" href="${esc(co.href)}">${esc(co.name)}</a>`:`<span>${esc(co.name)}</span>`}<span class="num">${days(r)} days</span></div>`;
+  }).join('')+(list.length>shown.length?`<div class="ib-q">${btn('more',`Show all ${list.length}`,'',{what:'quiet'},'quiet')}<span></span></div>`:''));
 }
 
 /* Done today: today's done intents of the deciding types, each with its
@@ -385,7 +692,7 @@ function doneTodayHtml(){
   if(!done.length&&!ticked.length)return '';
   const titles={};T.open.concat(T.done).forEach(t=>{titles[t.id]=t.title;});
   const tickedRows=ticked.map(t=>`<div class="arch-row"><span class="gdot"></span><span class="arch-note" style="color:var(--fg-1)">${esc(NXJOBS.doneWords({type:'done-task',payload_json:{task_id:t.id,done:true}},{taskTitle:()=>t.title}).label)}</span><span class="item-date">${esc(NXShell.personOf(t.done_by))}, ${esc((NXJOBS.london(t.done_at)||{}).hm||'')}</span></div>`).join('');
-  return `<details class="archive"><summary>Done today (${done.length+ticked.length})</summary><div class="arch-body">${tickedRows}${done.map(i=>{
+  return box('done','',`Done today (${done.length+ticked.length})`,tickedRows+done.map(i=>{
     const w=NXJOBS.doneWords(i,{taskTitle:id=>titles[id]}), at=(NXJOBS.london(i.requested_at)||{}).hm||'';
     let put='';
     if(w.notNow){
@@ -395,102 +702,129 @@ function doneTodayHtml(){
       put=!after?back:after.status==='failed'?failLine(after)+back:after.status==='done'?'<span class="st ok">Back in the queue</span>':'<span class="status-line">Putting it back, queued</span>';
     }
     return `<div class="arch-row"><span class="gdot${w.group?' '+esc(w.group):''}"></span><span class="arch-note" style="color:var(--fg-1)">${esc(w.label)}</span><span class="item-date">${esc(NXShell.personOf(i.requested_by))}, ${esc(at)}</span>${put}</div>`;
-  }).join('')}</div></details>`;
+  }).join(''));
 }
 
-/* Set aside: every card put off with Not now that is still put off,
-   newest first, with Put back (Will's rule: what leaves a working list goes
-   to a collapsed archive below it, not out of reach). */
+/* Set aside: every card put off with Not now, and every company that needs
+   no reply, that is still put off, newest first, with Put back (Will's rule:
+   what leaves a working list goes to a collapsed archive below it, not out
+   of reach). */
 function setAsideHtml(){
   if(!SA.ok||!SA.rows.length)return '';
-  return `<details class="archive"><summary>Set aside (${SA.rows.length})</summary><div class="arch-body">${SA.rows.map(d=>{
+  return box('aside','',`Set aside (${SA.rows.length})`,SA.rows.map(d=>{
     const k=NXJOBS.KINDS[d.kind], q=pending['nn:'+d.item_key], at=NXJOBS.london(d.dismissed_at)||{};
     const back=btn('putBack','Put back','undo',{key:d.item_key},'quiet');
     const put=q&&q.type==='restore-inbox-item'?(q.status==='failed'?failLine(q)+back:'<span class="status-line">Putting it back, queued</span>'):back;
-    return `<div class="arch-row"><span class="gdot ${esc(k?k.group:'')}"></span><span class="arch-note" style="color:var(--fg-1)"><b>${esc(k?k.label:d.kind)}</b>: ${esc(d.reason)}</span>`+
+    const words=d.kind==='reply'?`<b>Reply</b>: ${esc(d.reason)}`:`<b>${esc(k?k.label:d.kind)}</b>: ${esc(d.reason)}`;
+    return `<div class="arch-row"><span class="gdot ${esc(d.kind==='reply'?'waiting':k?k.group:'')}"></span><span class="arch-note" style="color:var(--fg-1)">${words}</span>`+
       `<span class="item-date">${esc(NXShell.personOf(d.dismissed_by))}, ${esc(NXJOBS.day(d.dismissed_at))} ${esc(at.hm||'')}</span>${put}</div>`;
-  }).join('')}</div></details>`;
+  }).join(''));
 }
 
-/* Our tasks: Overdue, Today, This week (to Sunday), Later; the workspace
-   checkboxes, tickable as on the old Tasks page; and at the foot the tasks
-   done in the last 14 days, each with Put back. */
+/* Tasks this week: what is late and what is due this week (to Sunday), our
+   own tasks and the workspace checkboxes together. A workspace checkbox has
+   no due date: it counts from the day of the note it sits in, late once
+   that day is before this week; one in a file with no date, or in a filed
+   email (which is never edited), is Later.
+   Under them three closed folds: Later, Parked for later (each with Put
+   back) and the tasks done in the last 14 days. */
+const mondayOf=today=>{const d=new Date(today+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);};
+const wsDay=t=>{const m=/(?:^|\/)(\d{4}-\d{2}-\d{2})[_.]/.exec(t.source||'');return m?m[1]:null;};
+function wsBucket(t,today){
+  if(wsParked(t))return 'Parked';
+  /* A checkbox in a filed email cannot be ticked or parked, so it is never late: it stays under Later. */
+  const d=/\/emails\//.test(t.source||'')?null:wsDay(t);
+  if(!d)return 'Later';
+  return d<mondayOf(today)?'Late':'This week';
+}
+function taskBucket(t,today){
+  if(t.parked_at)return 'Parked';
+  const b=NXJOBS.dueBucket(t.due_on,today);
+  return b==='Overdue'?'Late':b==='Later'?'Later':'This week';
+}
+/* One workspace checkbox: its tick, its words, since when, whose, and its company. */
+function wsRow(t,bucket){
+  /* Tasks in emails/ files are verbatim received material: never ticked, and never parked. */
+  const inEmail=/\/emails\//.test(t.source||''), key=keyOf(t);
+  const q=tickByKey[key], failed=!!q&&q.status==='failed', ticked=isTicked(t), queued=!!q&&!failed&&!ticked&&q.status!=='done';
+  const pq=pending['park:'+key], parking=!!pq&&pq.status!=='failed', parked=bucket==='Parked';
+  const m=/^(deals|leads)\/([^/]+)\//.exec(t.source||''), co=m?companyBySlug[m[2]]:null, d=wsDay(t);
+  const tick=parked?`<span class="tick locked" aria-hidden="true">${ms('inventory_2')}</span>`
+    :inEmail?`<span class="tick locked" title="Filed email: verbatim received material, never edited">${ms('lock')}</span>`
+    :ticked||queued?`<span class="tick on" aria-hidden="true">${ms('check')}</span>`
+    :`<button type="button" class="tick" data-act="tick" data-s="${esc(t.source)}" data-t="${esc(t.task)}" aria-label="Tick: ${esc(t.task)}">${ms('check')}</button>`;
+  const meta=(d?`<span${bucket==='Late'?' class="since"':''}>Since ${esc(NXJOBS.day(d))}</span>`:'')+`<span>${esc(t.owner)}</span>`
+    +(m?`<a class="linkish" href="company.html?slug=${esc(encodeURIComponent(m[2]))}">${esc(co?co.name:m[2])}</a>`:`<span>${esc(t.source)}</span>`)
+    +(inEmail?'<span>Filed email: it cannot be ticked</span>':'')
+    +(ticked?'<span>Ticked; the list refreshes at 07:00</span>':'')+(queued||parking?'<span class="status-line">Queued</span>':'');
+  const can=PARK.ws&&!inEmail&&!ticked&&!queued&&!parking;
+  const press=!can?'':parked?btn('wsUnpark','Put back','undo',{s:t.source,t:t.task},'quiet'):btn('wsPark','Park for later','inventory_2',{s:t.source,t:t.task},'quiet');
+  return `<div class="task-row">${tick}<div class="task-main"><span class="task-text">${esc(t.task)}</span><span class="task-meta">${meta}</span>${failed?failLine(q):''}${pq&&pq.status==='failed'?failLine(pq):''}${
+    inEmail||ticked||parked?'':NXTODO.ask(TD,NXTODO.wsKey(t.source,t.task),todoCtx())}</div>${press}</div>`;
+}
+/* A parked task of ours: its words, who parked it, and Put back. */
+function parkedRow(t,ctx){
+  const q=pending['task:'+t.id], co=t.company_id!=null?companies[t.company_id]:null;
+  const meta=`<span>${esc(t.due_on?NXJOBS.dueText(t.due_on):'No date')}</span>`+(co?`<a class="linkish" href="company.html?id=${esc(co.id)}">${esc(co.name)}</a>`:'')
+    +`<span>Parked by ${esc(NXShell.personOf(t.parked_by))}, ${esc(NXJOBS.day(t.parked_at))}</span>`+(q&&q.status!=='failed'?'<span class="status-line">Queued</span>':'');
+  return `<div class="task-row" id="task-${esc(t.id)}"><span class="tick locked" aria-hidden="true">${ms('inventory_2')}</span><div class="task-main"><span class="task-text">${esc(t.title)}</span><span class="task-meta">${meta}</span>${
+    q&&q.status==='failed'?failLine(q):''}</div>${q&&q.status!=='failed'?'':btn('taskUnpark','Put back','undo',{task:t.id},'quiet')}</div>`;
+}
 function tasksPanel(){
-  const ctx=jobCtx();
+  const ctx=jobCtx(), today=ctx.today;
+  const parts={Late:[],'This week':[],Later:[],Parked:[]};
+  const usable=!T.missing&&!T.error;
+  if(usable)T.open.slice().sort((a,b)=>String(a.due_on||'9999').localeCompare(String(b.due_on||'9999'))||a.id-b.id)
+    .forEach(t=>{const b=taskBucket(t,today);parts[b].push(b==='Parked'?parkedRow(t,ctx):NXJOBS.taskRow(t,ctx,true,true,{park:PARK.tasks})+NXTODO.ask(TD,NXTODO.taskKey(t.id),todoCtx()));});
+  if(!WS.error)WS.rows.filter(t=>!NXTODO.hidden(TD,t)).sort((a,b)=>String(wsDay(a)||'9999').localeCompare(String(wsDay(b)||'9999')))
+    .forEach(t=>{const b=wsBucket(t,today);parts[b].push(wsRow(t,b));});
   let body='';
-  if(T.missing)body='<p class="picker-note">Migration 0077 has not been applied: our tasks show here once it is.</p>';
-  else if(T.error)body=`<p class="picker-note">Could not read our tasks: ${esc(T.error)}.</p>`;
-  else{
+  if(T.missing)body+='<p class="picker-note">Migration 0077 has not been applied: our tasks show here once it is.</p>';
+  else if(T.error)body+=`<p class="picker-note">Could not read our tasks: ${esc(T.error)}.</p>`;
+  if(WS.error)body+=`<p class="picker-note">${esc(WS.error)}</p>`;
+  let adds=[];
+  if(usable){
     if(UI.open==='task:add')body+=NXJOBS.taskForm(ctx,null,{form:'tk'});
     /* The newest add of each title: queued, or failed in the last week (an
        add of the same title that went through since clears it). */
     const weekAgo=new Date(Date.now()-7*864e5).toISOString();
-    const adds=Object.keys(pending).filter(k=>k.startsWith('add:')).map(k=>pending[k])
+    adds=Object.keys(pending).filter(k=>k.startsWith('add:')).map(k=>pending[k])
       .filter(i=>i.status!=='failed'||newer(i.requested_at,weekAgo));
     body+=adds.map(i=>{
       const p=i.payload_json||{}, failed=i.status==='failed';
       return `<div class="task-row"><span class="tick${failed?'':' on'}" aria-hidden="true">${ms(failed?'close':'check')}</span><div class="task-main"><span class="task-text">${esc(p.title||'')}</span>${
         failed?failLine(i):'<span class="task-meta"><span class="status-line">Queued</span></span>'}</div></div>`;
     }).join('');
-    const open=T.open.slice().sort((a,b)=>String(a.due_on||'9999').localeCompare(String(b.due_on||'9999'))||a.id-b.id);
-    if(open.length)NXJOBS.BUCKETS.forEach(b=>{
-      const ts=open.filter(t=>NXJOBS.dueBucket(t.due_on,ctx.today)===b);
-      if(ts.length)body+=`<div class="due-h">${esc(b)}</div>`+ts.map(t=>NXJOBS.taskRow(t,ctx,true)+NXTODO.ask(TD,NXTODO.taskKey(t.id),todoCtx())).join('');
-    });
-    else if(!adds.length&&UI.open!=='task:add')body+=emptyMini('No open tasks.','task_alt');
-    body+=workspaceHtml();
-    /* Claude's ticks in a file sit in the same list, each with why and its own Put back. */
-    const claudes=NXTODO.ticks(TD,14,'workspace').length;
-    if(T.done.length||claudes)body+=`<details class="archive inpanel"><summary>Done (${T.done.length+claudes})</summary><div class="arch-body">${T.done.map(t=>{
-      const q=pending['task:'+t.id];
-      return `<div class="arch-row"><span class="arch-note" style="color:var(--fg-1)">${esc(t.title)}</span><span class="item-date">${esc(t.done_by==='claude'?'Claude':NXShell.personOf(t.done_by))}, ${esc(NXJOBS.day(t.done_at))}</span>${
-        q&&q.status!=='failed'?'<span class="status-line">Queued</span>':(q?failLine(q):'')+btn('taskPutBack','Put back','undo',{task:t.id},'quiet')}${
-        NXTODO.why(TD,NXTODO.taskKey(t.id),todoCtx())}</div>`;
-    }).join('')}${NXTODO.doneRows(TD,todoCtx(),14)}</div></details>`;
   }
-  if(T.missing||T.error)body+=workspaceHtml();
-  return `<section class="panel"><div class="composer-row"><h2>Tasks <span class="n num">${T.open.length}</span></h2>${T.missing||T.error?'':btn('taskOpen','Add task','add',{})}</div><div>${body}</div></section>`;
-}
-function workspaceHtml(){
-  let h='<div class="due-h">From the workspace</div>'+NXTODO.failed(TD);
-  if(WS.error)return h+`<p class="picker-note">${esc(WS.error)}</p>`;
-  const back=NXTODO.reopened(TD,WS.rows,todoCtx(),true), open=WS.rows.filter(t=>!NXTODO.hidden(TD,t));
-  if(!open.length&&!back)return h+'<p class="picker-note">No open checkboxes. The list is rebuilt from the workspace at 07:00.</p>';
-  return h+back+open.map(t=>{
-    /* Tasks in emails/ files are verbatim received material: never ticked. */
-    const inEmail=/\/emails\//.test(t.source||'');
-    const q=tickByKey[keyOf(t)], failed=!!q&&q.status==='failed', ticked=isTicked(t), queued=!!q&&!failed&&!ticked&&q.status!=='done';
-    const m=/^(deals|leads)\/([^/]+)\//.exec(t.source||''), co=m?companyBySlug[m[2]]:null;
-    const tick=inEmail?`<span class="tick locked" title="Filed email: verbatim received material, never edited">${ms('lock')}</span>`
-      :ticked||queued?`<span class="tick on" aria-hidden="true">${ms('check')}</span>`
-      :`<button type="button" class="tick" data-act="tick" data-s="${esc(t.source)}" data-t="${esc(t.task)}" aria-label="Tick: ${esc(t.task)}">${ms('check')}</button>`;
-    const meta=(m?`<a class="linkish" href="company.html?slug=${esc(encodeURIComponent(m[2]))}">${esc(co?co.name:m[2])}</a>`:`<span>${esc(t.source)}</span>`)
-      +`<span>${esc(t.owner)}</span>`+(inEmail?'<span>Filed email: it cannot be ticked</span>':'')
-      +(ticked?'<span>Ticked; the list refreshes at 07:00</span>':'')+(queued?'<span class="status-line">Queued</span>':'');
-    return `<div class="task-row">${tick}<div class="task-main"><span class="task-text">${esc(t.task)}</span><span class="task-meta">${meta}</span>${failed?failLine(q):''}${
-      inEmail||ticked?'':NXTODO.ask(TD,NXTODO.wsKey(t.source,t.task),todoCtx())}</div></div>`;
-  }).join('');
-}
-
-/* They wrote last: the eight companies whose newest filed email, under 30
-   days old, came from them; newest first. */
-function wrotePanel(){
-  if(M.error)return `<section class="panel"><h2>They wrote last</h2><p class="picker-note">${esc(M.error)}</p></section>`;
-  const newest={};
-  M.rows.filter(e=>!e.gone_at&&e.sent_at).forEach(e=>{const c=newest[e.company_id];if(!c||e.sent_at>c.sent_at)newest[e.company_id]=e;});
-  const list=Object.values(newest).filter(e=>e.direction==='inbound').sort((a,b)=>String(b.sent_at).localeCompare(String(a.sent_at))).slice(0,8);
-  const body=list.length?list.map(e=>{
-    const co=companies[e.company_id];
-    return `<div class="item"><span class="ev-icon">${ms('move_to_inbox')}</span><div class="item-main"><a class="linkish" href="company.html?id=${esc(e.company_id)}">${esc(co?co.name:'A company')}</a><span class="item-sub" title="${esc(e.subject||'')}">${esc(e.subject||'(no subject)')}</span>${
-      e.from_text?`<span class="item-sub">${esc(e.from_text)}</span>`:''}</div><span class="item-date num">${esc(NXJOBS.day(e.sent_at))}</span></div>`;
-  }).join(''):emptyMini('Nobody is waiting on a reply.','mark_email_read');
-  return `<section class="panel"><h2>They wrote last <span class="n num">${list.length}</span></h2><div>${body}</div></section>`;
+  /* To-dos that tick themselves (0124): a failed read of Claude's checks is said here, and a
+     checkbox Claude ticked and one of us put back shows at once, before the 07:00 rebuild. */
+  const back=WS.error?'':NXTODO.reopened(TD,WS.rows,todoCtx(),true);
+  body+=NXTODO.failed(TD)+back;
+  for(const [name,what] of [['Late','late'],['This week','week']]){
+    const list=parts[name];
+    if(!list.length)continue;
+    const shown=UI.more.has(what)?list:list.slice(0,SHOW.tasks);
+    body+=`<div class="due-h">${name}</div>`+shown.join('')+(list.length>shown.length?`<div class="task-row">${btn('more',`Show all ${list.length}`,'',{what},'quiet')}</div>`:'');
+  }
+  if(!parts.Late.length&&!parts['This week'].length&&!back&&!adds.length&&UI.open!=='task:add'&&(usable||!WS.error))
+    body+=emptyMini('Nothing late and nothing due this week.','task_alt');
+  if(parts.Later.length)body+=box('later','inpanel',`Later (${parts.Later.length})`,parts.Later.join(''));
+  if(parts.Parked.length)body+=box('parked','inpanel',`${ms('inventory_2','sm')}Parked for later (${parts.Parked.length})`,
+    '<p class="picker-note">Still to do, not urgent. Put back returns a task to the list above.</p>'+parts.Parked.join(''));
+  /* Claude's ticks in a file sit in the same fold as ours, each with why and its own Put back. */
+  const done=usable?T.done:[], claudes=NXTODO.ticks(TD,14,'workspace').length;
+  if(done.length||claudes)body+=box('donetasks','inpanel',`Done (${done.length+claudes})`,done.map(t=>{
+    const q=pending['task:'+t.id];
+    return `<div class="arch-row"><span class="arch-note" style="color:var(--fg-1)">${esc(t.title)}</span><span class="item-date">${esc(t.done_by==='claude'?'Claude':NXShell.personOf(t.done_by))}, ${esc(NXJOBS.day(t.done_at))}</span>${
+      q&&q.status!=='failed'?'<span class="status-line">Queued</span>':(q?failLine(q):'')+btn('taskPutBack','Put back','undo',{task:t.id},'quiet')}${
+      NXTODO.why(TD,NXTODO.taskKey(t.id),todoCtx())}</div>`;
+  }).join('')+NXTODO.doneRows(TD,todoCtx(),14));
+  return `<section class="panel"><div class="composer-row"><h2>${ms('checklist')}Tasks this week <span class="n num">${parts.Late.length+parts['This week'].length}</span></h2>${usable?btn('taskOpen','Add task','add',{}):''}</div><div>${body}</div></section>`;
 }
 
 /* Payment clocks (plan 049's table, when it is there): every invoiced,
    unpaid membership, blue to day 14, red once the listing has hidden
    itself, with ticks at days 7 and 12 and the reminders that have gone. */
-const money=(v,c)=>{try{return Number(v||0).toLocaleString('en-GB',{style:'currency',currency:c||'GBP',minimumFractionDigits:0,maximumFractionDigits:2});}catch(e){return String(v);}};
 function clocksPanel(){
   if(!P.ok)return '';
   const today=NXJOBS.todayIn();
@@ -507,29 +841,28 @@ function clocksPanel(){
   return `<section class="panel"><h2>Payment clocks <span class="n num">${P.rows.length}</span></h2><div>${body}</div><p class="picker-note">Reminders go to the host on days 7 and 12. On day 14 the listing hides itself, and paying restores it.</p></section>`;
 }
 
-/* The page's one blue action: the first job in the queue as it is drawn
-   (the groups in their order, the oldest first), opened where it is decided.
+/* The page's one blue action: the first job in the list as it is drawn
+   (the tags in their order, the oldest first), opened where it is decided.
    A shortcut to the first line, nothing more: it raises no intent. */
 function firstJobAction(){
   if(!loaded||queueError)return '';
-  for(const g of NXJOBS.GROUPS){
-    if(UI.filter!=='all'&&UI.filter!==g.id)continue;
-    const r=rows.filter(x=>groupOf(x)===g.id).sort(oldest)[0];
-    if(!r)continue;
-    if(NXJOBS.inPlace(r))return UI.rows.has(r.item_key)?'':`<button type="button" class="btn primary" data-act="toggleRow" data-key="${esc(r.item_key)}">${ms('arrow_forward')}Open the first job</button>`;
-    const href=NXJOBS.hrefOf(r);
-    return href?`<a class="btn primary" href="${esc(href)}">${ms('arrow_forward')}Open the first job</a>`:'';
-  }
-  return '';
+  const r=listed()[0];
+  if(!r)return '';
+  if(r.kind!=='reply'&&NXJOBS.inPlace(r))return UI.rows.has(r.item_key)?'':`<button type="button" class="btn primary" data-act="toggleRow" data-key="${esc(r.item_key)}">${ms('arrow_forward')}Open the first job</button>`;
+  const href=r.kind==='reply'?r.board:NXJOBS.hrefOf(r);
+  return href?`<a class="btn primary" href="${esc(href)}">${ms('arrow_forward')}Open the first job</a>`:'';
 }
 
 function render(){
   const page=$('page');
+  readSeen();
   const head=NXShell.headHtml({title:todayTitle(),lede:LEDE,actions:firstJobAction()});
   if(!loaded){page.innerHTML=head+`<section class="panel"><div class="empty-state">${ms('hourglass_top')}<span>Reading the queue.</span></div></section>`;return;}
   const bn=banners.map(([tone,b])=>`<div class="banner${tone==='err'?' err':''}">${ms(tone==='err'?'error':'info')}<div class="banner-text"><span>${esc(b)}</span></div></div>`).join('');
-  /* A queue that could not be read shows its banner and nothing that reads as an empty queue. */
-  page.innerHTML=head+bn+(queueError?'':statTiles())+`<div class="today-grid"><div class="col-stack">${queueError?'':queueHtml()+(UI.filter==='all'?activityHtml():'')}${doneTodayHtml()}${setAsideHtml()}</div><div class="col-stack">${tasksPanel()}${wrotePanel()}${clocksPanel()}</div></div>`;
+  const shelf=quietHtml()+doneTodayHtml()+setAsideHtml();
+  /* Two stacks, each flowing on its own: the tasks right under the queue, the payment clocks right under Activity. */
+  page.innerHTML=head+bn+declHtml()+`<div class="ib-cols"><div class="ib-stack">${queueHtml()}${tasksPanel()}</div>`+
+    `<div class="ib-stack">${ACT_LOG.ok?activityHtml():''}${clocksPanel()}</div></div>`+(shelf?`<div class="ib-shelf">${shelf}</div>`:'');
 }
 
 /* ---------- raising ---------- */
@@ -569,6 +902,8 @@ function jobCtx(){
 const ACT={
   filter(el){const f=el.dataset.f;UI.filter=f==='all'||UI.filter===f?'all':f;render();},
   toggleRow(el){const k=el.dataset.key;if(UI.rows.has(k))UI.rows.delete(k);else UI.rows.add(k);render();},
+  /* Show all of a list that shows its first few. */
+  more(el){UI.more.add(el.dataset.what);render();},
   retry(el){return retryIntent(el.dataset.intent);},
   /* Put back, from Done today (by the Not now intent) or Set aside (by the card's key). */
   putBack(el){
@@ -577,9 +912,18 @@ const ACT={
     if(!item_key)return;
     return raise('restore-inbox-item',{item_key},'done','Put back');
   },
+  /* No reply needed: the company's row is set aside for both of us, and comes back if it writes again. */
+  noReply(el){
+    const r=rows.find(x=>x.kind==='reply'&&x.item_key===el.dataset.key);
+    if(!r)return;
+    return raise('dismiss-inbox-item',{item_key:r.item_key,kind:'reply',reason:`No reply needed: ${r.name}`.slice(0,500)},'done','Set aside','No reply needed: set aside below');
+  },
   /* The workspace tick (G2c): the engine flips that checkbox in the file it
      came from and commits; the browser never touches the workspace. */
   tick(el){return raise('tick-task',{source:el.dataset.s,task:el.dataset.t},'workspace','Ticked');},
+  /* Park a workspace checkbox for later, or put it back: the same one-box edit, "[ ]" to "[>]" and back. */
+  wsPark(el){return raise('park-task',{source:el.dataset.s,task:el.dataset.t},'workspace','Parked for later');},
+  wsUnpark(el){return raise('unpark-task',{source:el.dataset.s,task:el.dataset.t},'workspace','Put back');},
 };
 
 document.addEventListener('click',e=>{
@@ -590,6 +934,15 @@ document.addEventListener('click',e=>{
   else if(NXJOBS.ACT[a]){e.preventDefault();NXJOBS.ACT[a](b,jobCtx());}
   else if(NXTODO.ACT[a]){e.preventDefault();NXTODO.ACT[a](b,todoCtx());}
 });
+/* A closed box a person opened stays open when the page draws again. */
+document.addEventListener('toggle',e=>{
+  const d=e.target;
+  if(!d||!d.dataset||!d.dataset.box)return;
+  const id=d.dataset.box, was=UI.boxes.has(id);
+  if(d.open)UI.boxes.add(id);else UI.boxes.delete(id);
+  /* An Activity fold draws its lines when it is opened (and only when its state really changed). */
+  if(was!==d.open&&id.indexOf('act-')===0)render();
+},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&UI.open){UI.open=null;render();}});
 
 boot();
