@@ -25,11 +25,11 @@ window.NP_FILM_TAGS = {
   ] },
   /* The Mill Hub (v3) */
   mill: { length: 80.43, tags: [
-    { from: 26.24, to: 43.4, label: 'Find milled capacity', href: 'find.html' },
-    { from: 43.74, to: 57.7, label: 'Offer milling capacity', href: 'offer.html' },
+    { from: 26.24, to: 43.4, label: 'Find mill capacity', href: 'find.html' },
+    { from: 43.74, to: 57.7, label: 'Offer mill capacity', href: 'offer.html' },
     { from: 58.55, to: 70.51, label: 'Open your account page', href: 'https://nexpoint.co.uk/hub/account/' },
-    { from: 71.36, label: 'Find milled capacity', href: 'find.html' },
-    { from: 71.36, label: 'Offer milling capacity', href: 'offer.html' },
+    { from: 71.36, label: 'Find mill capacity', href: 'find.html' },
+    { from: 71.36, label: 'Offer mill capacity', href: 'offer.html' },
   ] },
   /* The Opportunities Board (v1) */
   opportunities: { length: 91.93, tags: [
