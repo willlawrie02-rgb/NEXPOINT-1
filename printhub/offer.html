@@ -23,6 +23,11 @@
   .offer-head{text-align:center}
   .offer-head .lede{max-width:720px;margin:0 auto 10px;text-wrap:balance}
   .offer-head .lede:last-child{margin-bottom:0}
+  /* Chris's three points under the introduction (16 December 2026): the hub
+     pages' chip list, three across at the form's width, one column on a phone. */
+  .offer-points{grid-template-columns:repeat(3,minmax(0,1fr));max-width:800px;margin:22px auto 0;text-align:left}
+  .offer-points li{font-size:14px;line-height:1.45}
+  @media(max-width:760px){.offer-points{grid-template-columns:minmax(0,1fr);max-width:520px}}
   .offer-col{max-width:800px;margin:0 auto}
   .offer-alt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px;
     margin-top:clamp(32px,4vh,48px);padding-top:clamp(22px,3vh,30px);border-top:1px solid var(--border)}
@@ -190,9 +195,14 @@ fee) so a host knows the structure before committing.
 <section class="page-head offer-head">
   <div class="container">
     <span class="eyebrow"><span class="live-dot"></span>I have capacity</span>
-    <h1>Own 3D printers? <em>Host work for the network.</em></h1>
-    <p class="lede">List your spare 3D print capacity, and the clinics and labs that need it can pick you directly.</p>
-    <p class="lede" data-review-line>Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.</p>
+    <h1>Do you have 3D printers? <em>Offer your capacity to the network.</em></h1>
+    <p class="lede">List your spare 3D print capacity, allowing other clinics and labs to find you and connect directly.</p>
+    <p class="lede" data-review-line>Tell us about your lab and machines. Every listing is reviewed personally by NexPoint before it goes live.</p>
+    <ul class="chip-list offer-points">
+      <li><span class="material-symbols-outlined" aria-hidden="true">handshake</span>Your contact details are released to a lab or clinic only after you accept the introduction</li>
+      <li><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>Use the 3D Print Hub to find capacity when you cannot meet demand, in spikes or downtime</li>
+      <li><span class="material-symbols-outlined" aria-hidden="true">public</span>Build a network of labs 3D printing your products in different countries, simplifying logistics</li>
+    </ul>
   </div>
 </section>
 

@@ -3799,7 +3799,7 @@ async function walkOfferCommit() {
       eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
         ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by bank transfer"], "the two choices");
       has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
-      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.", "the line under the heading keeps the review");
+      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines. Every listing is reviewed personally by NexPoint before it goes live.", "the line under the heading keeps the review");
       return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
     });
     await step("a card address on another site draws no link, and names nobody", async () => {
