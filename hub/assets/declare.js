@@ -476,6 +476,46 @@
     try { window.scrollTo(0, 0); } catch (e) {}
   }
 
+  /* ── the locations (plan 111) ───────────────────────────────────────
+     Each location declares on its own, in its own currency, under a tab of
+     its own; a tab with a return due carries a dot. Whether one is due is
+     read from each location's own summary, once per page load, the chosen
+     one from the summary the page is drawn from. An ordinary lab is shown no
+     tabs and nothing more is read. */
+  function locs() { return window.NPLocations || null; }
+  var dues = {};
+  var duesAsked = false;
+  function returnDue(d) {
+    var months = d && d.declarations && Array.isArray(d.declarations.months) ? d.declarations.months : [];
+    return months.some(function (m) { return openState(m) && Array.isArray(m.due) && m.due.length > 0; });
+  }
+  function dueState(l) {
+    if (dues[l.org_id] === true) return { cls: 'is-wait', word: 'Return due' };
+    if (dues[l.org_id] === false) return { cls: 'is-off', word: 'Nothing due' };
+    return { cls: '', word: '\u00a0' };
+  }
+  function drawTabs() {
+    var L = locs();
+    if (!L || !el('locTabs')) return;
+    L.mountTabs(el('locTabs'), { dark: true, state: dueState });
+  }
+  function readDues(d) {
+    var L = locs();
+    if (!L) return;
+    var here = L.chosenId();
+    if (here) dues[here] = returnDue(d);
+    drawTabs();
+    if (duesAsked || !L.isGroup()) return;
+    duesAsked = true;
+    var home = L.homeId();
+    L.current().locations.forEach(function (l) {
+      if (l.org_id === here) return;
+      api('/account/summary', { npLocation: l.org_id === home ? '' : l.org_id }).then(function (x) {
+        if (x && !x.error) { dues[l.org_id] = returnDue(x); drawTabs(); }
+      });
+    });
+  }
+
   /* ── loading ────────────────────────────────────────────────────── */
   function refusalOf(d) {
     if (!d) return '';
@@ -491,8 +531,12 @@
     if (view.sending || el('declCard') && el('declCard').querySelector('.decl-done:not(.is-quiet)')) return;
     if (!window.NPAccount || !NPAccount.user) { showSignedOut(); return; }
     var mine = ++seq;
-    api('/account/summary').then(function (d) {
+    if (locs()) NPLocations.list().then(drawTabs);
+    (locs() ? NPLocations.whenSettled() : Promise.resolve()).then(function () {
+      return api('/account/summary');
+    }).then(function (d) {
       if (mine !== seq) return;
+      if (d && (d.error === 'location_not_yours' || d.error === 'location_invalid')) return;
       if (!d || d.error) {
         var why = refusalOf(d);
         if (why === 'removed') showNotice('This account has been removed from the hub, so there is nothing to declare here. Email <a href="mailto:' + HELLO + '">' + HELLO + '</a> if you were not expecting this.');
@@ -502,6 +546,7 @@
         return;
       }
       if (d.signed_in === false) { showSignedOut(); return; }
+      readDues(d);
       render(d);
     });
   }
@@ -554,6 +599,12 @@
     /* An account module that arrives late (the wall's timer asks for it
        again) still says who is signed in by npaccount:change (plan 110). */
     document.addEventListener('npaccount:change', load);
+    /* another location's tab: its own return, from the top */
+    document.addEventListener('nplocations:change', function () {
+      view.oddOk = false;
+      card('<div class="decl-loading">Loading your declaration…</div>');
+      load();
+    });
     if (!window.NPAccount) { showSignedOut(); return; }
     NPAccount.ready.then(load);
   }

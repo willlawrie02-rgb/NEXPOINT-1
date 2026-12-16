@@ -288,14 +288,33 @@
   }
 
   /* ═══════════ Users ═══════════ */
-  function roleLabel(u) { return u.role === 'owner' ? 'Created the account' : 'Invited'; }
+  /* ── several locations on one account (plan 111) ─────────────────
+     The users, the invitations, the logo and Closing are the chosen
+     location's (locations.js names it to the worker). The owner of a main
+     account may invite another owner, who sees every location and the
+     billing. An ordinary lab sees none of this. */
+  function locs() { return window.NPLocations || null; }
+  function inGroup() { return !!(locs() && NPLocations.isGroup()); }
+  function acting() { return !!(locs() && NPLocations.acting()); }
+  /* The owner tick: on the main account, for its owner, once it hosts or has
+     locations (a seeker's account is not offered it). */
+  function canInviteOwner() {
+    var L = locs();
+    var d = L && L.current();
+    return !!(d && d.can_add && !L.acting() && (L.isGroup() || (state.account && state.account.host)));
+  }
+  function accountName() {
+    var name = (state.account && state.account.name) || '';
+    return locs() ? NPLocations.displayName(name) || name : name;
+  }
+  function roleLabel(u) { return u.role === 'owner' ? (inGroup() ? 'Owner' : 'Created the account') : 'Invited'; }
   /* Only a plain `true` from the worker is a tick: a missing answer is not one. */
   function handlesAccounts(x) { return !!x && x.handles_accounts === true; }
   var ACCOUNTS_TICK = 'Handles accounts';
   function renderUsers() {
     var users = state.users;
     if (!users) { hide('users'); return; }
-    var company = (state.account && state.account.name) || 'this account';
+    var company = accountName() || 'this account';
     var rows = users.map(function (u) {
       var bits = [u.email, roleLabel(u), u.joined_at ? 'since ' + fmtDate(u.joined_at) : '']
         .concat(u.confirmed ? [] : ['email not confirmed yet']).filter(Boolean);
@@ -321,7 +340,9 @@
         }).join('') + '</div>'
       : '';
     fill('users',
-      head('groups', 'Users', 'Everyone who signs in to ' + company + '. Every user can do everything the account can. ' +
+      head('groups', 'Users', 'Everyone who signs in to ' + company + '. ' + (inGroup()
+        ? 'Someone invited here runs this location only and does not see the billing, unless they handle the accounts. An owner sees every location and the billing. '
+        : 'Every user can do everything the account can. ') +
         'Tick "' + ACCOUNTS_TICK + '" beside anyone who should be copied on every invoice email.') +
       '<div class="acct-list" id="userList">' + rows + '</div>' +
       '<p class="acct-msg" id="usersMsg" hidden></p>' +
@@ -335,6 +356,12 @@
             'aria-describedby="inviteAccountsHint"> <span>This person handles accounts</span></label>' +
           '<p class="np-hint" id="inviteAccountsHint">They sign in like anyone else, and are copied on every invoice email.</p>' +
         '</div>' +
+        (canInviteOwner()
+          ? '<div class="acct-invite__tick">' +
+            '<label class="np-terms-tick acct-tick" for="inviteOwner"><input type="checkbox" id="inviteOwner"> ' +
+            '<span>Make this person an owner (sees every location and the billing)</span></label>' +
+            '</div>'
+          : '') +
         '<button class="btn btn-primary acct-btn-sm" type="submit" id="inviteSend">Send the invitation</button>' +
       '</form>' +
       '<p class="acct-msg" id="inviteMsg" hidden></p>');
@@ -347,6 +374,7 @@
     already_invited: 'That address has an invitation waiting already.',
     too_many_open_invites: 'Ten invitations are waiting already. Withdraw one, or wait for one to be used.',
     too_many_invites_today: 'That is the most invitations for one day. Try again tomorrow.',
+    owner_only: 'Only an owner of the account can invite people.',
   };
   function sendInvite() {
     var msg = el('inviteMsg');
@@ -354,8 +382,12 @@
     if (!email) { say(msg, INVITE_ERRORS['valid email required'], true); el('inviteEmail').focus(); return; }
     var tick = el('inviteAccounts');
     var accounts = !!(tick && tick.checked);
+    var ownerTick = el('inviteOwner');
+    var asOwner = !!(ownerTick && ownerTick.checked && canInviteOwner());
     var done = busy(el('inviteSend'), 'Sending…');
-    post('/account/invites', { email: email, handles_accounts: accounts }).then(function (d) {
+    var body = { email: email, handles_accounts: accounts };
+    if (asOwner) body.as_owner = true;
+    post('/account/invites', body).then(function (d) {
       if (d && d.ok) {
         loadInvites().then(function () {
           renderUsers();
@@ -426,7 +458,8 @@
       }
       done();
       say(el('usersMsg'), d && d.error === 'cannot_remove_yourself'
-        ? 'You cannot remove yourself. Email ' + HELLO + ' if you are leaving.' : GENERIC, true);
+        ? 'You cannot remove yourself. Email ' + HELLO + ' if you are leaving.'
+        : d && d.error === 'owner_only' ? 'Only an owner of the account can remove people.' : GENERIC, true);
     });
   }
 
@@ -466,6 +499,15 @@
         '</div>');
       return;
     }
+    if (acting()) {
+      /* Plan 111 (decision 17): a location is removed by closing it. */
+      fill('closing',
+        head('visibility_off', 'Closing this location', (locs() && NPLocations.chosen() && NPLocations.chosen().membership === 'included' ? 'Closing takes this location\'s listing off the hubs. Its records are kept, and you can reopen it at any time.' : 'Closing takes this location\'s listing off the hubs, and the NexPoint desk stops its membership payments. Its records are kept, and you can reopen it at any time.')) +
+        '<div class="modal-actions" style="margin-top:0">' +
+          '<button class="btn btn-outline acct-btn-sm" type="button" data-act="close-open">Close this location</button>' +
+        '</div>');
+      return;
+    }
     fill('closing',
       head('visibility_off', 'Closing your account', 'Closing ends your use of NexPoint; the records are kept for six years after the last invoice, and you can reopen at any time before then.') +
       '<div class="modal-actions" style="margin-top:0">' +
@@ -484,6 +526,10 @@
         '<p class="body" style="margin-top:12px">' + esc(BOTH_TEXT) + '</p>';
     }
     if (el('closeNameShown')) el('closeNameShown').textContent = a.name || '';
+    /* the dialog names what closes: a location, or the account */
+    var what = acting() ? 'Close this location' : 'Close this account';
+    if (el('closeTitle')) el('closeTitle').textContent = what;
+    if (el('closeGo')) el('closeGo').textContent = what;
     if (el('closeName')) el('closeName').value = '';
     if (el('closePassword')) el('closePassword').value = '';
     if (el('closeMsg')) el('closeMsg').hidden = true;
@@ -497,6 +543,8 @@
     current_password_wrong: 'That password is not right.',
     too_many_attempts: 'Too many wrong passwords. Wait ten minutes, then try again.',
     already_closed: 'This account is closed already.',
+    owner_only: 'Only an owner of the account can close it.',
+    close_locations_first: 'Close each of your other locations first, then close the main account.',
   };
   function closeAccount() {
     var msg = el('closeMsg');
@@ -529,14 +577,19 @@
   function loadInvites() {
     return api('/account/invites').then(function (d) { state.invites = d && d.ok ? (d.invites || []) : []; });
   }
+  function drawTabs() {
+    if (locs() && el('locTabs')) NPLocations.mountTabs(el('locTabs'), {});
+  }
   function render() {
-    return Promise.all([
+    if (locs()) NPLocations.list().then(drawTabs);
+    return (locs() ? NPLocations.whenSettled() : Promise.resolve()).then(function () { return Promise.all([
       api('/account/profile').then(function (d) {
         state.profile = d && d.ok ? d.profile : null;
         state.account = d && d.ok ? d.account : null;
       }),
       loadUsers(), loadInvites(), loadLogo(),
-    ]).then(function () {
+    ]); }).then(function () {
+      drawTabs();
       /* The closed mode (plan 069): You stays, Logo and Users go. */
       if (closed()) { hide('logo'); hide('users'); } else { renderLogo(); renderUsers(); }
       renderYou();
@@ -652,6 +705,8 @@
     wire();
     if (!window.NPAccount) { showSignedOut(); return; }
     document.addEventListener('npaccount:change', load);
+    /* another location's tab: its people, logo and closing */
+    document.addEventListener('nplocations:change', load);
     NPAccount.ready.then(load);
   }
 
