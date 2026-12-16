@@ -8026,7 +8026,7 @@ async function walkBoardAdmin() {
     await page.waitForSelector("#opp-nx-2620");
     const owner = await page.textContent("#opp-nx-2620 .opp-facts");
     has(owner, "ZZ Walk Owner Ltd", "the owner");
-    has(owner, "no portal account set", "the owner's account");
+    has(owner, "no NexPoint account set", "the owner's account");
     has(await page.textContent("#opp-nx-2622 .opp-facts"), "No owner", "no owner");
     has(await page.textContent("#opp-nx-2621"), "The brief-writer is drafting it", "the posted row's words");
     eq(await page.locator('#opp-nx-2621 button:has-text("Review and publish")').count(), 0, "Review and publish on a posted row");
