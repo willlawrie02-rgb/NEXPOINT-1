@@ -8026,7 +8026,7 @@ async function walkBoardAdmin() {
     await page.waitForSelector("#opp-nx-2620");
     const owner = await page.textContent("#opp-nx-2620 .opp-facts");
     has(owner, "ZZ Walk Owner Ltd", "the owner");
-    has(owner, "no portal account set", "the owner's account");
+    has(owner, "no NexPoint account set", "the owner's account");
     has(await page.textContent("#opp-nx-2622 .opp-facts"), "No owner", "no owner");
     has(await page.textContent("#opp-nx-2621"), "The brief-writer is drafting it", "the posted row's words");
     eq(await page.locator('#opp-nx-2621 button:has-text("Review and publish")').count(), 0, "Review and publish on a posted row");
@@ -8903,14 +8903,18 @@ async function walkSavesFirst() {
 async function walkPeople() {
   area = "The account page: You and Users (plan 052, wave 3)";
   {
+    /* The person who handles accounts (16 December 2026): the colleague is
+       ticked; the reader's own row carries no `handles_accounts` at all, as a
+       worker from before the change answers, and reads as unticked. */
     const COLLEAGUE = { user_id: "00000000-0000-4000-8000-0000000000c1", name: "Cal League", email: "cal@example.com",
-      role: "member", confirmed: true, joined_at: "2026-10-08T09:00:00Z", you: false };
+      role: "member", confirmed: true, joined_at: "2026-10-08T09:00:00Z", you: false, handles_accounts: true };
     const world = newWorld({
       user: USER,
       summary: Object.assign({}, EMPTY_SUMMARY, { org: { id: 41, name: USER.company, role: "owner" } }),
       users: [{ user_id: USER.id, name: USER.name, email: USER.email, role: "owner", confirmed: true,
         joined_at: "2026-10-01T09:00:00Z", you: true }, COLLEAGUE],
-      invites: [{ id: 3, email: "pending@example.com", created_at: "2026-10-08T09:00:00Z", expires_at: "2026-10-15T09:00:00Z" }],
+      invites: [{ id: 3, email: "pending@example.com", created_at: "2026-10-08T09:00:00Z", expires_at: "2026-10-15T09:00:00Z",
+        handles_accounts: true }],
     });
     world.api["POST /account/profile"] = (w, req) => {
       w.profile = Object.assign({ email: USER.email, role: "owner", pending_email: null }, req.body);
@@ -8919,9 +8923,17 @@ async function walkPeople() {
     world.api["POST /account/email"] = (w, req) => (req.body.current_password === PASSWORD
       ? [200, { ok: true, pending_email: req.body.new_email }] : [400, { error: "current_password_wrong" }]);
     world.api["POST /account/invites"] = (w, req) => {
-      w.invites = w.invites.concat([{ id: 4, email: req.body.email, created_at: "2026-10-08T10:00:00Z", expires_at: "2026-10-15T10:00:00Z" }]);
-      return [200, { ok: true, invite: { id: 4, email: req.body.email } }];
+      const invite = { id: w.invites.length + 4, email: req.body.email, created_at: "2026-10-08T10:00:00Z",
+        expires_at: "2026-10-15T10:00:00Z", handles_accounts: req.body.handles_accounts === true };
+      w.invites = w.invites.concat([invite]);
+      return [200, { ok: true, invite }];
     };
+    const saveAccounts = (w, req) => {
+      w.users = w.users.map((u) => (u.user_id === req.body.user_id
+        ? Object.assign({}, u, { handles_accounts: req.body.handles_accounts }) : u));
+      return [200, { ok: true, user_id: req.body.user_id, handles_accounts: req.body.handles_accounts }];
+    };
+    world.api["POST /account/users/accounts"] = saveAccounts;
     world.api["POST /account/invites/withdraw"] = (w, req) => {
       w.invites = w.invites.filter((i) => i.id !== req.body.id);
       return [200, { ok: true }];
@@ -8946,6 +8958,77 @@ async function walkPeople() {
       eq(await page.locator('#users [data-act="user-remove"]').count(), 1, "Remove buttons");
       return eq(await page.getAttribute('#users [data-act="user-remove"]', "data-user"), COLLEAGUE.user_id, "whom Remove removes");
     });
+    const accountsBox = (id) => page.locator(`#userList input[type="checkbox"][data-accounts-for="${id}"]`);
+    await step("each person has a Handles accounts tick box that shows what the worker said, and a missing answer is unticked", async () => {
+      eq(await page.locator('#userList input[type="checkbox"]').count(), 2, "tick boxes in the list");
+      eq(await accountsBox(COLLEAGUE.user_id).isChecked(), true, "the colleague's box");
+      eq(await accountsBox(USER.id).isChecked(), false, "the reader's own box");
+      const labels = await page.$$eval("#userList label", (els) => els.map((l) => [l.textContent.trim(),
+        !!(l.control && l.control.type === "checkbox")]));
+      eq(labels, [["Handles accounts", true], ["Handles accounts", true]], "each box's own label");
+      return has(await page.textContent("#users > .hint"), "copied on every invoice email", "what the tick means");
+    });
+    await step("a waiting invitation that was ticked says Handles accounts as plain words, with no control", async () => {
+      const row = page.locator("#users .acct-row", { hasText: "pending@example.com" });
+      has(await row.textContent(), "Handles accounts", "the waiting invitation");
+      return eq(await row.locator("input").count(), 0, "controls on a waiting invitation");
+    });
+    await step("the invite form has a tick box, This person handles accounts, unticked, with a hint under it", async () => {
+      const box = page.locator('#inviteForm input[type="checkbox"]#inviteAccounts');
+      eq(await box.count(), 1, "the tick box");
+      eq(await box.isChecked(), false, "ticked to begin with");
+      eq((await page.textContent('#inviteForm label[for="inviteAccounts"]')).trim(), "This person handles accounts", "its label");
+      eq((await page.textContent("#inviteAccountsHint")).trim(), "They sign in like anyone else, and are copied on every invoice email.", "its hint");
+      eq(await box.getAttribute("aria-describedby"), "inviteAccountsHint", "the hint is the box's description");
+      // the keyboard reaches the address, then the tick box, then the button
+      const order = await page.$$eval("#inviteForm input, #inviteForm button", (els) => els.map((e) => e.id));
+      return eq(order, ["inviteEmail", "inviteAccounts", "inviteSend"], "the form's order");
+    });
+    await step("unticking a person saves at once through the new route, and says so", async () => {
+      await accountsBox(COLLEAGUE.user_id).uncheck();
+      await page.waitForFunction(() => /Saved\./.test(document.getElementById("usersMsg").textContent));
+      eq(apiCalls(world, "POST /account/users/accounts").pop().body, { user_id: COLLEAGUE.user_id, handles_accounts: false }, "the body");
+      eq(await accountsBox(COLLEAGUE.user_id).isChecked(), false, "the box afterwards");
+      eq(await accountsBox(COLLEAGUE.user_id).isDisabled(), false, "the box left disabled");
+      has(await page.textContent("#usersMsg"), "Cal League is no longer copied on invoice emails.", "the message");
+      return eq(await page.getAttribute("#usersMsg", "class"), "acct-msg", "the message is not an error");
+    });
+    await step("the reader can tick their own box with the keyboard, it posts their own id, and the page says the account's creator is sent the invoices either way", async () => {
+      await accountsBox(USER.id).focus();
+      await page.keyboard.press("Space");
+      await page.waitForFunction(() => /You created the account/.test(document.getElementById("usersMsg").textContent));
+      eq(apiCalls(world, "POST /account/users/accounts").pop().body, { user_id: USER.id, handles_accounts: true }, "the body");
+      eq(await accountsBox(USER.id).isChecked(), true, "the box afterwards");
+      eq(await page.evaluate((id) => document.activeElement && document.activeElement.getAttribute("data-accounts-for") === id, USER.id), true,
+        "the keyboard's place is kept on the box");
+      return eq((await page.textContent("#usersMsg")).trim(), "Saved. You created the account, so you are sent every invoice email either way.", "the message");
+    });
+    await step("ticking a colleague says they are now copied on every invoice email", async () => {
+      await accountsBox(COLLEAGUE.user_id).check();
+      await page.waitForFunction(() => /now copied/.test(document.getElementById("usersMsg").textContent));
+      eq(apiCalls(world, "POST /account/users/accounts").pop().body, { user_id: COLLEAGUE.user_id, handles_accounts: true }, "the body");
+      eq((await page.textContent("#usersMsg")).trim(), "Saved. Cal League is now copied on every invoice email.", "the message");
+      await accountsBox(COLLEAGUE.user_id).uncheck();
+      await page.waitForFunction(() => /no longer copied/.test(document.getElementById("usersMsg").textContent));
+      return eq(await accountsBox(COLLEAGUE.user_id).isChecked(), false, "the box afterwards");
+    });
+    await step("a save that fails puts the box back and says it did not go through", async () => {
+      world.api["POST /account/users/accounts"] = () => [502, { error: "save failed" }];
+      await accountsBox(COLLEAGUE.user_id).check();
+      await page.waitForSelector("#usersMsg.is-bad");
+      world.api["POST /account/users/accounts"] = saveAccounts;
+      eq(await accountsBox(COLLEAGUE.user_id).isChecked(), false, "the box after the failed save");
+      eq(await accountsBox(COLLEAGUE.user_id).isDisabled(), false, "the box left disabled");
+      eq(await accountsBox(USER.id).isChecked(), true, "the other box");
+      return has(await page.textContent("#usersMsg"), "That did not go through.", "the message");
+    });
+    /* WALK_SHOTS: the Users section with its tick boxes, at a desk and on a phone, for reading by eye. */
+    if (SHOTS) {
+      await page.locator("#users").screenshot({ path: join(SHOTS, "settings-users.png") });
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.locator("#users").screenshot({ path: join(SHOTS, "settings-users-phone.png") });
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
     await step("the sections come in order: Logo, You, Users, each with its own read, and nothing of the account page's", async () => {
       await page.waitForSelector("#logo:not([hidden])");
       const ids = await page.$$eval(".acct-section:not([hidden])", (els) => els.map((e) => e.id));
@@ -8985,8 +9068,20 @@ async function walkPeople() {
       await page.fill("#inviteEmail", "new.colleague@example.com");
       await page.click("#inviteSend");
       await page.waitForFunction(() => /new\.colleague@example\.com/.test(document.getElementById("users").textContent));
-      eq(apiCalls(world, "POST /account/invites").pop().body, { email: "new.colleague@example.com" }, "the body");
+      eq(apiCalls(world, "POST /account/invites").pop().body, { email: "new.colleague@example.com", handles_accounts: false }, "the body");
+      eq(/Handles accounts/.test(await page.locator("#users .acct-row", { hasText: "new.colleague@example.com" }).textContent()), false,
+        "Handles accounts on an unticked invitation");
       return has(await page.textContent("#inviteMsg"), "Invitation sent", "the message");
+    });
+    await step("ticking This person handles accounts sends it with the invitation, and the waiting list says so", async () => {
+      await page.fill("#inviteEmail", "accounts@example.com");
+      await page.check("#inviteAccounts");
+      await page.click("#inviteSend");
+      await page.waitForFunction(() => /accounts@example\.com/.test(document.getElementById("users").textContent));
+      eq(apiCalls(world, "POST /account/invites").pop().body, { email: "accounts@example.com", handles_accounts: true }, "the body");
+      has(await page.locator("#users .acct-row", { hasText: "accounts@example.com" }).textContent(), "Handles accounts", "the waiting invitation");
+      has(await page.textContent("#inviteMsg"), "They will be copied on every invoice email once they have joined and confirmed their email address.", "the message");
+      return eq(await page.isChecked("#inviteAccounts"), false, "the form's box after sending");
     });
     await step("Withdraw takes an invitation back", async () => {
       await page.click('[data-act="invite-withdraw"][data-invite="3"]');
