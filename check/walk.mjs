@@ -2575,13 +2575,14 @@ async function walkFindDevice() {
     "Tell us what you use today and we work out which.",
   ];
 
-  /* The landing card's words differ by hub since 9 November 2026: the 3D Print
-     Hub's are Chris's own (his Word document of that day, website commit
-     f01f7a3), the Mill Hub's are plan 080's with "cells". Neither leads with
-     the material any more, which is what plan 080 changed. */
+  /* The landing card's words are Chris's own on both hubs: the 3D Print Hub's
+     since 9 November 2026 (his Word document of that day, website commit
+     f01f7a3), the Mill Hub's since 16 December 2026 (his Mill Hub document;
+     until then they were plan 080's, with "cells"). Neither leads with the
+     material, which is what plan 080 changed. */
   const CARD = {
     print: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
-    mill: "Tell us what you need made, how many and how soon. We show you the cells that fit best, up to three. Pick one and your request goes straight to it.",
+    mill: "Tell us what you need. We show you the sites that fit and introduce you. Feel free to explore.",
   };
   for (const [hub, key, origin, site] of [["3D Print Hub", "print", PRINT, "site"], ["Mill Hub", "mill", MILL, "cell"]]) {
     await openFindForm(page, `${origin}/find.html`);
@@ -3799,7 +3800,7 @@ async function walkOfferCommit() {
       eq(await page.$$eval("#hostMembership .pick > span", (els) => els.map((e) => e.textContent.trim())),
         ["Yearly: £1,000 a year, paid by bank transfer", "Monthly: £100 a month, paid by bank transfer"], "the two choices");
       has(await page.textContent("#hostMembership"), "Choose one. Nothing is charged until we approve your listing.", "the line under the choices");
-      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines. NexPoint reviews every host before its listing goes live.", "the line under the heading keeps the review");
+      eq((await page.textContent("[data-review-line]")).trim(), "Tell us about your lab and machines. Every listing is reviewed personally by NexPoint before it goes live.", "the line under the heading keeps the review");
       return eq((await page.textContent("#listingSubmit")).trim(), "Send your listing for review", "the button");
     });
     await step("a card address on another site draws no link, and names nobody", async () => {

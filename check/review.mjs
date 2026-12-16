@@ -956,13 +956,29 @@ returnCheck("hub/index.html", "safe", "safe(ret)");
     if (line !== times) fail(`${file}: "${STRIPE_LINE}" is written ${line} times; ${times} is the rule`);
     if (named !== line) fail(`${file}: Stripe is named outside the one line that may name it`);
   }
-  // The offer pages say what is true of both routes.
-  for (const p of ["printhub/offer.html", "millhub/offer.html"]) {
+  // The offer pages say what is true of both routes. The line under the heading
+  // ends on one review sentence, in `[data-review-line]`, and the listing form
+  // takes that sentence out for a lab NexPoint invited, whose first listing is
+  // not reviewed. The 3D Print Hub's sentence is Chris's of 16 December 2026;
+  // the Mill Hub's is the one from before. A review sentence anywhere else on
+  // the page would stay in front of an invited lab, so the page's own is
+  // written once, the others not at all, and the form knows both.
+  const REVIEW_SENTENCE = {
+    "printhub/offer.html": "Every listing is reviewed personally by NexPoint before it goes live.",
+    "millhub/offer.html": "NexPoint reviews every host before its listing goes live.",
+  };
+  const strip = (lf.match(/const REVIEW_SENTENCES = (\/.*\/);/) || [])[1];
+  if (!strip) fail(`${LF}: the review sentences the form takes out for an invited lab were not found`);
+  for (const [p, sentence] of Object.entries(REVIEW_SENTENCE)) {
     const t = read(p);
-    if (!t.includes("NexPoint reviews every host before its listing goes live.")) fail(`${p}: missing "NexPoint reviews every host before its listing goes live."`);
-    for (const gone of ["Every listing is reviewed personally", "We review every listing before it appears"]) {
-      if (t.includes(gone)) fail(`${p}: still says "${gone}", which is not true of a lab NexPoint invited`);
+    const line = (t.match(/<p class="lede" data-review-line>([^<]*)<\/p>/) || [])[1] || "";
+    if (!line.endsWith(" " + sentence)) fail(`${p}: the line under the heading does not end "${sentence}"`);
+    const seen = t.replace(/<!--[\s\S]*?-->/g, "").replace(/<meta [^>]*>/g, "");
+    for (const said of ["Every listing is reviewed personally", "NexPoint reviews every host before its listing goes live", "We review every listing before it appears"]) {
+      const times = seen.split(said).length - 1, want = sentence.startsWith(said) ? 1 : 0;
+      if (times !== want) fail(`${p}: "${said}" is written ${times} times; ${want} is the rule (a review sentence the form cannot take out is not true of a lab NexPoint invited)`);
     }
+    if (strip && line.replace(new RegExp(strip.slice(1, -1)), "") !== line.slice(0, -(sentence.length + 1))) fail(`${LF}: does not take "${sentence}" out of ${p}'s line for an invited lab`);
   }
 }
 
