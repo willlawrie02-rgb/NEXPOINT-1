@@ -106,6 +106,7 @@
 <script src="crm.js?v=110"></script>
 <script src="save.js?v=0794"></script>
 <script src="jobs.js?v=117a"></script>
+<script src="todo.js?v=1"></script>
 <script src="pipelines.js?v=110"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -229,6 +230,8 @@ let allCompanies=null;
 let jobRows=[], J={problems:[]}, jobPending={}, T={missing:false,error:'',rows:[]};
 /* The workspace's checkboxes for this company, by folder, and the newest tick of each. */
 let WS={error:'',rows:[]}, tickByKey={};
+/* To-dos that tick themselves (0124): what Claude ticked from an email we sent, and what it asks about. */
+let TD=NXTODO.empty();
 /* Plan 076: the company's conversations on the Desk (0079; a missing table hides the panel). */
 let D={missing:false,rows:[]};
 /* Plan 073: the company's pipeline cards, their moves, links and clocks, and its introductions. */
@@ -280,13 +283,16 @@ async function load(){
    column or table names its migration and leaves the rest of the page. */
 const isMissing=e=>!!e&&/does not exist|schema cache|Could not find/i.test(e.message||'');
 async function loadJobs(orgIds){
-  jobRows=[];J={problems:[]};T={missing:false,error:'',rows:[]};WS={error:'',rows:[]};
+  jobRows=[];J={problems:[]};T={missing:false,error:'',rows:[]};WS={error:'',rows:[]};TD=NXTODO.empty();
   const wsFolders=C?C.folders.filter(f=>f.area==='deals'||f.area==='leads'):[];
+  /* What Claude ticked and asks about is read alongside. todo.js reads its own error and the panel says it. */
+  const todos=C?NXTODO.read(sb,{companyId:C.id}):NXTODO.empty();
   const [iq,tq,wq]=await Promise.all([
     orgIds.length?sb.from('inbox').select('*').in('org_id',orgIds).order('created_at',{ascending:true}).limit(200):none,
     C?sb.from('crm_tasks').select('id,title,company_id,due_on,source,created_at,created_by,done_at,done_by').eq('company_id',C.id).is('done_at',null).order('id',{ascending:true}).limit(200):none,
     wsFolders.length?sb.from('engine_tasks').select('owner,task,source,collected_at').or(wsFolders.map(f=>`source.like.${f.area}/${f.slug}/*`).join(',')).order('owner').limit(200):none,
   ]);
+  TD=await todos;
   if(iq.error)banners.push(isMissing(iq.error)?'Migration 0077 has not been applied: Needs you shows the Inbox’s jobs here once it is.':`Could not read this company’s jobs: ${iq.error.message}.`);
   jobRows=iq.data||[];
   if(tq.error){if(isMissing(tq.error))T.missing=true;else T.error=tq.error.message;}
@@ -986,10 +992,12 @@ function composerHtml(){
    are collected at 07:00, so a tick done since then shows ticked. */
 const tickOf=t=>tickByKey[NXJOBS.intentKey({type:'tick-task',payload_json:t})];
 const isTicked=t=>{const q=tickOf(t);return !!q&&q.status==='done'&&new Date(q.requested_at).getTime()>new Date(t.collected_at).getTime();};
+const wsOpen=()=>WS.rows.filter(t=>!NXTODO.hidden(TD,t));
 function workspaceTasks(){
   if(WS.error)return `<div class="due-h">From the workspace</div><p class="picker-note">${esc(WS.error)}</p>`;
-  if(!WS.rows.length)return '';
-  return '<div class="due-h">From the workspace</div>'+WS.rows.map(t=>{
+  const back=NXTODO.reopened(TD,WS.rows,todoCtx());
+  if(!wsOpen().length&&!back)return '';
+  return '<div class="due-h">From the workspace</div>'+back+wsOpen().map(t=>{
     /* Tasks in emails/ files are verbatim received material: never ticked. */
     const inEmail=/\/emails\//.test(t.source||'');
     const q=tickOf(t), failed=!!q&&q.status==='failed', ticked=isTicked(t), queued=!!q&&!failed&&!ticked&&q.status!=='done';
@@ -999,9 +1007,12 @@ function workspaceTasks(){
     const meta=`<span>${esc(t.owner)}</span>`+(inEmail?'<span>Filed email: it cannot be ticked</span>':'')
       +(ticked?'<span>Ticked; the list refreshes at 07:00</span>':'')+(queued?'<span class="status-line">Queued</span>':'');
     return `<div class="task-row">${tick}<div class="task-main"><span class="task-text">${esc(t.task)}</span><span class="task-meta">${meta}</span>${
-      failed?`<div class="fail-line"><span>Failed: ${esc(NXJOBS.sentence(q.result_note))}</span>${btn('retry','Try again','',{intent:q.id},'quiet')}</div>`:''}</div></div>`;
+      failed?`<div class="fail-line"><span>Failed: ${esc(NXJOBS.sentence(q.result_note))}</span>${btn('retry','Try again','',{intent:q.id},'quiet')}</div>`:''}${
+      inEmail||ticked?'':NXTODO.ask(TD,NXTODO.wsKey(t.source,t.task),todoCtx())}</div></div>`;
   }).join('');
 }
+/* What todo.js's question and Put back are given: who is signed in, the company's name, and the page's own load. */
+function todoCtx(){return {sb,email:me&&me.email,company:id=>C&&id===C.id?C.company.name:'',reload:load};}
 function openTasksPanel(){
   const ctx=jobCtx();
   let body;
@@ -1015,10 +1026,11 @@ function openTasksPanel(){
     body=(UI.open==='task:add:ot'?NXJOBS.taskForm(ctx,null,{form:'ot',companyId:C.id}):'')+
       adds.map(i=>`<div class="task-row"><span class="tick on" aria-hidden="true">${ms(i.status==='failed'?'close':'check')}</span><div class="task-main"><span class="task-text">${esc((i.payload_json||{}).title||'')}</span>${
         i.status==='failed'?`<div class="fail-line"><span>Failed: ${esc(NXJOBS.sentence(i.result_note))}</span>${btn('retry','Try again','',{intent:i.id},'quiet')}</div>`:'<span class="task-meta"><span class="status-line">Queued</span></span>'}</div></div>`).join('')+
-      (T.rows.length?T.rows.map(t=>NXJOBS.taskRow(t,ctx,false,false)).join(''):adds.length||WS.rows.length||WS.error?'':'<p class="fact muted">None. Add one from the composer.</p>');
+      (T.rows.length?T.rows.map(t=>NXJOBS.taskRow(t,ctx,false,false)+NXTODO.ask(TD,NXTODO.taskKey(t.id),todoCtx())).join(''):adds.length||WS.rows.length||WS.error?'':'<p class="fact muted">None. Add one from the composer.</p>');
   }
-  body+=workspaceTasks();
-  const count=T.rows.length+WS.rows.filter(t=>!isTicked(t)).length;
+  /* Below the open to-dos: what Claude ticked from an email in the last 30 days, each with Put back. */
+  body+=workspaceTasks()+NXTODO.tickedPanel(TD,todoCtx(),30);
+  const count=T.rows.length+wsOpen().filter(t=>!isTicked(t)).length+NXTODO.reopenedRows(TD,WS.rows).length;
   return `<section class="panel"><div class="composer-row"><h2>Open tasks <span class="n num">${count}</span></h2>${T.missing||T.error||!C?'':btn('taskOpen','Add task','add',{form:'ot'})}</div><div>${body}</div></section>`;
 }
 /* What jobs.js's panels and decisions are given (see its header). account()
@@ -1866,6 +1878,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act;
   if(ACT[a]){e.preventDefault();ACT[a](b);}
   else if(NXJOBS.ACT[a]){e.preventDefault();NXJOBS.ACT[a](b,jobCtx());}
+  else if(NXTODO.ACT[a]){e.preventDefault();NXTODO.ACT[a](b,todoCtx());}
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='erName'||e.target.id==='erWhy')eraseCheck();
