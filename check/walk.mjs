@@ -9079,7 +9079,7 @@ async function walkPeople() {
       await page.waitForFunction(() => /accounts@example\.com/.test(document.getElementById("users").textContent));
       eq(apiCalls(world, "POST /account/invites").pop().body, { email: "accounts@example.com", handles_accounts: true }, "the body");
       has(await page.locator("#users .acct-row", { hasText: "accounts@example.com" }).textContent(), "Handles accounts", "the waiting invitation");
-      has(await page.textContent("#inviteMsg"), "They will be copied on every invoice email once they have joined.", "the message");
+      has(await page.textContent("#inviteMsg"), "They will be copied on every invoice email once they have joined and confirmed their email address.", "the message");
       return eq(await page.isChecked("#inviteAccounts"), false, "the form's box after sending");
     });
     await step("Withdraw takes an invitation back", async () => {

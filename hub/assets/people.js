@@ -322,7 +322,7 @@
       : '';
     fill('users',
       head('groups', 'Users', 'Everyone who signs in to ' + company + '. Every user can do everything the account can. ' +
-        'Tick ' + ACCOUNTS_TICK + ' beside anyone who should be copied on every invoice email.') +
+        'Tick "' + ACCOUNTS_TICK + '" beside anyone who should be copied on every invoice email.') +
       '<div class="acct-list" id="userList">' + rows + '</div>' +
       '<p class="acct-msg" id="usersMsg" hidden></p>' +
       waiting +
@@ -360,7 +360,7 @@
         loadInvites().then(function () {
           renderUsers();
           say(el('inviteMsg'), 'Invitation sent to ' + (d.invite && d.invite.email || email) + '. The link lasts seven days.' +
-            (accounts ? ' They will be copied on every invoice email once they have joined.' : ''));
+            (accounts ? ' They will be copied on every invoice email once they have joined and confirmed their email address.' : ''));
         });
         return;
       }
@@ -389,7 +389,7 @@
         /* Whoever created the account is the one an invoice email is sent to,
            ticked or not, so the page does not say the tick changed that. */
         say(msg, 'Saved. ' + (user && user.role === 'owner'
-          ? who + ' created the account, so ' + (you ? 'you are' : 'is') + ' sent every invoice email either way.'
+          ? who + ' created the account, so ' + (you ? 'you are' : 'they are') + ' sent every invoice email either way.'
           : !want
           ? who + (you ? ' are' : ' is') + ' no longer copied on invoice emails.'
           : user && user.confirmed === false
