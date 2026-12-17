@@ -573,7 +573,8 @@
       var live = l.live || {};
       var pending = l.pending || {};
       var text;
-      if (s.held && !s.pausedByDesk && (st === 'live' || st === 'live_pending_edit')) {
+      var held = !!(s.held && !s.pausedByDesk && (st === 'live' || st === 'live_pending_edit'));
+      if (held) {
         text = s.held.needs === 'card' ? 'Approved: waiting for your card' : 'Approved: waiting for your payment';
         if (st === 'live_pending_edit') text += '. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       }
@@ -590,7 +591,8 @@
       var action = locked
         ? '<span class="acct-disabled" aria-disabled="true">Edit listing</span>'
         : (href ? '<a class="acct-link" href="' + esc(href) + '">' + edit + '</a>' : '');
-      var dot = st === 'live' && !off ? 'is-live' : locked ? 'is-pending' : '';
+      // Plan 112: a listing waiting for payment is not on the hubs, so it takes the waiting dot, never the live one.
+      var dot = held || locked ? 'is-pending' : st === 'live' && !off ? 'is-live' : '';
       return '<div class="acct-row">' +
         '<div class="acct-row__meta"><b><span class="acct-dot ' + dot + '" aria-hidden="true"></span>' + esc(hubLabel(l.hub)) + ' listing</b><span>' + esc(text) + '</span></div>' +
         '<div class="acct-row__actions">' + action + '</div>' +
