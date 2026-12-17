@@ -609,7 +609,7 @@
     }
     const answered = steps.filter((k) => guideAnswer(k, guideGiven[k])).length;
     const back = answered
-      ? '<button type="button" class="device-other np-guide__back" data-guide="back">Change my last answer</button>' : '';
+      ? '<button type="button" class="np-guide__quiet np-guide__back" data-guide="back">Change my last answer</button>' : '';
     if (open) {
       foot.innerHTML = '<div class="np-guide__answers" role="group" aria-label="Your answer">' +
         GUIDE[open].answers.map((a) => '<button type="button" class="np-guide__answer" data-guide="answer" data-step="' +
@@ -628,7 +628,7 @@
         '</div>');
       foot.innerHTML = '<div class="np-guide__actions"><button type="button" class="btn btn-primary" id="npGuideUse" data-guide="use">' +
         esc(res.types.length > 1 ? 'Use both' : 'Use ' + title.toLowerCase()) + '</button>' +
-        '<div class="np-guide__links"><button type="button" class="device-other" data-guide="again">Start again</button>' +
+        '<div class="np-guide__links"><button type="button" class="np-guide__quiet" data-guide="again">Start again</button>' +
         back + '</div></div>';
     }
     log.innerHTML = out.join('');

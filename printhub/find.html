@@ -135,7 +135,10 @@
   .np-guide__extra{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:4px;font:600 13px/1.4 var(--font-body);color:var(--on-surface)}
   .np-guide__extra .material-symbols-outlined{font-size:18px;line-height:1;color:var(--green-deep)}
   .np-guide__actions{display:grid;justify-items:center;gap:12px}
-.np-guide__links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px}
+.np-guide__links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px}
+.np-guide__quiet{appearance:none;font:600 13px/1.2 var(--font-body);color:var(--on-surface-var);background:transparent;border:1px solid rgba(14,22,38,.16);border-radius:var(--radius);padding:11px 14px;cursor:pointer;text-decoration:none;transition:color var(--dur) var(--ease),border-color var(--dur) var(--ease),background var(--dur) var(--ease)}
+.np-guide__quiet:hover{color:var(--on-surface);border-color:rgba(14,22,38,.34);background:rgba(14,22,38,.04)}
+.np-guide__quiet:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px}
   @media(prefers-reduced-motion:reduce){.np-guide__msg,.np-guide__result{animation:none}}
   .device-other{appearance:none;background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--blue);text-decoration:underline;cursor:pointer}
   .device-other:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px;border-radius:3px}

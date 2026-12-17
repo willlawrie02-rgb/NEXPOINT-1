@@ -3063,12 +3063,18 @@ async function walkFindDevice() {
             card: ["#npGuideResult .np-guide__pics", "#npGuideResult .np-guide__label", "#npGuideResult .np-guide__pick", "#npGuideResult .np-guide__why"]
               .map((s) => off(box(s), card)),
             use: off(use, foot), under: again.top >= use.bottom && back.top >= use.bottom,
-            links: off({ left: again.left, width: back.right - again.left }, foot), order: again.left < back.left };
+            links: off({ left: again.left, width: back.right - again.left }, foot), order: again.left < back.left,
+            quiet: ["again", "back"].map((k) => {
+              const c = getComputedStyle(document.querySelector(`#npGuideFoot [data-guide="${k}"]`));
+              return [c.textDecorationLine, c.borderTopStyle, c.borderTopWidth, c.color !== getComputedStyle(document.getElementById("npGuideUse")).backgroundColor];
+            }) };
         });
         eq(lay.align, "center", "the card's words centred");
         if (lay.card.some((d) => d > 1)) throw new Error(`the card's picture, label, name and reason sit ${lay.card.join(", ")}px off its middle`);
         if (lay.use > 1 || lay.links > 1) throw new Error(`the button is ${lay.use}px and the two links ${lay.links}px off the middle of the window`);
         eq([lay.under, lay.order], [true, true], "Start again and Change my last answer sit beneath the button, in that order");
+        eq(lay.quiet, [["none", "solid", "1px", true], ["none", "solid", "1px", true]],
+          "each of the two is a box of its own, not underlined, and quieter than the button (Will, 17 December 2026)");
         eq(await page.textContent("#npGuideResult .np-guide__why"), why, "and why, in the seeker's own answer");
         eq(await page.$$eval("#npGuideResult img", (els) => els.map((i) => i.getAttribute("src"))), pics, "its picture");
         eq(await page.locator("#npGuideResult .np-guide__extra").count(), 0, "no design help unless it was asked for");
