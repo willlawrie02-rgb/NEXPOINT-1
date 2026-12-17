@@ -3049,8 +3049,26 @@ async function walkFindDevice() {
         eq((await page.textContent('#npGuideFoot [data-guide="back"]')).trim(), "Change my last answer", "a way back");
         await guideAnswer("have_file");
         await page.waitForSelector("#npGuideResult");
-        eq([await page.textContent("#npGuideResult .np-guide__label"), await guidePick()], ["We search for", title],
-          "what we search for: never \"this fits\", which would read as advice on what a patient needs");
+        eq([await page.textContent("#npGuideResult .np-guide__label"), await guidePick()], ["We recommend", title],
+          "the card's label and what it names (Will, 17 December 2026: \"We recommend\")");
+        /* Will, 17 December 2026: everything in the card centred, the button
+           centred, and the two links beneath it. */
+        const lay = await page.evaluate(() => {
+          const box = (s) => document.querySelector(s).getBoundingClientRect();
+          const mid = (b) => b.left + b.width / 2;
+          const card = box("#npGuideResult"), foot = box("#npGuideFoot"), use = box("#npGuideUse");
+          const again = box('#npGuideFoot [data-guide="again"]'), back = box('#npGuideFoot [data-guide="back"]');
+          const off = (b, of) => Math.abs(Math.round(mid(b) - mid(of)));
+          return { align: getComputedStyle(document.querySelector("#npGuideResult")).textAlign,
+            card: ["#npGuideResult .np-guide__pics", "#npGuideResult .np-guide__label", "#npGuideResult .np-guide__pick", "#npGuideResult .np-guide__why"]
+              .map((s) => off(box(s), card)),
+            use: off(use, foot), under: again.top >= use.bottom && back.top >= use.bottom,
+            links: off({ left: again.left, width: back.right - again.left }, foot), order: again.left < back.left };
+        });
+        eq(lay.align, "center", "the card's words centred");
+        if (lay.card.some((d) => d > 1)) throw new Error(`the card's picture, label, name and reason sit ${lay.card.join(", ")}px off its middle`);
+        if (lay.use > 1 || lay.links > 1) throw new Error(`the button is ${lay.use}px and the two links ${lay.links}px off the middle of the window`);
+        eq([lay.under, lay.order], [true, true], "Start again and Change my last answer sit beneath the button, in that order");
         eq(await page.textContent("#npGuideResult .np-guide__why"), why, "and why, in the seeker's own answer");
         eq(await page.$$eval("#npGuideResult img", (els) => els.map((i) => i.getAttribute("src"))), pics, "its picture");
         eq(await page.locator("#npGuideResult .np-guide__extra").count(), 0, "no design help unless it was asked for");

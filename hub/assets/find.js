@@ -228,7 +228,8 @@
      it can only say what is written here. It says what we search for and
      why, in the seeker's own answer, and never what a patient needs: the hub
      introduces and gives no clinical advice (the copy critic's catches of
-     17 December 2026 are in: "We search for", not "This fits"). The wording and
+     17 December 2026 are in). The card's label is "We recommend": Will's own
+     call the same day, over the critic's "We search for". The wording and
      the rule are PROPOSED, for Chris to settle (queue FO2). An answer names
      the types it settles (null: the next question decides), the reason the
      result gives, and the seeker's own sentence for the notes. What a seeker
@@ -619,7 +620,7 @@
       const pics = DEVICES.filter((d) => res.types.indexOf(d.type) !== -1).map((d) => devicePic(d.img[0])).join('');
       out.push('<div class="np-guide__result" id="npGuideResult">' +
         '<span class="np-guide__pics' + (res.types.length > 1 ? ' np-guide__pics--two' : '') + '">' + pics + '</span>' +
-        '<span class="np-guide__label">We search for</span>' +
+        '<span class="np-guide__label">We recommend</span>' +
         '<b class="np-guide__pick">' + esc(title) + '</b>' +
         '<span class="np-guide__why">' + esc(res.why) + '</span>' +
         (res.design ? '<span class="np-guide__extra"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
@@ -627,7 +628,8 @@
         '</div>');
       foot.innerHTML = '<div class="np-guide__actions"><button type="button" class="btn btn-primary" id="npGuideUse" data-guide="use">' +
         esc(res.types.length > 1 ? 'Use both' : 'Use ' + title.toLowerCase()) + '</button>' +
-        '<button type="button" class="device-other" data-guide="again">Start again</button></div>' + back;
+        '<div class="np-guide__links"><button type="button" class="device-other" data-guide="again">Start again</button>' +
+        back + '</div></div>';
     }
     log.innerHTML = out.join('');
     log.scrollTop = log.scrollHeight;
