@@ -2338,10 +2338,10 @@ async function walkFindMap() {
     has(await page.textContent("#matchIntro"), "The three sites that fit best, by name.", "the intro");
     return has(await page.textContent("#matchIntro"), "One more site on the map", "the intro counts the fourth");
   });
-  await step("the three cards carry Best fit for your request", async () => {
+  await step("the three cards carry Fits your request", async () => {
     eq(await page.locator("#capGrid .cap .badge-best").count(), 3, "tags");
-    has(await page.textContent("#capGrid .cap .badge-best"), "Best fit for your request", "the tag's words");
-    return has(await page.textContent('#capGrid [data-card="listing-a"] dl'), "HP MJF 5200, 600 a month", "the machine's monthly capacity");
+    has(await page.textContent("#capGrid .cap .badge-best"), "Fits your request", "the tag's words");
+    return has(await page.textContent('#capGrid [data-card="listing-a"] dl'), "HP MJF 5200, 600 pairs a month", "the machine's monthly capacity");
   });
   await step("the map shows the seeker's town and every ranked site, two Leeds sites on one pin, the fourth outlined", async () => {
     await page.waitForSelector("#matchMap:not([hidden]) .leaflet-container, #matchMap.leaflet-container");
@@ -2632,7 +2632,7 @@ async function walkFindDevice() {
       has(await page.textContent(".flow-step .hint"),
         `Choose what you need made. If you know the material or process you want, add it; if not, leave them blank and we will match you on the type. Nothing goes to any ${site} until you pick one.`, "the panel hint");
       return has(await page.textContent("#step2 .hint"),
-        "Ranked by fit: capacity, location and lead time, and the material if you named one. The three that fit best are named. Pick one.", "the results hint");
+        "Ranked in order: the material you named, then whether it can reach you in time, then how near it is. The three that fit best are named. Pick one.", "the results hint");
     });
     await step(`${hub}: the boxes are smaller than the two were: three in a row, no wider than 720 pixels in all`, async () => {
       const m = await page.evaluate(() => {
@@ -2866,9 +2866,8 @@ async function walkFindDevice() {
       await page.click(deviceBox("rigid"));
       await page.click(".pick:has(#fCadence-recurring)");
       await page.fill("#fBatch", "1");
-      await page.selectOption("#fQuantityUnit", "units");
       let body = await searchAsked(page, world);
-      eq(body.notes_own, "We order in batches of about 1 unit.", "a batch alone, of one");
+      eq(body.notes_own, "We order in batches of about 1 pair.", "a batch alone, of one");
       await openFindForm(page, `${origin}/find.html`);
       await page.click(deviceBox("rigid"));
       await page.click(".pick:has(#fCadence-recurring)");
@@ -2878,7 +2877,6 @@ async function walkFindDevice() {
       await openFindForm(page, `${origin}/find.html`);
       await page.click(deviceBox("rigid"));
       await page.click(".pick:has(#fCadence-recurring)");
-      await page.selectOption("#fQuantityUnit", "units");
       await page.fill("#fBatch", "0");
       await page.click("#findSubmit");
       has(await page.textContent("#findErr"), "Give the batch size as a whole number.", "the message for a bad batch");
@@ -2887,7 +2885,7 @@ async function walkFindDevice() {
       await page.click(".pick:has(#fCadence-one_off)");
       eq(await page.$$eval("#fBatchField, #fBatchEveryField", (els) => els.map((e) => e.hidden)), [true, true], "the batch fields shut");
       body = await searchAsked(page, world);
-      return eq([body.cadence, body.notes_own, body.notes], ["one_off", null, "Volume: 200 units, one off."], "a hidden batch is not sent");
+      return eq([body.cadence, body.notes_own, body.notes], ["one_off", null, "Volume: 200 pairs, one off."], "a hidden batch is not sent");
     });
     await step(`${hub}: something that is not an insole goes to the desk, and nothing is searched`, async () => {
       await openFindForm(page, `${origin}/find.html`);

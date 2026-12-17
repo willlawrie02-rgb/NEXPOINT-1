@@ -301,13 +301,12 @@
         pickChip('fCadence', 'recurring', 'Recurring', false, 'radio') +
         '</div></div>' +
 
-        '<div class="field"><label for="fQuantity" id="fQuantityLabel">' +
-        'How many</label>' +
+        /* Counted in pairs on both sides (Will, 17 December 2026): the
+           sites give their capacity in pairs a month, so the ask is in pairs
+           too and the two numbers mean the same thing. */
+        '<div class="field full"><label for="fQuantity" id="fQuantityLabel">' +
+        'How many pairs</label>' +
         '<input id="fQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 200"></div>' +
-
-        '<div class="field"><label for="fQuantityUnit">Counted in</label>' +
-        '<select id="fQuantityUnit"><option value="pairs">Pairs</option>' +
-        '<option value="units">Units</option></select></div>' +
 
         /* A recurring order arrives in batches (the demo calls, December
            2026): "200 a month in batches of 50". Both are optional, shown
@@ -509,7 +508,7 @@
     const mode = groupValue('fLeadMode', 'fLeadMode');
     const recurring = cadence === 'recurring';
     if (el('fQuantityLabel')) el('fQuantityLabel').textContent =
-      recurring ? 'How many per month' : 'How many';
+      recurring ? 'How many pairs a month' : 'How many pairs';
     if (el('fMaxLeadField')) el('fMaxLeadField').hidden = mode !== 'max_lead';
     if (el('fNeededByField')) el('fNeededByField').hidden = mode !== 'needed_by';
     /* A recurring ask is made batch by batch, so the batch fields show and
@@ -588,9 +587,9 @@
 
     const quantity = wholeNumber(val('fQuantity'));
     if (quantity === null || !Number.isFinite(quantity) || quantity < 1) {
-      return { error: 'How many do you need? Whole numbers only.', focus: 'fQuantity' };
+      return { error: 'How many pairs do you need? Whole numbers only.', focus: 'fQuantity' };
     }
-    const quantityUnit = val('fQuantityUnit') || 'pairs';
+    const quantityUnit = 'pairs';
 
     /* One figure serves both cadences: for a recurring ask "How many" is
        read as the monthly volume (Will, 2026-09-08). */
@@ -1001,10 +1000,22 @@
        carries only what the numbers say. When nothing met the ask, the
        count is the size of the pool, not a claim that any of them fit:
        #noMatch says what these actually are. */
+    /* When a time was asked for and not every named site is likely to make
+       it, the line says how many are (Will, 17 December 2026): a site
+       half the world away can be named, and should not read as a sure fit. */
+    const asked = askedTimeWords();
+    const named = visibleMatches();
+    const inTime = named.filter((m) => m.card.meets_lead_time !== false).length;
+    const timing = !noMatch && asked && named.length && inTime < named.length
+      ? (inTime === 0
+        ? 'None of these is likely to reach you ' + asked + '. '
+        : 'Only ' + words(inTime) + ' of these ' + (inTime === 1 ? 'is' : 'are') +
+          ' likely to reach you ' + asked + '. ')
+      : '';
     box.textContent = (noMatch
       ? 'Nothing fits your ask exactly. These are the closest fits we have, wherever they are; the three best are named. '
       : (n === 1 ? 'One ' + siteNoun() + ' can take this, by name. '
-                 : 'The ' + words(k) + ' ' + siteNounPlural() + ' that fit best, by name. ')) + more;
+                 : 'The ' + words(k) + ' ' + siteNounPlural() + ' that fit best, by name. ')) + timing + more;
     box.textContent = box.textContent.trim();
   }
 
@@ -1086,15 +1097,18 @@
     const id = String(card.listing_id);
     const rows = [];
 
-    /* "3× EOS P396, 600 a month": the count, the machine, and its monthly
-       capacity when the worker sends one (decision 14, plan 055). Machines
-       are separated by a dot, as a machine line can carry a comma itself. */
+    /* "3× EOS P396, 600 pairs a month in all": the count, the machine, and
+       its monthly capacity when the worker sends one (decision 14, plan 055).
+       The capacity is for the whole line, however many machines it counts
+       (Will, 17 December 2026), so a line of several says "in all".
+       Machines are separated by a dot, as a machine line can carry a comma. */
     const machines = (card.machines || []).map((m) => {
       const count = m.count == null ? 1 : Number(m.count);
       const name = (count > 1 ? count + '× ' : '') + String(m.name || '');
       if (!name) return '';
       const cap = m.monthly_capacity == null ? null : Number(m.monthly_capacity);
-      return cap !== null && isFinite(cap) ? name + ', ' + cap + ' a month' : name;
+      return cap !== null && isFinite(cap)
+        ? name + ', ' + cap + ' pairs a month' + (count > 1 ? ' in all' : '') : name;
     }).filter(Boolean);
     if (machines.length) rows.push(['Machines', machines.join(' · ')]);
 
@@ -1111,8 +1125,6 @@
     const servs = labelsFor(vocab && vocab.services, card.services);
     const base = HUB === 'mill' ? 'Mill' : 'Print';
     rows.push(['Services', servs.length ? base + ' + ' + servs.join(', ') : base]);
-
-    if (card.distance_km != null) rows.push(['Distance', '~' + card.distance_km + ' km']);
 
     const exactMatch = !card.no_match_flag;
     const who = siteNounTitle() + ' ' + position;
@@ -1132,7 +1144,7 @@
     return '<div class="cap pick" data-card="' + esc(id) + '">' +
       '<span class="cap__head">' +
         '<b class="cap__num">' + esc(who) + '</b>' +
-        (best ? '<span class="badge-best">Best fit for your request</span>' : '') +
+        (best && exactMatch ? '<span class="badge-best">Fits your request</span>' : '') +
         (card.verified ? '<span class="badge-verified">Verified</span>' : '') +
         (exactMatch ? '' : '<span class="badge-nomatch">no exact match</span>') +
       '</span>' +
@@ -1145,6 +1157,7 @@
           '<p class="cap__where" style="margin:-10px 0 16px;font:400 13px/1.4 var(--font-body);color:var(--on-surface-var)">' +
           esc(where) + '</p>'
         : '<h3>' + esc(where) + '</h3>') +
+      whyHtml(card) +
       '<dl>' + rows.map((r) =>
         '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' +
       (pickable
@@ -1155,6 +1168,53 @@
           '</label>'
         : '') +
       '</div>';
+  }
+
+  /* The time the seeker asked for, in words: "within 7 days" or "by
+     24 December"; null when none was asked for. */
+  function askedTimeWords() {
+    if (!spec) return null;
+    if (spec.max_lead_time_days != null) {
+      const n = Number(spec.max_lead_time_days);
+      return 'within ' + n + (n === 1 ? ' day' : ' days');
+    }
+    if (spec.needed_by) {
+      const d = new Date(spec.needed_by + 'T00:00:00Z');
+      return isNaN(d.getTime()) ? null
+        : 'by ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    }
+    return null;
+  }
+
+  /* Why a site is where it is (Will, 17 December 2026): the worker ranks in
+     a fixed order (the material named, then in time, then how near), and the
+     card says each of those in a line of its own. "With you in about N days"
+     is the site's lead time to shipping plus a rough shipping time, the
+     worker's estimate. A field the worker does not send shows nothing. */
+  function whyHtml(card) {
+    const why = [];
+    const made = labelsFor(vocab && vocab.materials, card.materials_matched || []);
+    if (made.length) why.push(['task_alt', 'ok', 'Makes ' + made.join(', ')]);
+    const asked = askedTimeWords();
+    if (card.delivered_days != null && isFinite(Number(card.delivered_days))) {
+      const n = Number(card.delivered_days);
+      const days = 'about ' + n + (n === 1 ? ' day' : ' days');
+      if (asked && card.meets_lead_time === false) {
+        why.push(['hourglass_top', 'late', 'With you in ' + days + ', later than you asked']);
+      } else {
+        why.push(['local_shipping', asked ? 'ok' : '', 'With you in ' + days]);
+      }
+    } else if (asked && card.meets_lead_time === false) {
+      why.push(['hourglass_top', 'late', 'Slower than ' + asked]);
+    }
+    if (card.distance_km != null && isFinite(Number(card.distance_km))) {
+      why.push(['my_location', '', '~' + Number(card.distance_km).toLocaleString('en-GB') + ' km away']);
+    }
+    if (!why.length) return '';
+    return '<ul class="cap__why">' + why.map((w) =>
+      '<li class="cap__why-' + (w[1] || 'plain') + '">' +
+      '<span class="material-symbols-outlined" aria-hidden="true">' + w[0] + '</span>' +
+      '<span>' + esc(w[2]) + '</span></li>').join('') + '</ul>';
   }
 
   /* One site (plan 052, item 24): ticking a second card moves the pick to

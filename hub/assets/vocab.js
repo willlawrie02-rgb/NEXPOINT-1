@@ -119,9 +119,9 @@
     /* Plan 055 (12 Oct 2026): capacity and the minimum order are machine
        attributes; the listing-level min_order_units is retired (0062). */
     machine: [
-      { key: 'monthly_capacity', label: 'Monthly capacity (units/pairs)', type: 'number',
+      { key: 'monthly_capacity', label: 'Monthly capacity in pairs, all of them together', type: 'number',
         options: null, required: false },
-      { key: 'min_order', label: 'Minimum order units/pairs per month', type: 'number',
+      { key: 'min_order', label: 'Minimum order, pairs a month', type: 'number',
         options: null, required: false },
     ],
   };
