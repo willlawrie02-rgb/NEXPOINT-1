@@ -313,6 +313,19 @@
   const LIVE_POLLS = 30;   /* every 10 seconds for 5 minutes */
   let lastPay = null;      /* the `pay` of the send answered in this page's life */
   let liveWatch = 0;
+  /* Plan 112 (Will, 17 December 2026): with the payment barrier the
+     approved listing waits off the hub until the card is saved or the
+     first payment made. The worker says so (`payment_barrier` on the
+     send's answer and on GET /listings/mine); a worker from before says
+     nothing, and every line below is exactly what it was. */
+  let barrier = false;
+  function heldLine(pay) {
+    const how = pay && pay.method;
+    return how === 'card_setup' ? 'Thank you. Your listing goes on ' + HUB_NAME + ' as soon as your card is saved.'
+      : how === 'card' ? 'Thank you. Your listing goes on ' + HUB_NAME + ' as soon as your first month is paid.'
+      : how === 'bank' ? 'Thank you. Your listing goes on ' + HUB_NAME + ' as soon as your invoice is paid.'
+      : 'Thank you. Your listing goes on ' + HUB_NAME + ' as soon as your membership is paid.';
+  }
 
   function invitedFirst(d) {
     const m = (d && d.membership) || null;
@@ -420,6 +433,13 @@
         CARD_NOTE + '</p>';
     }
     if (pay.method === 'bank' && longDay(pay.pay_by)) {
+      /* Plan 112: with the barrier the listing waits for this payment. */
+      if (barrier) {
+        return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">Your invoice for ' + esc(sum || '£1,000') +
+          ' is being emailed to you. Your listing goes on ' + esc(HUB_NAME) + ' once it is paid; your membership ' +
+          'year starts on ' + esc(longDay(pay.pay_by)) + '. You can also pay it from your account page: choose ' +
+          'View invoice and pay.</p>';
+      }
       return '<p id="goingLiveEmailed" style="' + PAY_LINE + '">Your invoice for ' + esc(sum || '£1,000') +
         ' is being emailed to you. It is due by ' + esc(longDay(pay.pay_by)) + ', when your membership starts. ' +
         'You can also pay it from your account page: choose View invoice and pay.</p>';
@@ -451,7 +471,7 @@
       '<div class="success" id="goingLive" style="padding:14px 0 6px">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
       '<div aria-live="polite"><h2 id="goingLiveHead">' + (setup ? 'Set up your monthly card payment' : 'Pay your first invoice') + '</h2></div>' +
-      '<p id="goingLiveNote" role="status">' + esc(SENT_LINE) + '</p>' +
+      '<p id="goingLiveNote" role="status">' + esc(barrier ? heldLine(pay) : SENT_LINE) + '</p>' +
       '<div id="goingLivePaySlot">' + (how ||
         '<p id="goingLiveSoon" style="margin-top:6px">Your first invoice will show here in about a minute, with how to pay it.</p>') +
       '</div>' +
@@ -539,9 +559,11 @@
       if (!mineStill()) return;
       const answered = !!d && !d.error;
       if (answered && !shown) shown = showInvoice(d.invoice, period || (d.membership && d.membership.period) || '');
+      if (answered && d.payment_barrier === true) barrier = true;
       if (answered && !live && (d.status === 'live' || d.live)) {
         live = true;
-        if (el('goingLiveNote')) el('goingLiveNote').textContent = LIVE_LINE;
+        /* Approved but held for payment (plan 112): the line stays as it is. */
+        if (el('goingLiveNote') && !d.payment_held) el('goingLiveNote').textContent = LIVE_LINE;
       }
       if (live && shown) return;
       if (answered && !live && d.going_live !== true) {
@@ -552,7 +574,9 @@
       }
       if (left <= 0) {
         if (!live && el('goingLiveNote')) {
-          el('goingLiveNote').textContent = 'This is taking longer than usual. We will email you as soon as it is live.';
+          el('goingLiveNote').textContent = barrier
+            ? 'This is taking longer than usual. We will email you as soon as your listing is approved.'
+            : 'This is taking longer than usual. We will email you as soon as it is live.';
         }
         if (!shown) {
           if (el('goingLiveSoon')) el('goingLiveSoon').textContent = 'Your first invoice is on your account page, with how to pay it.';
@@ -875,7 +899,12 @@
       '<div class="lgroup" role="radiogroup" aria-label="Billing period">' +
       pickRadio('billing', 'annual', 'Yearly: £1,000 a year', chosen === 'annual', pm ? paidBy(pm.annual) : '') +
       pickRadio('billing', 'monthly', 'Monthly: £100 a month', chosen === 'monthly', pm ? paidBy(pm.monthly) : '') +
-      '</div><span class="np-hint">' + (invitedFirst(d) && longDay(d.paid_from)
+      '</div><span class="np-hint">' + (invitedFirst(d) && d.payment_barrier === true
+        ? (longDay(d.paid_from)
+          ? 'Choose one. Monthly: your listing goes live once you have saved your card, first charged on ' +
+            longDay(d.paid_from) + '. Yearly: it goes live once your invoice is paid.'
+          : 'Choose one. Your listing goes live once your first payment is made, on the next step.')
+        : invitedFirst(d) && longDay(d.paid_from)
         ? 'Choose one. Your listing goes live when you send this form. Your membership starts on ' +
           longDay(d.paid_from) + ' and nothing is charged before then.'
         : invitedFirst(d)
@@ -1151,9 +1180,17 @@
       '<p class="body lform-intro"><strong>' + esc(siteNameOf(u)) + '</strong>, ' +
       (editing
         /* D6 (plan 068; Host Agreement 1.3 §2), with P1: a mixed save waits in full. */
-        ? 'your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
+        ? (d && d.payment_held && typeof d.payment_held === 'object'
+          ? 'your listing is approved and goes on ' + HUB_NAME + ' once your ' +
+            (d.payment_held.needs === 'card' ? 'card is saved' : 'payment is made') +
+            ': open your account page for the button. '
+          : 'your listing is live. ') + 'A change to your capacity, a lead time or how many you have of a machine already ' +
           'on your listing goes live when you save it. Anything else is reviewed first, and your listing stays as it is ' +
           'meanwhile. If you change both kinds at once, the whole update waits for review.'
+        : invited && d && d.payment_barrier === true
+          ? 'NexPoint invited you to host, so there is no review wait: your listing goes live once your ' +
+            (longDay(d.paid_from) ? 'card is saved (or, yearly, your invoice is paid). Your membership starts on ' +
+              longDay(d.paid_from) + '.' : 'first payment is made, on the next step.')
         : invited
           ? (longDay(d && d.paid_from)
             ? 'NexPoint invited you to host, so your listing goes live when you send this form. Your membership starts on ' +
@@ -1646,6 +1683,7 @@
       /* An invited lab's first listing (3 December 2026): live and invoiced
          on the send, so the page says so and how the invoice is paid. */
       else if (d.auto_approve === true) {
+        if (d.payment_barrier === true) barrier = true;
         setReviewLine(true);
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
         renderGoingLive(lastPay, null, true, payload.billing_period || '');
@@ -1844,6 +1882,7 @@
      so does a watch on a listing that turned out not to be going live. */
   function route(d) {
     mine = d;
+    if (d && d.payment_barrier === true) barrier = true;
     resetPanelState();
     setReviewLine(invitedFirst(d) || goingLive(d));
     const status = d.status || 'none';
