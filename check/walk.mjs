@@ -2301,6 +2301,7 @@ async function walkFindMap() {
   await step("A first search opens the Seeker Agreement: no search, no card, before the tick", async () => {
     has(await page.textContent("#findSubmit"), "Find the sites that fit", "the button");
     await page.click(deviceBox("rigid"));
+    await openMoreDetail(page);
     await page.fill("#fMaterial", "PA12"); await page.press("#fMaterial", "Enter");
     await page.fill("#fQuantity", "200");
     await page.fill("#fMaxLead", "10");
@@ -2512,6 +2513,212 @@ async function walkFindMap() {
   await context.close();
 }
 
+/* The easier search (Will, 17 December 2026): three questions up front with
+   the rest behind "Add more detail", the place read from the account, the
+   ask in a strip above the results with Edit and an order for the three
+   cards, a close material named as close, and "Email me when one joins"
+   when the worker says nobody fits the ask in full. */
+async function walkFindEasier() {
+  area = "Finding capacity: the shorter form, the strip, the order and the email";
+  const world = newWorld({ user: USER, terms: TERMS_STATE({ seeker: HELD(TERMS_ID.seeker) }) });
+  world.api["GET /terms/current"] = docTerms;
+  const CLOSE = Object.assign({}, MATCHES[1], { materials_close: [{ material: "pa12_nylon12", close_to: "pa12_tough" }] });
+  const answer = (over) => () => [200, Object.assign({ ok: true, search_id: 91, no_match: false, terms_version: 12,
+    matches: [MATCHES[0], CLOSE, MATCHES[2], MATCHES[3]],
+    seeker_point: { lat: 53.8, lng: -1.55 }, region: "uk", region_unknown: false }, over)];
+  world.api["POST /listings/search"] = answer({ fits_in_full: false });
+  world.api["POST /listings/search/alert"] = () => [200, { ok: true, already: false, email: USER.email }];
+  world.api["GET /listings/search/ask"] = (w, req) => (req.query.id === "91"
+    ? [200, { ok: true, hub: "print", ask: { device_type: "soft", materials: ["tpu"], process: null, quantity: 40,
+      cadence: "recurring", max_lead_time_days: 7, needed_by: null, town: "Bristol", country: "United Kingdom", services: [] } }]
+    : [404, { error: "search_not_found" }]);
+  const { context, page, errors } = await visit(world);
+  const activeId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  const names = () => page.$$eval("#capGrid .cap h3", (els) => els.map((e) => e.textContent.trim()));
+  const pressed = () => page.$$eval('#askStrip .sort-chip[aria-pressed="true"]', (els) => els.map((e) => e.textContent.trim()));
+  const searches = () => apiCalls(world, "POST /listings/search");
+  const search = async () => {
+    const before = searches().length;
+    await page.click("#findSubmit");
+    await until(() => searches().length > before, "the search");
+    await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");
+  };
+  const snap = async (name) => {
+    if (!SHOTS) return;
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+    await page.screenshot({ path: join(SHOTS, `find-easier-${name}.png`), fullPage: true });
+  };
+  await page.goto(`${PRINT}/find.html`);
+  await page.waitForSelector("body[data-np-open]");
+  await page.waitForSelector("#findForm");
+
+  await step("three numbered questions come first, and the optional ones are tucked behind Add more detail", async () => {
+    eq(await page.$$eval("#findForm .find-n", (els) => els.map((e) => e.textContent)), ["1", "2", "3"], "the numbers");
+    eq(await page.$$eval("#findForm .find-n", (els) => els.map((e) => e.parentElement.id)),
+      ["fDeviceLabel", "fCadenceLabel", "fLeadModeLabel"], "what, how many, by when");
+    eq(await page.$eval("#findMore", (m) => m.hidden), true, "the extra detail starts shut");
+    eq(await page.$eval("#findMore", (m) => ["fMaterial", "fProcess", "fBatch", "fBatchEvery", "fServices", "fNotes"].every((id) => !!m.querySelector("#" + id))),
+      true, "material, process, batch, services and notes are the ones tucked away");
+    for (const id of ["fMaterial", "fProcess", "fNotes"]) eq(await page.isVisible("#" + id), false, `${id} on screen before the press`);
+    eq(await page.getAttribute("#findMoreToggle", "aria-expanded"), "false", "the button says shut");
+    eq((await page.textContent("#findMoreToggle")).replace("add_circle", "").trim(), "Add more detail", "the button's words");
+    has(await page.textContent(".find-more-bar .np-hint"), "Material, process, services and notes. All optional.", "what is inside");
+    has(await page.textContent(".flow-step .hint"), "Three things: what you need made, how many, and by when.", "the panel hint");
+    await snap("1-form");
+  });
+  await step("the place comes from the account as one line, and Change brings the two boxes back", async () => {
+    has(await page.textContent("#fPlaceLine"), "Measured from Leeds, United Kingdom", "the line");
+    eq(await page.$$eval("#fTownField, #fCountryField", (els) => els.map((e) => e.hidden)), [true, true], "the two boxes are hidden");
+    eq([await page.inputValue("#fTown"), await page.inputValue("#fCountry")], ["Leeds", "United Kingdom"], "and still filled in");
+  });
+  await step("Add more detail opens on a press and lands on the material; shut again, what was typed still counts", async () => {
+    await page.click("#findMoreToggle");
+    eq(await page.$eval("#findMore", (m) => m.hidden), false, "open");
+    eq(await page.getAttribute("#findMoreToggle", "aria-expanded"), "true", "the button says open");
+    has(await page.textContent("#findMoreToggle"), "Hide the extra detail", "the button's words once open");
+    eq(await activeId(), "fMaterial", "the cursor lands on the material");
+    await page.fill("#fMaterial", "PA12 Tough"); await page.press("#fMaterial", "Enter");
+    has(await page.textContent(".ta:has(#fMaterial) .ta-chips"), "PA12 Tough", "the chip");
+    await page.click("#findMoreToggle");
+    eq(await page.$eval("#findMore", (m) => m.hidden), true, "shut again");
+    await page.click(deviceBox("rigid"));
+    await page.fill("#fQuantity", "50");
+    await page.fill("#fMaxLead", "7");
+    await search();
+    const body = searches().at(-1).body;
+    eq([body.device_type, body.materials, body.quantity, body.max_lead_time_days, body.town, body.country],
+      ["rigid", ["pa12_tough"], 50, 7, "Leeds", "United Kingdom"], "the search carries the tucked-away material and the account's place");
+  });
+  await step("the strip above the results says the ask back, in the seeker's words", async () => {
+    eq(await page.$$eval("#askStrip .ask-chip", (els) => els.map((e) => e.lastChild.textContent)),
+      ["Rigid shell", "PA12 Tough", "50 pairs, one off", "Within 7 days", "Leeds, United Kingdom"], "the chips");
+    eq(await page.$$eval("#askStrip .ask-strip__label", (els) => els.map((e) => e.textContent)), ["You asked for", "Show first"], "the two labels");
+    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Fastest", "Most capacity"], "the orders offered");
+    eq(await pressed(), ["Best fit"], "the order it opens in");
+    await snap("2-results");
+  });
+  await step("a close material is named as close, on the site that makes it, and never as the material asked for", async () => {
+    const line = await page.$eval('#capGrid [data-card="listing-b"] .cap__why li.cap__why-close', (li) => li.lastChild.textContent);
+    eq(line, "Makes PA12, close to PA12 Tough", "the line");
+    eq(await page.locator('#capGrid [data-card="listing-a"] .cap__why li.cap__why-close').count(), 0, "a site the worker sent no close material for");
+    const all = await page.textContent("#capGrid");
+    if (/Makes PA12 Tough/.test(all)) throw new Error("a card says it makes the material asked for");
+  });
+  await step("Show first reorders the three cards, names nobody new, searches nothing and keeps the pick", async () => {
+    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "best fit");
+    await page.click('#capGrid [data-card="listing-b"] .cap__tick');
+    await page.click('#askStrip [data-sort="fast"]');
+    eq(await names(), ["Acme Orthotics", "Charlie Print", "Bravo Labs"], "fastest: 3, 4 then 6 days");
+    eq(await pressed(), ["Fastest"], "the button lit");
+    eq(await page.isChecked("#pick-listing-b"), true, "the pick survives the new order");
+    await page.click('#askStrip [data-sort="near"]');
+    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "nearest: a tie keeps its rank");
+    await page.click('#askStrip [data-sort="cap"]');
+    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "most capacity: all equal, so the rank stands");
+    await page.click('#askStrip [data-sort="fit"]');
+    eq(await pressed(), ["Best fit"], "back to best fit");
+    eq(await page.locator('#capGrid [data-card="listing-d"]').count(), 0, "the fourth site gets no card in any order");
+    eq(await page.locator("#capGrid .cap").count(), 3, "cards");
+    return eq(searches().length, 1, "searches (an order is not a search)");
+  });
+  await step("Edit goes back to the form with everything still filled in, and the results stay", async () => {
+    await page.click("#askEdit");
+    eq(await activeId(), "fDevice-rigid", "the cursor lands on the first question");
+    eq([await page.inputValue("#fQuantity"), await page.inputValue("#fMaxLead")], ["50", "7"], "the numbers");
+    eq(await page.isChecked("#fDevice-rigid"), true, "the box");
+    return eq(await page.locator("#capGrid .cap").count(), 3, "the cards are still there");
+  });
+  await step("nobody fits in full: Email me when one joins is one press, and says where the email will go", async () => {
+    has(await page.textContent("#alertBox"), "None of these fits your request in full. We can email you when a site that does joins the 3D Print Hub.", "the offer");
+    eq((await page.textContent("#alertAsk")).trim(), "Email me when one joins", "the button");
+    await page.click("#alertAsk");
+    await page.waitForSelector("#alertBox.is-done");
+    eq(apiCalls(world, "POST /listings/search/alert").map((c) => c.body), [{ search_id: 91 }], "the one call, naming the search");
+    const done = await page.textContent("#alertBox");
+    has(done, "We will email you.", "the answer");
+    has(done, `we will email ${USER.email}.`, "the address the worker sent back");
+    has(done, "You can still pick one of these now.", "the cards are still good");
+    eq(await page.locator("#alertAsk").count(), 0, "the button is gone");
+    await snap("3-emailed");
+    await page.click('#askStrip [data-sort="fast"]');
+    return has(await page.textContent("#alertBox"), "We will email you.", "a new order keeps the answer");
+  });
+  await step("a site that fits in full, or a worker that says nothing either way, draws no box", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: true });
+    await search();
+    eq(await page.isVisible("#alertBox"), false, "the box when one fits in full");
+    eq(await pressed(), ["Best fit"], "a new search opens in best fit again");
+    world.api["POST /listings/search"] = answer({});
+    await search();
+    return eq(await page.isVisible("#alertBox"), false, "the box when the worker is an older one");
+  });
+  await step("an email that cannot be set up says so in words and keeps the button", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: false });
+    world.api["POST /listings/search/alert"] = () => [503, { error: "alerts_not_ready" }];
+    await search();
+    await page.click("#alertAsk");
+    await page.waitForSelector("#alertBox .alert-ask__err");
+    has(await page.textContent("#alertBox .alert-ask__err"), "We could not set that up just now. Tell the desk and we will route it by hand.", "the words");
+    eq(await page.locator("#alertBox.is-done").count(), 0, "not shown as done");
+    return eq((await page.textContent("#alertAsk")).trim(), "Email me when one joins", "the button is back");
+  });
+  await step("with nothing found at all, the offer stands by itself", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: false, matches: [], no_match: true });
+    const before = searches().length;
+    await page.click("#findSubmit");
+    await until(() => searches().length > before, "the search");
+    await page.waitForSelector("#alertBox:not([hidden]) #alertAsk");
+    const words = await page.textContent("#alertBox");
+    has(words, "We can email you when a site that does joins the 3D Print Hub.", "the offer");
+    if (words.includes("None of these")) throw new Error("the box speaks of cards that are not there");
+    return eq(await page.locator("#askStrip .sort-chip").count(), 0, "no order to choose with nothing to order");
+  });
+  await step("at phone width the form, the strip and the box fit the screen", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: false });
+    await search();
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.waitForTimeout(150);
+    const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth,
+      right: ["askStrip", "alertBox", "findForm"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().right)) }));
+    if (m.scroll > m.inner) throw new Error(`the page is ${m.scroll}px wide in a ${m.inner}px window`);
+    for (const r of m.right) if (r > m.inner) throw new Error(`a piece ends at ${r}px in a ${m.inner}px window`);
+    await snap("4-phone");
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+  await step("back from the email: ?again= fills the form from that search, says so, and runs it", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: true });
+    const before = searches().length;
+    await page.goto(`${PRINT}/find.html?again=91`);
+    await until(() => searches().length > before, "the search run again");
+    await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");
+    eq(apiCalls(world, "GET /listings/search/ask").at(-1).query.id, "91", "the search asked for");
+    eq([await page.isChecked("#fDevice-soft"), await page.isChecked("#fDevice-rigid")], [true, false], "the boxes");
+    eq([await page.isChecked("#fCadence-recurring"), await page.inputValue("#fQuantity"), await page.inputValue("#fMaxLead")], [true, "40", "7"], "recurring, how many and the lead time");
+    has(await page.textContent(".ta:has(#fMaterial) .ta-chips"), "TPU", "the material");
+    eq(await page.$eval("#findMore", (m) => m.hidden), false, "the detail is open, as it holds the material");
+    has(await page.textContent("#fPlaceLine"), "Measured from Bristol, United Kingdom", "the place it was searched from");
+    has(await page.textContent("#findAgain"), "This is the request you asked us to watch. We are running it again now.", "the note");
+    const body = searches().at(-1).body;
+    eq([body.device_type, body.materials, body.quantity, body.cadence, body.max_lead_time_days, body.town, body.country],
+      ["soft", ["tpu"], 40, "recurring", 7, "Bristol", "United Kingdom"], "the search posted");
+    return eq(await page.$$eval("#askStrip .ask-chip", (els) => els.map((e) => e.lastChild.textContent)),
+      ["Soft insole", "TPU", "40 pairs a month", "Within 7 days", "Bristol, United Kingdom"], "the strip");
+  });
+  await step("a search that is not this account's leaves the form as it was and runs nothing", async () => {
+    const before = searches().length;
+    await page.goto(`${PRINT}/find.html?again=92`);
+    await page.waitForSelector("#findForm");
+    await until(() => apiCalls(world, "GET /listings/search/ask").at(-1).query.id === "92", "the read");
+    await page.waitForTimeout(300);
+    eq(searches().length, before, "searches");
+    eq(await page.isVisible("#findAgain"), false, "the note");
+    eq(await page.inputValue("#fQuantity"), "", "the form is blank");
+    return has(await page.textContent("#fPlaceLine"), "Measured from Leeds, United Kingdom", "the account's own place");
+  });
+  clean(world, errors, "the easier search");
+  await context.close();
+}
+
 /* The picture boxes (plan 080): rigid or soft decides who can appear, on
    both hubs, and material and process are optional extras. A third box, Not
    sure, opens two short questions, and what the seeker uses today decides the
@@ -2520,10 +2727,16 @@ async function walkFindMap() {
    stub answers nothing, so this runs on vocab.js's seed. A box is clicked on
    its picture, as a person does: the radio itself is one invisible pixel. */
 function deviceBox(type) { return `.device-card:has(#fDevice-${type})`; }
+/* The optional questions sit behind "Add more detail" (17 December 2026). A
+   check that types in one opens it first, as a person would. */
+async function openMoreDetail(page) {
+  if (await page.$eval("#findMore", (m) => m.hidden)) await page.click("#findMoreToggle");
+}
 async function openFindForm(page, url) {
   await page.goto(url);
   await page.waitForSelector("body[data-np-open]");
   await page.waitForSelector("#findForm");
+  await openMoreDetail(page);
   await page.fill("#fQuantity", "200");
 }
 /* What the material field offers right now. The wait lets a blur's delayed
@@ -2630,7 +2843,8 @@ async function walkFindDevice() {
         `Know the material you want? Name it and we put the ${site}s that make it first. If it is not on the list, type it in.`, "the hint");
       has(await page.getAttribute("#fNotes", "placeholder"), "Three-quarter or full foot, tolerances, finishing, the deadline behind the deadline", "the notes");
       has(await page.textContent(".flow-step .hint"),
-        `Choose what you need made. If you know the material or process you want, add it; if not, leave them blank and we will match you on the type. Nothing goes to any ${site} until you pick one.`, "the panel hint");
+        "Three things: what you need made, how many, and by when.", "the panel hint");
+      has(await page.textContent("#findGateHint"), `Nothing goes to any ${site} until you pick one.`, "the promise by the button, said once");
       return has(await page.textContent("#step2 .hint"),
         "Ranked in order: the material you named, then whether it can ship in time, then how near it is. The three that fit best are named. Pick one.", "the results hint");
     });
@@ -10034,6 +10248,7 @@ async function walkPlan106() {
     });
     await step("each of the three results shows its company's logo beside its name, or its initials, and never a broken picture (D14)", async () => {
       await page.click(deviceBox("rigid"));
+      await openMoreDetail(page);
       await page.fill("#fNotes", "Boxed per patient.");
       await page.click("#findSubmit");
       await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");
@@ -10252,6 +10467,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkOffer
 /* The two picture boxes (plan 080) walk straight after the find map, and what
    they ask for on the account page straight after the hub answers. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkFindDevice);
+/* The easier search (17 December 2026) walks straight after the find map. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkFindEasier);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountDevice);
 /* The membership beside the terms and an edit as a change (plan 068) walk straight after the ship picker. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);

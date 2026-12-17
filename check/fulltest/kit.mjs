@@ -154,8 +154,12 @@ async function findForm(w, h) {
     if (!(await shows(w.page, `.device-card:has(#fDevice-${type})`))) differs("the picture boxes", `no ${type} box`, "Rigid shell and Soft insole");
   }
   await w.page.click(`.device-card:has(#fDevice-${h.device})`);
+  /* material and notes sit behind "Add more detail" (17 December 2026) */
+  if (await w.page.locator("#findMore").evaluate((m) => m.hidden).catch(() => false)) await w.page.click("#findMoreToggle");
   await typeahead(w.page, "#fMaterial", h.material);
   await w.page.fill("#fQuantity", "12");
+  /* the place is one line when the account knows it; "Change" brings the two boxes back */
+  if (await shows(w.page, "#fPlaceChange")) await w.page.click("#fPlaceChange");
   await fillIfEmpty(w.page, "#fTown", "Leeds");
   if (!(await w.page.inputValue("#fCountry")).trim()) await typeahead(w.page, "#fCountry", "United Kingdom");
   await w.page.fill("#fNotes", `${MARK}: a test search, please ignore.`);

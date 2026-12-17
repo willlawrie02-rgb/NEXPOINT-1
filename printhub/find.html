@@ -9,12 +9,12 @@
 <link rel="icon" href="assets/nexpoint-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css?v=20261217-reasons">
-<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/account.css?v=20261217-reasons">
+<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/portal.css?v=20261217-easier">
+<link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/account.css?v=20261217-easier">
 <link rel="stylesheet" href="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.css">
 <script src="https://nexpoint.co.uk/hub/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="https://nexpoint.co.uk/hub/assets/site-map.js" defer></script>
-<script src="https://nexpoint.co.uk/hub/assets/match-map.js?v=20261217-reasons" defer></script>
+<script src="https://nexpoint.co.uk/hub/assets/match-map.js?v=20261217-easier" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
@@ -129,6 +129,41 @@
   .cap__why li.cap__why-ok .material-symbols-outlined{color:var(--green-deep)}
   .cap__why li.cap__why-ok,.cap__why li.cap__why-late{color:#0E1626}
   .cap__why li.cap__why-late .material-symbols-outlined{color:#8A5300}
+  /* the shorter form (17 Dec 2026): three numbered questions up front, the rest behind Add more detail (page-local, like the logos) */
+  .find-n{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--blue);color:#FFFFFF;font:700 11px/1 var(--font-body);letter-spacing:0;vertical-align:middle}
+  .find-place{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:400 14px/1.4 var(--font-body);color:var(--on-surface-var)}
+  .find-place .material-symbols-outlined{font-size:18px;line-height:1;color:var(--blue)}
+  .find-place b{font-weight:600;color:var(--on-surface)}
+  .find-more{grid-column:1/-1}
+  .find-more-bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding-top:6px;border-top:1px solid var(--border)}
+  .find-more-bar .np-hint{margin:0}
+  .find-more-toggle{appearance:none;display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:8px 0;font:600 14px/1 var(--font-body);color:var(--blue);cursor:pointer}
+  .find-more-toggle .material-symbols-outlined{font-size:20px;line-height:1;transition:transform var(--dur) var(--ease)}
+  .find-more-toggle[aria-expanded="true"] .material-symbols-outlined{transform:rotate(45deg)}
+  .find-more-toggle:focus-visible{outline:2px solid var(--blue-bright);outline-offset:3px;border-radius:4px}
+  .find-again{margin:0 0 16px;padding:10px 14px;border-radius:var(--radius-xl);background:rgba(0,92,200,.08);font:500 14px/1.45 var(--font-body);color:var(--on-surface)}
+  /* the request above the results, and the order the three cards stand in */
+  .ask-strip{display:grid;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--surface);border:1px solid var(--border-card);border-radius:var(--radius-xl)}
+  .ask-strip__ask,.ask-strip__sort{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .ask-strip__label{font:600 11px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--outline);margin-right:2px}
+  .ask-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:rgba(0,92,200,.08);font:600 13px/1.25 var(--font-body);color:var(--on-surface)}
+  .ask-chip .material-symbols-outlined{font-size:16px;line-height:1;color:var(--blue)}
+  .sort-chip{appearance:none;font:600 13px/1 var(--font-body);color:var(--on-surface);background:var(--surface);border:1px solid var(--border-card);border-radius:9999px;padding:8px 14px;cursor:pointer;transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease),color var(--dur) var(--ease)}
+  .sort-chip:hover{border-color:var(--blue)}
+  .sort-chip[aria-pressed="true"]{background:rgba(0,92,200,.10);border-color:var(--blue);color:var(--blue)}
+  .sort-chip:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px}
+  /* email me when one that fits joins */
+  .alert-ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:0 0 20px;padding:14px 16px;border:1px solid rgba(0,92,200,.28);border-radius:var(--radius-xl);background:rgba(0,92,200,.05)}
+  .alert-ask>.material-symbols-outlined{flex:0 0 auto;font-size:24px;line-height:1;color:var(--blue)}
+  .alert-ask__words{flex:1 1 260px;font:400 14px/1.5 var(--font-body);color:var(--on-surface-var)}
+  .alert-ask__words b{display:block;font-weight:600;color:var(--on-surface)}
+  .alert-ask__err{display:block;margin-top:4px;color:#8A5300;font-weight:500}
+  .alert-ask.is-done{border-color:rgba(139,197,63,.6);background:rgba(139,197,63,.10)}
+  .alert-ask.is-done>.material-symbols-outlined{color:var(--green-deep)}
+  /* an author display: rule beats the browser's own [hidden], so each of these says it again */
+  .find-more[hidden],.find-place[hidden],.find-again[hidden],.ask-strip[hidden],.alert-ask[hidden]{display:none}
+  .cap__why li.cap__why-close{color:#0E1626}
+  .cap__why li.cap__why-close .material-symbols-outlined{color:var(--blue)}
 </style>
 </head>
 <body data-hub="print" data-np-wall>
@@ -184,7 +219,7 @@ named once the Seeker Agreement is accepted, plan 078), and one pick (plan
       <!-- 01 - the ask -->
       <div class="flow-step">
         <h2>What do you need?</h2>
-        <p class="hint">Choose what you need made. If you know the material or process you want, add it; if not, leave them blank and we will match you on the type. Nothing goes to any site until you pick one.</p>
+        <p class="hint">Three things: what you need made, how many, and by when.</p>
         <div class="panel">
           <div id="findMount"><p class="body">Loading…</p></div>
         </div>
@@ -206,8 +241,10 @@ named once the Seeker Agreement is accepted, plan 078), and one pick (plan
       <div class="flow-step" id="step2" hidden>
         <h2>The sites that fit</h2>
         <p class="hint">Ranked in order: the material you named, then whether it can ship in time, then how near it is. The three that fit best are named. Pick one.</p>
+        <div class="ask-strip" id="askStrip" hidden></div>
         <div id="matchIntro" style="display:none;margin-bottom:20px;font-size:14px;color:var(--on-surface)"></div>
         <div id="noMatch" hidden style="margin-bottom:20px"></div>
+        <div class="alert-ask" id="alertBox" hidden></div>
         <div class="np-map np-map--match" id="matchMap" hidden></div>
         <div class="cap-grid" id="capGrid"></div>
         <p class="np-hint" id="pickHint" hidden></p>
@@ -293,12 +330,12 @@ named once the Seeker Agreement is accepted, plan 078), and one pick (plan
   (function () {
     var apex = window.NP_APEX || '';
     var srcs = [
-      '/assets/hub-account.js?v=20261217-reasons',
-      '/hub/assets/portal.js?v=20261217-reasons',
-      '/hub/assets/vocab.js?v=20261217-reasons',
+      '/assets/hub-account.js?v=20261217-easier',
+      '/hub/assets/portal.js?v=20261217-easier',
+      '/hub/assets/vocab.js?v=20261217-easier',
       '/hub/assets/typeahead.js?v=20261114-095',
-      '/hub/assets/typed-numbers.js?v=20261217-reasons',
-      '/hub/assets/find.js?v=20261217-reasons'
+      '/hub/assets/typed-numbers.js?v=20261217-easier',
+      '/hub/assets/find.js?v=20261217-easier'
     ];
     (function next(i) {
       if (i >= srcs.length) { done(); return; }
