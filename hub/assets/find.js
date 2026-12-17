@@ -53,7 +53,15 @@
 
   function api(path, opts) {
     if (window.NP && NP.api) return NP.api(path, opts);
-    return fetch(API_BASE + path, Object.assign({ credentials: 'include' }, opts || {}))
+    /* Without the shared helper the location header is added here, so a
+       page working on another location never writes to the wrong one
+       (plan 111). */
+    const o = Object.assign({ credentials: 'include' }, opts || {});
+    const at = window.NPLocations && NPLocations.headerId ? NPLocations.headerId() : '';
+    if (at && o.npLocation === undefined) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: at });
+    else if (o.npLocation) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: o.npLocation });
+    delete o.npLocation;
+    return fetch(API_BASE + path, o)
       .then((r) => r.json().catch(() => ({})).then((d) => (r.ok ? d : ((d && d.error) ? d : { error: 'http_' + r.status }))))
       .catch(() => ({ error: 'network' }));
   }
@@ -161,7 +169,7 @@
   let step3Shell = null;       /* step 3's panel before a success card replaced it */
   let fitsInFull = null;       /* the worker's word on whether any site fits in full; null from an older worker */
   let sortMode = 'fit';        /* the order the three cards stand in on the page: fit (their rank), near, fast or cap */
-  let alertState = null;       /* the "email me" box: null, { email } once asked, or { error } */
+  let alertState = null;       /* the "email me" box: null, { email, until } once asked, or { error } */
   let alertBusy = false;
 
   const el = (id) => document.getElementById(id);
@@ -328,7 +336,7 @@
 
         '<div class="find-place" id="fPlaceLine"' + (placeKnown ? '' : ' hidden') + '>' +
         '<span class="material-symbols-outlined" aria-hidden="true">my_location</span>' +
-        '<span>Measured from <b id="fPlaceWords">' + esc([town, country].filter(Boolean).join(', ')) + '</b></span>' +
+        '<span>Distance measured from <b id="fPlaceWords">' + esc([town, country].filter(Boolean).join(', ')) + '</b></span>' +
         '<button type="button" class="device-other" id="fPlaceChange">Change</button></div>' +
 
         '<div class="field" id="fTownField"' + (placeKnown ? ' hidden' : '') + '><label for="fTown">Town or city</label>' +
@@ -995,6 +1003,7 @@
         best: isBest(c.listing_id),
         company: companyOf(c) || null,
         logo_url: companyOf(c) ? logoUrlOf(c) : null,
+        made_in: madeInOf(c) || null,
       })),
       onPick: chooseFromMap,
     });
@@ -1021,7 +1030,10 @@
      is the worker's own rank. The others only reorder the three the worker
      named: nobody else is named by pressing one, and each card keeps the
      number of its rank, which is the number on its pin. */
-  const SORTS = [['fit', 'Best fit'], ['near', 'Nearest'], ['fast', 'Fastest'], ['cap', 'Most capacity']];
+  /* "Ships soonest", not "Fastest": it orders by the site's own lead time to
+     shipping, the only time the hub knows (Will, 17 December 2026: no
+     shipping time guessed from where a site is). */
+  const SORTS = [['fit', 'Best fit'], ['near', 'Nearest'], ['fast', 'Ships soonest'], ['cap', 'Most capacity']];
   function capacityOf(card) {
     return (card.machines || []).reduce((sum, m) => {
       const c = m.monthly_capacity == null ? NaN : Number(m.monthly_capacity);
@@ -1103,9 +1115,13 @@
       box.className = 'alert-ask is-done';
       box.innerHTML =
         '<span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
-        '<div class="alert-ask__words"><b>We will email you.</b>' +
-        'When a ' + esc(siteNoun()) + ' that fits this request in full joins the ' + esc(hubName()) + ', we will email ' +
-        (alertState.email ? esc(alertState.email) : 'you') + '.' +
+        /* The promise carries its own end: the worker says until when it
+           will look (`until`, the needed-by date or 180 days on), and the
+           words promise nothing longer. One email, and it says so. */
+        '<div class="alert-ask__words"><b>We are watching for one.</b>' +
+        'If a ' + esc(siteNoun()) + ' that fits this request in full joins the ' + esc(hubName()) +
+        (alertState.until ? ' before ' + esc(dayInWords(alertState.until)) : '') + ', we will email ' +
+        (alertState.email ? esc(alertState.email) : 'you') + ', once.' +
         (matches.length ? ' You can still pick one of these now.' : '') + '</div>';
       return;
     }
@@ -1121,6 +1137,13 @@
     const btn = el('alertAsk');
     if (btn) btn.addEventListener('click', onAlertAsk);
   }
+  /* "2027-06-15" as "15 June 2027"; anything else as given. Read at midday
+     UTC, so no time zone moves the day. */
+  function dayInWords(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day))) return String(day || '');
+    return new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB',
+      { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  }
   async function onAlertAsk() {
     if (alertBusy || !searchId) return;
     alertBusy = true;
@@ -1128,9 +1151,9 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Setting that up…'; }
     const d = await postJson('/listings/search/alert', { search_id: searchId });
     alertBusy = false;
-    if (d && d.ok) alertState = { email: d.email || '' };
+    if (d && d.ok) alertState = { email: d.email || '', until: d.until || '' };
     else if (d && (d.error === 'sign in required' || d.http_status === 401)) alertState = { error: 'Sign in and press it again.' };
-    else alertState = { error: 'We could not set that up just now. Tell the desk and we will route it by hand.' };
+    else alertState = { error: 'We could not set that up just now. Press the button again in a minute.' };
     renderAlert();
   }
 
@@ -1249,7 +1272,17 @@
      fails (a minute has passed, a file has gone), the tile shows the
      company's initials instead, never a broken picture. */
   function companyOf(card) {
-    return card && typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    const name = card && typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    /* Plan 111: one of a company's several locations is named as
+       "Edser Labs · UK"; the label goes only beside a name the worker gave. */
+    const label = name && card && typeof card.label === 'string' ? card.label.trim() : '';
+    return label ? name + ' · ' + label : name;
+  }
+  /* "Printed in Spain, delivered to the UK" (plan 111), the worker's own
+     words, when a location's work is made in another country; else ''. */
+  function madeInOf(card) {
+    const m = card && card.made_in && typeof card.made_in === 'object' ? card.made_in : null;
+    return m && typeof m.line === 'string' ? m.line.trim() : '';
   }
   function logoUrlOf(card) {
     const u = card && typeof card.logo_url === 'string' ? card.logo_url.trim() : '';
@@ -1299,10 +1332,11 @@
     const mats = labelsFor(vocab && vocab.materials, card.materials);
     if (mats.length) rows.push(['Materials', mats.join(', ')]);
 
+    const madeIn = madeInOf(card);
     if (card.min_lead_time_days != null) {
       rows.push(['Lead time', Number(card.min_lead_time_days) === 1
-        ? '1 day' : Number(card.min_lead_time_days) + ' days']);
-    }
+        ? '1 day' : Number(card.min_lead_time_days) + ' days', madeIn]);
+    } else if (madeIn) rows.push(['Made', madeIn]);
 
     /* Every host prints or mills; the extras follow the base service (Will,
        6 Oct): "Print + Design/CAD, Finish", or just "Print". */
@@ -1316,7 +1350,7 @@
     /* Plan 067: a named card (one of the three) leads with the company and
        carries the town beneath; a card without a name keeps its shape. Only
        a named card carries the tick. */
-    const company = typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    const company = companyOf(card);
     const pickable = isNamed(id);
     const tick = 'Introduce me to this ' + siteNoun();
 
@@ -1328,7 +1362,17 @@
     return '<div class="cap pick" data-card="' + esc(id) + '">' +
       '<span class="cap__head">' +
         '<b class="cap__num">' + esc(who) + '</b>' +
-        (best && exactMatch ? '<span class="badge-best">Fits your request</span>' : '') +
+        /* The green stamp is the worker's word that this site fits the ask
+           in full (the material named, both types when both were asked for,
+           in time): the same rule as the box above the cards, so the two
+           never disagree. A site that passed the filters and falls short on
+           one of those is a close fit, and its lines below say where. An
+           older worker sends no word, and the stamp is as it was. */
+        (best && exactMatch
+          ? (card.fits_in_full === false
+            ? '<span class="badge-close">Close fit</span>'
+            : '<span class="badge-best">Fits your request</span>')
+          : '') +
         (card.verified ? '<span class="badge-verified">Verified</span>' : '') +
         (exactMatch ? '' : '<span class="badge-nomatch">no exact match</span>') +
       '</span>' +
@@ -1343,7 +1387,11 @@
         : '<h3>' + esc(where) + '</h3>') +
       whyHtml(card) +
       '<dl>' + rows.map((r) =>
-        '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' +
+        '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) +
+        /* the made-in line under the lead time (plan 111), styled inline: the
+           shared stylesheet may be an old copy for hours */
+        (r[2] ? '<span class="cap__made" style="display:block;font:400 12.5px/1.4 var(--font-body);color:var(--on-surface-var);margin-top:2px">' +
+          esc(r[2]) + '</span>' : '') + '</dd></div>').join('') + '</dl>' +
       (pickable
         ? '<label class="cap__tick">' +
           '<input type="checkbox" id="pick-' + esc(id) + '" data-pick="' + esc(id) + '" ' +
@@ -1386,7 +1434,7 @@
     else (card.materials_close || []).forEach((c) => {
       if (!c || !c.material) return;
       why.push(['swap_horiz', 'close', 'Makes ' + termLabel(vocab && vocab.materials, c.material) +
-        ', close to ' + termLabel(vocab && vocab.materials, c.close_to)]);
+        ', a close match for ' + termLabel(vocab && vocab.materials, c.close_to)]);
     });
     const asked = askedTimeWords();
     const late = !!asked && card.meets_lead_time === false;
@@ -1486,7 +1534,7 @@
   function pickedName() {
     const p = pickedCard();
     if (!p) return '';
-    const company = typeof p.card.company === 'string' ? p.card.company.trim() : '';
+    const company = companyOf(p.card);
     return company || (siteNounTitle() + ' ' + p.position);
   }
 
@@ -1496,7 +1544,7 @@
     const p = pickedCard();
     if (!p) { box.innerHTML = ''; return; }
     const where = [p.card.town, p.card.state, p.card.country].filter(Boolean).join(', ');
-    const company = typeof p.card.company === 'string' ? p.card.company.trim() : '';
+    const company = companyOf(p.card);
     const line = 'The ' + siteNoun() + ' you picked: ' + siteNounTitle() + ' ' + p.position +
       (company ? ', ' + company : '') + (where ? ', ' + where : '') + '.';
     /* Plan 106: the named site's logo leads the line (D14), and the seeker

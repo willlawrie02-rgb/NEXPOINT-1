@@ -189,7 +189,9 @@ const esc=NXCRM.esc, ms=NXShell.ms, plural=(n,a,b)=>`${n} ${n===1?a:(b||a+'s')}`
 const PIPE_INTENTS=['add-card','edit-card','move-card','set-card-next','mark-card-dead','revive-card','link-card-site','invite-to-portal','move-introduction'];
 const ORG_INTENTS=['delete-account','erase-account','pause-org','resume-org','remove-org','restore-org','open-audit-strike','cure-strike','delete-user',
   /* plan 082: the three-year check's Keep, Email the notice and Remove */
-  'keep-dormant-account','notice-dormant-account','remove-dormant-account'];
+  'keep-dormant-account','notice-dormant-account','remove-dormant-account',
+  /* plan 111: a main account's free locations, and a location marked included before approval */
+  'set-free-locations','set-location-included'];
 const CRM_INTENTS=Object.keys(NXCRM.KEYS);
 /* Plan 054 (D1): the composer's Note, watched so a queued or failed note shows by the composer. */
 const NOTE_INTENTS=['add-note'];
@@ -422,6 +424,7 @@ async function loadCompanyNames(){
 async function loadAccounts(orgIds){
   A={orgs:[],listings:[],revisions:[],strikes:[],fees:{},terms:{},users:[],versions:{},requests:[],dormant:{}};
   if(!orgIds.length)return;
+  orgIds=await withLocations(orgIds);
   const [oq,lsq,skq,odq,taq,tvq,upq,srq]=await Promise.all([
     sb.from('organisations').select('*').in('id',orgIds),
     sb.from('listings').select('id,org_id,hub,status,live_revision_id').in('org_id',orgIds),
@@ -453,10 +456,23 @@ async function loadAccounts(orgIds){
   indexTerms(taq.data||[],tvq.data||[],A.users);
   const lids=A.listings.map(l=>l.id);
   if(lids.length){
-    const rq=await sb.from('listing_revisions').select('id,listing_id,town,status,decided_at,decided_by,submitted_at').in('listing_id',lids);
+    const rq=await sb.from('listing_revisions').select('id,listing_id,town,country,status,decided_at,decided_by,submitted_at').in('listing_id',lids);
     if(rq.error)banners.push(`Could not read the listing history: ${rq.error.message}.`);
     A.revisions=rq.data||[];
   }
+}
+
+/* Plan 111: a company's locations are organisations with a parent (0127). The
+   accounts read are widened to every main account of the ones asked for and
+   all of their locations, so the main account's Locations list is whole even
+   for a location not in Contacts yet. Before 0127 the column is not there:
+   the read fails, quietly, and the page is as it was. */
+async function withLocations(orgIds){
+  const pq=await sb.from('organisations').select('id,parent_org_id').in('id',orgIds);
+  if(pq.error)return orgIds;
+  const mains=[...new Set((pq.data||[]).map(o=>o.parent_org_id||o.id))];
+  const kq=mains.length?await sb.from('organisations').select('id').in('parent_org_id',mains):{data:[]};
+  return [...new Set([...orgIds,...mains,...(kq.error?[]:(kq.data||[]).map(o=>o.id))])];
 }
 
 /* The newest acceptance per layer for each account, the signer named by
@@ -616,6 +632,57 @@ function listingsLine(orgId){
   return mine.map(l=>{const h=HUB[l.hub]||[l.hub,'dashboard.html'];
     return `<a class="linkish blue" href="${h[1]}">${esc(h[0])}</a> <span class="st${l.status==='live'?' ok':l.status==='hidden'?' err':l.status==='pending'?' info':''}">${esc(LISTING_BADGE[l.status]||l.status)}</span>`;}).join(' ');
 }
+/* ---------- plan 111: several locations on one account ---------- */
+const locationsOf=main=>A.orgs.filter(x=>x.parent_org_id&&x.parent_org_id===main.id)
+  .sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id).localeCompare(String(b.id)));
+const goneOrg=x=>['removed','deleted','closed','erased'].includes(NXCRM.orgState(x));
+const notApproved=x=>!x.sub_status||x.sub_status==='none';
+function chargeWord(x){
+  if(x.membership_included)return 'Included';
+  if(notApproved(x))return 'Not approved yet';
+  const rate=x.sub_rate_gbp!=null?Number(x.sub_rate_gbp):(x.sub_period==='monthly'?100:1000);
+  return `£${rate.toLocaleString('en-GB')} ${x.sub_period==='monthly'?'a month':'a year'}`;
+}
+function placeOfOrg(id){
+  const mine=A.listings.filter(l=>l.org_id===id).sort((a,b)=>(a.status==='live'?0:1)-(b.status==='live'?0:1)||String(a.hub).localeCompare(String(b.hub)));
+  if(!mine.length)return {place:'',state:'No listing yet'};
+  const l=mine[0], revs=A.revisions.filter(r=>r.listing_id===l.id);
+  const r=revs.find(x=>x.id===l.live_revision_id)||revs.sort((a,b)=>b.id-a.id)[0]||{};
+  return {place:[r.town,r.country].filter(Boolean).join(', '),state:LISTING_BADGE[l.status]||l.status};
+}
+function locationsBlock(main){
+  const locs=locationsOf(main), id=main.id;
+  const group=[main,...locs].filter(x=>!goneOrg(x));
+  const paid=group.filter(x=>!x.membership_included&&!notApproved(x)).length;
+  const incl=group.filter(x=>x.membership_included).length;
+  const waiting=group.filter(x=>!x.membership_included&&notApproved(x)).length;
+  const free=Number(main.free_locations||0), left=free-locs.filter(x=>x.membership_included&&!goneOrg(x)).length;
+  const row=(x,isMain)=>{
+    const where=placeOfOrg(x.id), hidden=x.hidden_at||x.sub_status==='hidden';
+    const flip=!isMain&&notApproved(x)&&!goneOrg(x)
+      ?btn('includeLocation',x.membership_included?'Charge for it':'Include at no charge','',{'org-id':x.id,included:String(!x.membership_included)},'quiet'):'';
+    return `<div class="loc-row"><b>${esc(x.location_label||(isMain?'Main':'Location'))}</b>`+
+      `${where.place?` <span class="muted-t">${esc(where.place)}</span>`:''} <span class="st">${esc(where.state)}</span>`+
+      ` <span class="st${x.membership_included?' ok':''}">${esc(chargeWord(x))}</span>`+
+      `${hidden?' <span class="st err">Hidden</span>':''}${goneOrg(x)?' <span class="st">Closed or removed</span>':''}`+
+      `${flip?' '+manageFor(pendingByOrg[x.id],flip):''}</div>`;
+  };
+  const totals=[`${paid} paid`,`${incl} included`].concat(waiting?[`${waiting} not approved yet`]:[]).join(' · ');
+  let h=`<div class="locations">${row(main,true)}${locs.map(x=>row(x,false)).join('')}`+
+    `<div class="loc-totals">${esc(totals)}</div>`+
+    `<div class="loc-free">Free locations <b>${esc(free)}</b> <span class="${left<0?'st err':'muted-t'}">${esc(left)} left</span> `+
+    `${manageFor(pendingByOrg[id],btn('openFreeLocations','Change free locations','',{'org-id':id},'quiet'))}</div>`;
+  if(UI.open==='free:'+id)h+=choice('How many locations may this account add at no charge (0 to 20)? It changes no location that exists. The reason is kept on the account.',
+    input('fl-count','Free locations',String(free))+input('fl-why','Reason, kept on the account')+btn('confirmFreeLocations','Set free locations','',{'org-id':id},'primary')+cancel());
+  locs.forEach(x=>{
+    if(UI.open!=='incl:'+x.id)return;
+    const on=!x.membership_included;
+    h+=choice(on?`Include ${esc(x.location_label||'this location')} at no charge? It is approved with no membership of its own: no invoice and no card.`
+        :`Charge ${esc(x.location_label||'this location')} as usual? It pays its own membership from its approval.`,
+      input('il-why','Reason, kept on the account')+btn('confirmIncludeLocation',on?'Include at no charge':'Charge for it','',{'org-id':x.id,included:String(on)},'primary')+cancel());
+  });
+  return h+'</div><!--locations-->';
+}
 function usersBlock(o){
   const users=A.users.filter(u=>u.org_id===o.id);
   if(!users.length)return '<span class="muted-t">None yet</span>';
@@ -743,6 +810,11 @@ function accountBlock(o){
     if(s==='unpaid')rows.push(['Hidden',`${esc(fmt(o.hidden_at))}, by the payment clock. Its membership invoice is unpaid.`]);
     if(s==='paused'&&o.sub_status==='hidden')rows.push(['Hidden','Also by the payment clock. Its membership invoice is unpaid, and paying does not lift the pause.']);
     if(onCheck(o))rows.push(['Three-year check',dormantLines(o)]);
+    /* Plan 111: a location names its main account; a main account lists its locations. */
+    if(o.parent_org_id){
+      const main=orgById(o.parent_org_id);
+      rows.push(['Location',`${esc(o.location_label||'A location')}: a location of ${esc((main&&main.name)||o.name||'its main account')}. Its membership is paid by the main account’s owner.`]);
+    }else if(locationsOf(o).length||Number(o.free_locations||0)>0)rows.push(['Locations',locationsBlock(o)]);
     rows.push(['Listings',listingsLine(o.id)]);
     const reqs=A.requests.filter(r=>r.org_id===o.id);
     if(reqs.length)rows.push(['Requests',requestsLine(reqs)]);
@@ -1408,7 +1480,8 @@ const TRADING_WORD={closed:'Marked as no longer trading',acquired:'Marked as tak
 const editedWord=(field,v)=>Array.isArray(v)?v.join(', '):(field==='quality'?(GRADE[v]||v):v);
 const DONE_WORD={'pause-org':'Paused','resume-org':'Resumed','remove-org':'Removed from the hub','restore-org':'Restored to the hub',
   'open-audit-strike':'Audit strike opened','cure-strike':'Strike cured','delete-account':'Account deleted','erase-account':'Records erased','delete-user':'User deleted',
-  'keep-dormant-account':'Kept for twelve months (three-year check)','notice-dormant-account':'30 days’ notice emailed (three-year check)','remove-dormant-account':'Account removed (three-year check)'};
+  'keep-dormant-account':'Kept for twelve months (three-year check)','notice-dormant-account':'30 days’ notice emailed (three-year check)','remove-dormant-account':'Account removed (three-year check)',
+  'set-free-locations':'Free locations set','set-location-included':'What a location is charged changed'};
 const by=w=>w&&String(w).includes('@')?` By ${NXShell.personOf(w)}.`:'';
 function timelineItems(){
   const out=[], personName=id=>(C.people.find(p=>p.id===id)||{}).name||'A person', siteName=id=>(C.sites.find(s=>s.id===id)||{}).name;
@@ -1787,6 +1860,20 @@ const ACT={
   },
   /* the account controls, moved from Accounts (Will, 22 October 2026) */
   pauseOrg(el){open(el,'pause:'+el.dataset.orgId);},
+  /* plan 111: free locations, and a location included before its approval */
+  openFreeLocations(el){open(el,'free:'+el.dataset.orgId);},
+  async confirmFreeLocations(el){
+    const raw=val('fl-count'), why=val('fl-why');
+    if(!/^\d{1,2}$/.test(raw)||Number(raw)>20)return need('fl-count','Free locations is a whole number from 0 to 20.');
+    if(!why)return need('fl-why','Free locations carry a reason.');
+    if(await raise('set-free-locations',{org_id:el.dataset.orgId,count:Number(raw),reason:why},'Free locations set'))render();
+  },
+  includeLocation(el){open(el,'incl:'+el.dataset.orgId);},
+  async confirmIncludeLocation(el){
+    const why=val('il-why'), on=el.dataset.included==='true';
+    if(!why)return need('il-why','A change to what a location is charged carries its reason.');
+    if(await raise('set-location-included',{org_id:el.dataset.orgId,included:on,reason:why},on?'Included at no charge':'Charged as usual'))render();
+  },
   resumeOrg(el){open(el,'resume:'+el.dataset.orgId);},
   removeOrg(el){open(el,'remove:'+el.dataset.orgId);},
   restoreOrg(el){open(el,'restore:'+el.dataset.orgId);},

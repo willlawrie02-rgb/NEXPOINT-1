@@ -327,6 +327,11 @@ const API = {
   "GET /account/users": (w) => (w.user ? [200, { ok: true, users: w.users || [{ user_id: w.user.id, name: w.user.name,
     email: w.user.email, role: "owner", confirmed: true, joined_at: "2026-10-01T09:00:00Z", you: true }] }] : [401, { error: "sign in required" }]),
   "GET /account/invites": (w) => (w.user ? [200, { ok: true, invites: w.invites || [] }] : [401, { error: "sign in required" }]),
+  /* Plan 111: the account's locations. An ordinary account by default: its
+     own account only, nothing to add, so the pages draw no tabs. */
+  "GET /locations": (w) => (w.user ? [200, w.locations || { main: "00000000-0000-4000-8000-000000000001", can_add: false, free_left: 0,
+    locations: [{ org_id: "00000000-0000-4000-8000-000000000001", label: "Main", town: w.user.town || null, country: w.user.country || null,
+      listing_status: "none", membership: "none", unpaid: false, hidden: false, is_main: true }] }] : [401, { error: "sign in required" }]),
   /* The consultancy sign-up page (sign/): one link, kept on world.signup as
      { token, state, raised }. Accepting moves a ready link to signed, as the
      worker's /signup/accept does, refusing what it refuses; the next look
@@ -2523,11 +2528,17 @@ async function walkFindEasier() {
   const world = newWorld({ user: USER, terms: TERMS_STATE({ seeker: HELD(TERMS_ID.seeker) }) });
   world.api["GET /terms/current"] = docTerms;
   const CLOSE = Object.assign({}, MATCHES[1], { materials_close: [{ material: "pa12_nylon12", close_to: "pa12_tough" }] });
+  /* The worker's word on each card, as it sends it: nobody fits in full, or
+     (first: true) the first card does. An older worker sends no word at all. */
+  const cards = (first) => [MATCHES[0], CLOSE, MATCHES[2], MATCHES[3]].map((c, i) =>
+    (first === undefined ? c : Object.assign({}, c, { fits_in_full: first === true && i === 0 })));
   const answer = (over) => () => [200, Object.assign({ ok: true, search_id: 91, no_match: false, terms_version: 12,
-    matches: [MATCHES[0], CLOSE, MATCHES[2], MATCHES[3]],
+    matches: cards(over.fits_in_full),
     seeker_point: { lat: 53.8, lng: -1.55 }, region: "uk", region_unknown: false }, over)];
+  const stamps = () => page.$$eval("#capGrid .cap", (els) => els.map((e) => {
+    const b = e.querySelector(".badge-best, .badge-close"); return b ? b.textContent : ""; }));
   world.api["POST /listings/search"] = answer({ fits_in_full: false });
-  world.api["POST /listings/search/alert"] = () => [200, { ok: true, already: false, email: USER.email }];
+  world.api["POST /listings/search/alert"] = () => [200, { ok: true, already: false, email: USER.email, until: "2027-06-15" }];
   world.api["GET /listings/search/ask"] = (w, req) => (req.query.id === "91"
     ? [200, { ok: true, hub: "print", ask: { device_type: "soft", materials: ["tpu"], process: null, quantity: 40,
       cadence: "recurring", max_lead_time_days: 7, needed_by: null, town: "Bristol", country: "United Kingdom", services: [] } }]
@@ -2567,7 +2578,7 @@ async function walkFindEasier() {
     await snap("1-form");
   });
   await step("the place comes from the account as one line, and Change brings the two boxes back", async () => {
-    has(await page.textContent("#fPlaceLine"), "Measured from Leeds, United Kingdom", "the line");
+    has(await page.textContent("#fPlaceLine"), "Distance measured from Leeds, United Kingdom", "the line");
     eq(await page.$$eval("#fTownField, #fCountryField", (els) => els.map((e) => e.hidden)), [true, true], "the two boxes are hidden");
     eq([await page.inputValue("#fTown"), await page.inputValue("#fCountry")], ["Leeds", "United Kingdom"], "and still filled in");
   });
@@ -2593,13 +2604,13 @@ async function walkFindEasier() {
     eq(await page.$$eval("#askStrip .ask-chip", (els) => els.map((e) => e.lastChild.textContent)),
       ["Rigid shell", "PA12 Tough", "50 pairs, one off", "Within 7 days", "Leeds, United Kingdom"], "the chips");
     eq(await page.$$eval("#askStrip .ask-strip__label", (els) => els.map((e) => e.textContent)), ["You asked for", "Show first"], "the two labels");
-    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Fastest", "Most capacity"], "the orders offered");
+    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Ships soonest", "Most capacity"], "the orders offered");
     eq(await pressed(), ["Best fit"], "the order it opens in");
     await snap("2-results");
   });
   await step("a close material is named as close, on the site that makes it, and never as the material asked for", async () => {
     const line = await page.$eval('#capGrid [data-card="listing-b"] .cap__why li.cap__why-close', (li) => li.lastChild.textContent);
-    eq(line, "Makes PA12, close to PA12 Tough", "the line");
+    eq(line, "Makes PA12, a close match for PA12 Tough", "the line");
     eq(await page.locator('#capGrid [data-card="listing-a"] .cap__why li.cap__why-close').count(), 0, "a site the worker sent no close material for");
     const all = await page.textContent("#capGrid");
     if (/Makes PA12 Tough/.test(all)) throw new Error("a card says it makes the material asked for");
@@ -2608,8 +2619,8 @@ async function walkFindEasier() {
     eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "best fit");
     await page.click('#capGrid [data-card="listing-b"] .cap__tick');
     await page.click('#askStrip [data-sort="fast"]');
-    eq(await names(), ["Acme Orthotics", "Charlie Print", "Bravo Labs"], "fastest: 3, 4 then 6 days");
-    eq(await pressed(), ["Fastest"], "the button lit");
+    eq(await names(), ["Acme Orthotics", "Charlie Print", "Bravo Labs"], "ships soonest: 3, 4 then 6 days");
+    eq(await pressed(), ["Ships soonest"], "the button lit");
     eq(await page.isChecked("#pick-listing-b"), true, "the pick survives the new order");
     await page.click('#askStrip [data-sort="near"]');
     eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "nearest: a tie keeps its rank");
@@ -2630,26 +2641,29 @@ async function walkFindEasier() {
   });
   await step("nobody fits in full: Email me when one joins is one press, and says where the email will go", async () => {
     has(await page.textContent("#alertBox"), "None of these fits your request in full. We can email you when a site that does joins the 3D Print Hub.", "the offer");
+    eq(await stamps(), ["Close fit", "Close fit", "Close fit"], "the stamps agree with the box: no card says Fits your request");
     eq((await page.textContent("#alertAsk")).trim(), "Email me when one joins", "the button");
     await page.click("#alertAsk");
     await page.waitForSelector("#alertBox.is-done");
     eq(apiCalls(world, "POST /listings/search/alert").map((c) => c.body), [{ search_id: 91 }], "the one call, naming the search");
     const done = await page.textContent("#alertBox");
-    has(done, "We will email you.", "the answer");
-    has(done, `we will email ${USER.email}.`, "the address the worker sent back");
+    has(done, "We are watching for one.", "the answer");
+    has(done, `If a site that fits this request in full joins the 3D Print Hub before 15 June 2027, we will email ${USER.email}, once.`, "until when, the address the worker sent back, and that it is one email");
     has(done, "You can still pick one of these now.", "the cards are still good");
     eq(await page.locator("#alertAsk").count(), 0, "the button is gone");
     await snap("3-emailed");
     await page.click('#askStrip [data-sort="fast"]');
-    return has(await page.textContent("#alertBox"), "We will email you.", "a new order keeps the answer");
+    return has(await page.textContent("#alertBox"), "We are watching for one.", "a new order keeps the answer");
   });
   await step("a site that fits in full, or a worker that says nothing either way, draws no box", async () => {
     world.api["POST /listings/search"] = answer({ fits_in_full: true });
     await search();
     eq(await page.isVisible("#alertBox"), false, "the box when one fits in full");
+    eq(await stamps(), ["Fits your request", "Close fit", "Close fit"], "only the site that fits in full carries the green stamp");
     eq(await pressed(), ["Best fit"], "a new search opens in best fit again");
     world.api["POST /listings/search"] = answer({});
     await search();
+    eq(await stamps(), ["Fits your request", "Fits your request", "Fits your request"], "an older worker's cards are stamped as they were");
     return eq(await page.isVisible("#alertBox"), false, "the box when the worker is an older one");
   });
   await step("an email that cannot be set up says so in words and keeps the button", async () => {
@@ -2658,7 +2672,7 @@ async function walkFindEasier() {
     await search();
     await page.click("#alertAsk");
     await page.waitForSelector("#alertBox .alert-ask__err");
-    has(await page.textContent("#alertBox .alert-ask__err"), "We could not set that up just now. Tell the desk and we will route it by hand.", "the words");
+    has(await page.textContent("#alertBox .alert-ask__err"), "We could not set that up just now. Press the button again in a minute.", "the words");
     eq(await page.locator("#alertBox.is-done").count(), 0, "not shown as done");
     return eq((await page.textContent("#alertAsk")).trim(), "Email me when one joins", "the button is back");
   });
@@ -2696,7 +2710,7 @@ async function walkFindEasier() {
     eq([await page.isChecked("#fCadence-recurring"), await page.inputValue("#fQuantity"), await page.inputValue("#fMaxLead")], [true, "40", "7"], "recurring, how many and the lead time");
     has(await page.textContent(".ta:has(#fMaterial) .ta-chips"), "TPU", "the material");
     eq(await page.$eval("#findMore", (m) => m.hidden), false, "the detail is open, as it holds the material");
-    has(await page.textContent("#fPlaceLine"), "Measured from Bristol, United Kingdom", "the place it was searched from");
+    has(await page.textContent("#fPlaceLine"), "Distance measured from Bristol, United Kingdom", "the place it was searched from");
     has(await page.textContent("#findAgain"), "This is the request you asked us to watch. We are running it again now.", "the note");
     const body = searches().at(-1).body;
     eq([body.device_type, body.materials, body.quantity, body.cadence, body.max_lead_time_days, body.town, body.country],
@@ -2713,7 +2727,7 @@ async function walkFindEasier() {
     eq(searches().length, before, "searches");
     eq(await page.isVisible("#findAgain"), false, "the note");
     eq(await page.inputValue("#fQuantity"), "", "the form is blank");
-    return has(await page.textContent("#fPlaceLine"), "Measured from Leeds, United Kingdom", "the account's own place");
+    return has(await page.textContent("#fPlaceLine"), "Distance measured from Leeds, United Kingdom", "the account's own place");
   });
   clean(world, errors, "the easier search");
   await context.close();
