@@ -617,7 +617,10 @@ function feesLine(orgId){
 /* One line per acceptance: layers accepted together (one version, one day, one signer) share it. */
 const TERMS_WORD={platform:'Platform terms',host:'Host Agreement',seeker:'Seeker Agreement'};
 function termsLines(orgId){
-  const by=A.terms[orgId]||{}, groups=[];
+  /* Plan 111 (Will, 17 December 2026): the terms are the company's, so a
+     location shows what its main account accepted. */
+  const self=A.orgs.find(x=>x.id===orgId);
+  const by=A.terms[(self&&self.parent_org_id)||orgId]||{}, groups=[];
   TERMS_LAYERS.filter(([k])=>by[k]).forEach(([k])=>{
     const t=by[k], key=[t.version,String(t.at).slice(0,10),t.by].join('|'), g=groups.find(x=>x.key===key);
     if(g)g.names.push(TERMS_WORD[k]);else groups.push({key,names:[TERMS_WORD[k]],t});
