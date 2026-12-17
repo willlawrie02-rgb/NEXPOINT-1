@@ -37,7 +37,15 @@
 
   function api(path, opts) {
     if (window.NP && NP.api) return NP.api(path, opts);
-    return fetch(API_BASE + path, Object.assign({ credentials: 'include' }, opts || {}))
+    /* Without the shared helper the location header is added here, so a
+       page working on another location never writes to the wrong one
+       (plan 111). */
+    const o = Object.assign({ credentials: 'include' }, opts || {});
+    const at = window.NPLocations && NPLocations.headerId ? NPLocations.headerId() : '';
+    if (at && o.npLocation === undefined) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: at });
+    else if (o.npLocation) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: o.npLocation });
+    delete o.npLocation;
+    return fetch(API_BASE + path, o)
       .then((r) => r.json().catch(() => ({})).then((d) => (r.ok ? d : ((d && d.error) ? d : { error: 'http_' + r.status }))))
       .catch(() => ({ error: 'network' }));
   }
@@ -46,6 +54,28 @@
     return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body) });
   }
+
+  /* ── several locations on one account (plan 111) ──────────────────────
+     hub/assets/locations.js names the chosen location to the worker through
+     NP.api, and the page arrives here with ?location=<org id> from the
+     account page (this subdomain's session is not the apex's). In a group
+     the form adds: "Copy printers and materials from" another location (a
+     new location only), "Where is the work made?", and the door-to-door
+     line under each lead time while the work is made in another country. An
+     included location chooses no membership. An ordinary lab sees today's
+     form. */
+  function locs() { return window.NPLocations || null; }
+  function inGroup() { return !!(locs() && NPLocations.isGroup()); }
+  function here() { return locs() ? NPLocations.chosen() : null; }
+  function included() {
+    if (mine && mine.membership && mine.membership.included === true) return true;
+    const l = here(); return !!(l && inGroup() && l.membership === 'included');
+  }
+  function siteNameOf(u) {
+    const name = u.company || 'Your site';
+    return locs() ? NPLocations.displayName(name) || name : name;
+  }
+  function accountLink() { return locs() ? NPLocations.link(ACCOUNT_URL) : ACCOUNT_URL; }
 
   /* The hub's own words. machineNoun comes from portal.js's HUB_CONFIG so
      there is one place a hub is named; the fallback is only for a page that
@@ -259,15 +289,16 @@
 
   /* `day` (Will, 14 December 2026): the start date a lab that found the
      form by itself was given, in the long form, or '' for none. */
-  function renderSuccess(day) {
+  function renderSuccess(day, free) {
     body().innerHTML =
       '<div class="success">' +
       '<div class="ok">' + TICK_SVG + '</div>' +
       '<h2>Thank you.</h2>' +
       '<p>Received. Nothing is listed until we have checked it; you will get an email when it is live.' +
-      (day ? ' Once it is approved, your membership starts on ' + esc(day) + ' and nothing is charged before then.' : '') + '</p>' +
+      (free ? ' This location is included at no charge, so there is nothing to pay.'
+        : day ? ' Once it is approved, your membership starts on ' + esc(day) + ' and nothing is charged before then.' : '') + '</p>' +
       '<div class="modal-actions" style="justify-content:center">' +
-      '<a class="btn btn-outline" href="' + ACCOUNT_URL + '">Go to your account</a></div>' +
+      '<a class="btn btn-outline" href="' + esc(accountLink()) + '">Go to your account</a></div>' +
       '</div>';
   }
 
@@ -809,6 +840,12 @@
      site is told nothing more is to choose (P4); a first listing chooses,
      prefilled from a declined revision's choice when there is one. */
   function membershipHtml(d, editing) {
+    /* Plan 111: a location we include at no charge has nothing to choose. */
+    if (included()) {
+      return '<div class="lsec__h">Your membership</div>' +
+        '<p class="body"><strong>Included at no charge.</strong> This location is part of your membership, so there is ' +
+        'nothing to choose and nothing to pay for it.</p>';
+    }
     const m = (d && d.membership) || (mine && mine.membership) || null;
     const words = (p) => (p === 'monthly' ? 'monthly, £100 a month' : p === 'annual' ? 'yearly, £1,000 a year' : '');
     if (editing) {
@@ -891,7 +928,9 @@
       esc(m && m.count != null ? String(m.count) : '1') + '"></div>' +
       '<div class="field"><label for="m-' + n + '-lead">Lead time to shipping (days)</label>' +
       '<input id="m-' + n + '-lead" type="number" min="0" step="1" inputmode="numeric" value="' +
-      esc(m && m.lead_time_days != null ? String(m.lead_time_days) : '') + '"></div>' +
+      esc(m && m.lead_time_days != null ? String(m.lead_time_days) : '') + '">' +
+      (inGroup() ? '<span class="np-hint" data-door' + (madeElsewhere() ? '' : ' hidden') + '>' + esc(DOOR_LINE) + '</span>' : '') +
+      '</div>' +
       '<div class="field"><label for="m-' + n + '-capacity">Monthly capacity (units/pairs)</label>' +
       '<input id="m-' + n + '-capacity" type="number" min="0" step="1" inputmode="numeric" value="' +
       esc(attrs.monthly_capacity != null ? String(attrs.monthly_capacity) : '') + '"></div>' +
@@ -992,6 +1031,88 @@
     });
   }
 
+  /* ── where the work is made (plan 111) ──────────────────────────────── */
+  const DOOR_LINE = 'Door to door: include shipping to this location\'s customers.';
+  /* the value a country box holds, typed or chosen */
+  function countryIn(id) {
+    const t = TA[id];
+    const c = t && t.chosen && t.chosen()[0];
+    return String((el(id) && el(id).value.trim()) || (c && c.label) || '').trim();
+  }
+  /* True when "Where is the work made?" names a country other than the
+     location's own: then, and only then, each lead time runs door to door. */
+  function madeElsewhere() {
+    if (!el('siteMadeIn')) return false;
+    const made = countryIn('siteMadeIn').toLowerCase(), site = countryIn('siteCountry').toLowerCase();
+    return !!made && !!site && made !== site;
+  }
+  function syncDoorLines() {
+    const on = madeElsewhere();
+    document.querySelectorAll('#machineRows [data-door]').forEach((n) => { n.hidden = !on; });
+  }
+  /* The made-in box follows the location's country until the lab changes it. */
+  let madeTouched = false;
+  function followCountry() {
+    if (!TA.siteMadeIn || madeTouched) { syncDoorLines(); return; }
+    const c = countryIn('siteCountry');
+    if (c) TA.siteMadeIn.set(c);
+    syncDoorLines();
+  }
+  function madeInHtml() {
+    if (!inGroup()) return '';
+    return '<div class="field full"><label for="siteMadeIn">Where is the work made?</label>' +
+      '<input id="siteMadeIn" placeholder="Start typing">' +
+      '<span class="np-hint">The country where this location\'s orders are made. When it is not the country above, ' +
+      'labs and clinics searching the hubs see where it is made and where it is delivered.</span></div>';
+  }
+
+  /* ── copy printers and materials from another location (plan 111) ──── */
+  function copySources(editing) {
+    if (editing || !inGroup()) return [];
+    const L = locs(), me = L.chosenId();
+    return L.current().locations.filter((l) => l.org_id !== me &&
+      (l.listing_status === 'live' || l.listing_status === 'live_pending_edit'));
+  }
+  function copyHtml(sources) {
+    if (!sources.length) return '';
+    return '<div class="lsec"><div class="lsec__h">Copy ' + esc(machineNounPlural()) + ' and materials from</div>' +
+      '<div class="form-grid"><div class="field full"><label for="copyFrom">Another of your locations</label>' +
+      '<select id="copyFrom">' + sources.map((l) => '<option value="' + esc(l.org_id) + '">' + esc(locs().tabName(l)) +
+        (l.country ? ' (' + esc(l.country) + ')' : '') + '</option>').join('') + '</select>' +
+      '<span class="np-hint">Fills in the make, model, number and materials of each one. Add the lead time and capacity for this location yourself.</span></div></div>' +
+      '<div class="modal-actions" style="justify-content:flex-start;margin-top:12px">' +
+      '<button class="btn btn-outline" type="button" id="copyGo">Copy them into this form</button></div>' +
+      '<p class="np-hint" id="copyMsg" role="status" hidden></p></div>';
+  }
+  async function copyFrom() {
+    const pick = el('copyFrom'), btn = el('copyGo'), msg = el('copyMsg');
+    if (!pick || !btn) return;
+    const id = pick.value;
+    const L = locs();
+    btn.disabled = true;
+    const d = await api('/listings/mine?hub=' + encodeURIComponent(HUB), { npLocation: id === L.homeId() ? '' : id });
+    btn.disabled = false;
+    const live = d && !d.error && d.live && Array.isArray(d.live.machines) ? d.live : null;
+    if (!live || !live.machines.length) {
+      if (msg) { msg.hidden = false; msg.textContent = 'That location has nothing on ' + HUB_NAME + ' to copy yet.'; }
+      return;
+    }
+    const host = el('machineRows');
+    Object.keys(TA).filter((k) => /^m-\d+-/.test(k)).forEach((k) => { delete TA[k]; });
+    host.innerHTML = '';
+    live.machines.forEach((m) => {
+      const a = m.attributes || {};
+      addMachineRow({ name: m.name, materials: m.materials || [], count: m.count,
+        attributes: a.process ? { process: a.process } : {} }, false);
+    });
+    syncDoorLines();
+    if (msg) {
+      msg.hidden = false;
+      const n = live.machines.length;
+      msg.textContent = 'Copied ' + n + ' ' + (n === 1 ? machineNoun() : machineNounPlural()) + '. Add each one\'s lead time for this location.';
+    }
+  }
+
   function renderForm(d) {
     const u = (window.NPAccount && NPAccount.user) || {};
     const live = d.live || null;
@@ -1027,7 +1148,7 @@
         'Last step: fill in this form. It takes about five minutes.</p>' : '') +
       /* The note opens on the site's name alone (Will, 4 December 2026): no
          "Listing", and no email address, which the lab knows and the bar shows. */
-      '<p class="body lform-intro"><strong>' + esc(u.company || 'Your site') + '</strong>, ' +
+      '<p class="body lform-intro"><strong>' + esc(siteNameOf(u)) + '</strong>, ' +
       (editing
         /* D6 (plan 068; Host Agreement 1.3 §2), with P1: a mixed save waits in full. */
         ? 'your listing is live. A change to your capacity, a lead time or how many you have of a machine already ' +
@@ -1041,13 +1162,14 @@
           : 'NexPoint checks every listing personally; nothing appears until we have approved it.') +
       '</p>' +
       '<form id="listingForm" novalidate>' +
+      copyHtml(copySources(editing)) +
 
 '<div class="lsec"><div class="lsec__h">Your site</div><div class="form-grid">' +
       /* Not an input, so not a `for`: the site name is read off the account
          and shown, and a label pointing at a paragraph labels nothing. The
          hint is in the Host Agreement's words (§2). */
       '<div class="field full"><label>Site name</label>' +
-      '<p class="body lform-fixed" id="siteName">' + esc(u.company || 'Your site') + '</p>' +
+      '<p class="body lform-fixed" id="siteName">' + esc(siteNameOf(u)) + '</p>' +
       '<span class="np-hint">Taken from your NexPoint account, and shown to seekers who have accepted the Seeker Agreement; ' +
       'your contact details are released only when you accept an introduction.</span></div>' +
       '<div class="field full"><label for="siteAddress1">Business address</label>' +
@@ -1067,6 +1189,7 @@
           '<label for="siteState" id="siteStateLabel">' + esc(kind ? STATES[kind].label : 'State or province') + '</label>' +
           '<select id="siteState">' + (kind ? stateOptions(kind, rev && rev.state_province) : '') + '</select></div>';
       })() +
+      madeInHtml() +
       '</div></div>' +
 
       /* The map first (decision 17, plan 055): a click on a region ticks its
@@ -1128,8 +1251,21 @@
     TA.siteCountry = NPTypeahead.attach(el('siteCountry'), {
       options: countryOptions(), allowFree: true,
       value: (rev && rev.country) || u.country || '',
-      onChange: (v) => syncStateField(v),
+      onChange: (v) => { syncStateField(v); followCountry(); },
     });
+    madeTouched = false;
+    if (el('siteMadeIn')) {
+      const own = (rev && rev.country) || (here() && here().country) || u.country || '';
+      const made = (rev && rev.made_in_country) || own;
+      madeTouched = !!(rev && rev.made_in_country && rev.made_in_country !== own);
+      TA.siteMadeIn = NPTypeahead.attach(el('siteMadeIn'), {
+        options: countryOptions(), allowFree: true, value: made,
+        onChange: () => { madeTouched = true; syncDoorLines(); },
+      });
+      el('siteMadeIn').addEventListener('input', () => { madeTouched = true; syncDoorLines(); });
+      el('siteCountry').addEventListener('input', () => { if (!madeTouched && TA.siteMadeIn) TA.siteMadeIn.set(countryIn('siteCountry')); syncDoorLines(); });
+    }
+    if (el('copyGo')) el('copyGo').addEventListener('click', copyFrom);
     wireAttrFields(listingDefs, (k) => 'attr-' + k, (rev && rev.attributes) || {});
 
     /* chips toggle their own class; one delegated listener per group. A
@@ -1163,6 +1299,7 @@
     const machines = (rev && rev.machines) || [];
     if (machines.length) machines.forEach((m) => addMachineRow(m, false));
     else addMachineRow(null, false);
+    syncDoorLines();
 
     renderTermsBlock();
   }
@@ -1407,7 +1544,7 @@
        never changes it (P3). */
     const billed = !!(mine && mine.membership && mine.membership.billed);
     const period = (document.querySelector('#hostMembership input[name="billing"]:checked') || {}).value || '';
-    if (!editingLive && !billed && period !== 'annual' && period !== 'monthly') {
+    if (!editingLive && !billed && !included() && period !== 'annual' && period !== 'monthly') {
       return { error: 'Choose yearly or monthly hosting.', focus: 'hostMembership' };
     }
 
@@ -1426,8 +1563,13 @@
       machines: machines,
     };
     if (state) payload.address.state = state;
+    /* plan 111: where the work is made, the location's own country unless said otherwise */
+    if (el('siteMadeIn')) {
+      const made = TA.siteMadeIn ? TA.siteMadeIn.value() : val('siteMadeIn');
+      payload.made_in_country = made || country;
+    }
     if (termsRequired && hostTerms && hostTerms.id) payload.terms_version_id = hostTerms.id;
-    if (!editingLive && !billed && period) payload.billing_period = period;
+    if (!editingLive && !billed && !included() && period) payload.billing_period = period;
     return { payload: payload };
   }
 
@@ -1507,7 +1649,7 @@
         setReviewLine(true);
         lastPay = d.pay && typeof d.pay === 'object' ? d.pay : null;
         renderGoingLive(lastPay, null, true, payload.billing_period || '');
-      } else renderSuccess(longDay(d && d.paid_from));
+      } else renderSuccess(longDay(d && d.paid_from), d.included === true || included());
       return;
     }
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = orig; }
@@ -1676,6 +1818,9 @@
     await NPAccount.ready;
     if (!NPAccount.user) { renderSignedOut(); return; }
     if (NPAccount.closed) { renderClosed(); return; }
+    /* the listing is the chosen location's: the choice, and the list the
+       form's location parts read, come first */
+    if (locs()) { await NPLocations.whenSettled(); await NPLocations.list(); }
 
     const [d, v] = await Promise.all([
       api('/listings/mine?hub=' + encodeURIComponent(HUB)),
@@ -1721,6 +1866,7 @@
        guard on the panel covers every form drawn into it (typed-numbers.js). */
     if (window.NPTypedNumbers) NPTypedNumbers.guard(body());
     document.addEventListener('npaccount:change', load);
+    document.addEventListener('nplocations:change', load);
     load();
   }
 

@@ -53,7 +53,15 @@
 
   function api(path, opts) {
     if (window.NP && NP.api) return NP.api(path, opts);
-    return fetch(API_BASE + path, Object.assign({ credentials: 'include' }, opts || {}))
+    /* Without the shared helper the location header is added here, so a
+       page working on another location never writes to the wrong one
+       (plan 111). */
+    const o = Object.assign({ credentials: 'include' }, opts || {});
+    const at = window.NPLocations && NPLocations.headerId ? NPLocations.headerId() : '';
+    if (at && o.npLocation === undefined) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: at });
+    else if (o.npLocation) o.headers = Object.assign({}, o.headers, { [NPLocations.HEADER]: o.npLocation });
+    delete o.npLocation;
+    return fetch(API_BASE + path, o)
       .then((r) => r.json().catch(() => ({})).then((d) => (r.ok ? d : ((d && d.error) ? d : { error: 'http_' + r.status }))))
       .catch(() => ({ error: 'network' }));
   }
@@ -929,6 +937,7 @@
         best: isBest(c.listing_id),
         company: companyOf(c) || null,
         logo_url: companyOf(c) ? logoUrlOf(c) : null,
+        made_in: madeInOf(c) || null,
       })),
       onPick: chooseFromMap,
     });
@@ -1054,7 +1063,17 @@
      fails (a minute has passed, a file has gone), the tile shows the
      company's initials instead, never a broken picture. */
   function companyOf(card) {
-    return card && typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    const name = card && typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    /* Plan 111: one of a company's several locations is named as
+       "Edser Labs · UK"; the label goes only beside a name the worker gave. */
+    const label = name && card && typeof card.label === 'string' ? card.label.trim() : '';
+    return label ? name + ' · ' + label : name;
+  }
+  /* "Printed in Spain, delivered to the UK" (plan 111), the worker's own
+     words, when a location's work is made in another country; else ''. */
+  function madeInOf(card) {
+    const m = card && card.made_in && typeof card.made_in === 'object' ? card.made_in : null;
+    return m && typeof m.line === 'string' ? m.line.trim() : '';
   }
   function logoUrlOf(card) {
     const u = card && typeof card.logo_url === 'string' ? card.logo_url.trim() : '';
@@ -1101,10 +1120,11 @@
     const mats = labelsFor(vocab && vocab.materials, card.materials);
     if (mats.length) rows.push(['Materials', mats.join(', ')]);
 
+    const madeIn = madeInOf(card);
     if (card.min_lead_time_days != null) {
       rows.push(['Lead time', Number(card.min_lead_time_days) === 1
-        ? '1 day' : Number(card.min_lead_time_days) + ' days']);
-    }
+        ? '1 day' : Number(card.min_lead_time_days) + ' days', madeIn]);
+    } else if (madeIn) rows.push(['Made', madeIn]);
 
     /* Every host prints or mills; the extras follow the base service (Will,
        6 Oct): "Print + Design/CAD, Finish", or just "Print". */
@@ -1120,7 +1140,7 @@
     /* Plan 067: a named card (one of the three) leads with the company and
        carries the town beneath; a card without a name keeps its shape. Only
        a named card carries the tick. */
-    const company = typeof card.company === 'string' && card.company.trim() ? card.company.trim() : '';
+    const company = companyOf(card);
     const pickable = isNamed(id);
     const tick = 'Introduce me to this ' + siteNoun();
 
@@ -1146,7 +1166,11 @@
           esc(where) + '</p>'
         : '<h3>' + esc(where) + '</h3>') +
       '<dl>' + rows.map((r) =>
-        '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' +
+        '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) +
+        /* the made-in line under the lead time (plan 111), styled inline: the
+           shared stylesheet may be an old copy for hours */
+        (r[2] ? '<span class="cap__made" style="display:block;font:400 12.5px/1.4 var(--font-body);color:var(--on-surface-var);margin-top:2px">' +
+          esc(r[2]) + '</span>' : '') + '</dd></div>').join('') + '</dl>' +
       (pickable
         ? '<label class="cap__tick">' +
           '<input type="checkbox" id="pick-' + esc(id) + '" data-pick="' + esc(id) + '" ' +
@@ -1237,7 +1261,7 @@
   function pickedName() {
     const p = pickedCard();
     if (!p) return '';
-    const company = typeof p.card.company === 'string' ? p.card.company.trim() : '';
+    const company = companyOf(p.card);
     return company || (siteNounTitle() + ' ' + p.position);
   }
 
@@ -1247,7 +1271,7 @@
     const p = pickedCard();
     if (!p) { box.innerHTML = ''; return; }
     const where = [p.card.town, p.card.state, p.card.country].filter(Boolean).join(', ');
-    const company = typeof p.card.company === 'string' ? p.card.company.trim() : '';
+    const company = companyOf(p.card);
     const line = 'The ' + siteNoun() + ' you picked: ' + siteNounTitle() + ' ' + p.position +
       (company ? ', ' + company : '') + (where ? ', ' + where : '') + '.';
     /* Plan 106: the named site's logo leads the line (D14), and the seeker

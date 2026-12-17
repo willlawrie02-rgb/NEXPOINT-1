@@ -172,8 +172,25 @@ function locLabel(l){
    does, with timed_out beside it, so every caller's own words for "that
    did not send" or "that did not load" are what the visitor reads. A
    caller may pass timeoutMs of its own; 0 switches the limit off. */
+/* Several locations on one account (plan 111): while the owner works on one
+   of the account's other locations, every call names it in this header and
+   the worker answers as that location. Which one is locations.js's say
+   (NPLocations.headerId: an id from the worker's own list, never home); a
+   page without that module sends no header, as before. A caller may name
+   the location itself with npLocation (an id, or '' for home), which is how
+   the list and the declaration page's per-tab reads ask. A refusal of the
+   header sends the page home (NPLocations.forget). */
+const LOCATION_HEADER = 'X-NexPoint-Location';
+function npLocationOf(o){
+  let id;
+  if (Object.prototype.hasOwnProperty.call(o, 'npLocation')) { id = o.npLocation || ''; delete o.npLocation; }
+  else id = (window.NPLocations && typeof NPLocations.headerId === 'function') ? NPLocations.headerId() : '';
+  if (id) o.headers = Object.assign({}, o.headers || {}, { [LOCATION_HEADER]: id });
+  return id;
+}
 async function npApi(path, opts){
   const o = Object.assign({ credentials: 'include' }, opts || {});
+  const asLocation = npLocationOf(o);
   const limit = npLimit(o.timeoutMs === undefined ? NP_REQUEST_TIMEOUT_MS : o.timeoutMs);
   delete o.timeoutMs;
   if (limit.signal && !o.signal) o.signal = limit.signal;
@@ -193,6 +210,8 @@ async function npApi(path, opts){
      the sign-in box over the page instead of retrying into the same refusal
      (one-door register, Q5). */
   if (r.status === 401 && window.NPAccount && NPAccount.user && NPAccount.sessionLapsed) NPAccount.sessionLapsed();
+  if (asLocation && d && (d.error === 'location_not_yours' || d.error === 'location_invalid') &&
+      window.NPLocations && NPLocations.forget && NPLocations.headerId() === asLocation) NPLocations.forget();
   return (d && d.error)
     ? Object.assign({ http_status: r.status }, d)
     : { error: 'http_' + r.status, http_status: r.status };
