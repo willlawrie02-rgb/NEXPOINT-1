@@ -1188,25 +1188,23 @@
 
   /* Why a site is where it is (Will, 17 December 2026): the worker ranks in
      a fixed order (the material named, then in time, then how near), and the
-     card says each of those in a line of its own. "With you in about N days"
-     is the site's lead time to shipping plus a rough shipping time, the
-     worker's estimate. A field the worker does not send shows nothing. */
+     card says each in a line of its own. "Shipped to you in N days" is the
+     site's own lead time, which the listing form asks for as the time to
+     shipping. The worker also adds a rough shipping time to say whether the
+     order can reach the seeker in time; when it likely cannot, a stamp of its
+     own says so. A field the worker does not send shows nothing. */
   function whyHtml(card) {
     const why = [];
     const made = labelsFor(vocab && vocab.materials, card.materials_matched || []);
     if (made.length) why.push(['task_alt', 'ok', 'Makes ' + made.join(', ')]);
     const asked = askedTimeWords();
-    if (card.delivered_days != null && isFinite(Number(card.delivered_days))) {
-      const n = Number(card.delivered_days);
-      const days = 'about ' + n + (n === 1 ? ' day' : ' days');
-      if (asked && card.meets_lead_time === false) {
-        why.push(['hourglass_top', 'late', 'With you in ' + days + ', later than you asked']);
-      } else {
-        why.push(['local_shipping', asked ? 'ok' : '', 'With you in ' + days]);
-      }
-    } else if (asked && card.meets_lead_time === false) {
-      why.push(['hourglass_top', 'late', 'Slower than ' + asked]);
+    const late = !!asked && card.meets_lead_time === false;
+    const lead = card.min_lead_time_days == null ? NaN : Number(card.min_lead_time_days);
+    if (isFinite(lead)) {
+      why.push(['local_shipping', asked && !late ? 'ok' : '',
+        'Shipped to you in ' + lead + (lead === 1 ? ' day' : ' days')]);
     }
+    if (late) why.push(['hourglass_top', 'late', 'Not likely to reach you ' + asked]);
     if (card.distance_km != null && isFinite(Number(card.distance_km))) {
       why.push(['my_location', '', '~' + Number(card.distance_km).toLocaleString('en-GB') + ' km away']);
     }
