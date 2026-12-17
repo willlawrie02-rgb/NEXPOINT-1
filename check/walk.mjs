@@ -2530,11 +2530,16 @@ async function walkFindEasier() {
   const CLOSE = Object.assign({}, MATCHES[1], { materials_close: [{ material: "pa12_nylon12", close_to: "pa12_tough" }] });
   /* The worker's word on each card, as it sends it: nobody fits in full, or
      (first: true) the first card does. An older worker sends no word at all. */
-  const cards = (first) => [MATCHES[0], CLOSE, MATCHES[2], MATCHES[3]].map((c, i) =>
-    (first === undefined ? c : Object.assign({}, c, { fits_in_full: first === true && i === 0 })));
-  const answer = (over) => () => [200, Object.assign({ ok: true, search_id: 91, no_match: false, terms_version: 12,
-    matches: cards(over.fits_in_full),
+  const cards = (first, types) => [MATCHES[0], CLOSE, MATCHES[2], MATCHES[3]].map((c, i) => {
+    if (first === undefined) return c;
+    const fits = first === true && i === 0;
+    return Object.assign({}, c, { fits_in_full: fits, only_type: (types && types[i]) || null,
+      materials_matched: fits ? ["pa12_tough"] : [] }, fits ? { materials: ["pa12_tough"] } : {});
+  });
+  const answer = ({ types, ...over }) => () => [200, Object.assign({ ok: true, search_id: 91, no_match: false, terms_version: 12,
+    matches: cards(over.fits_in_full, types),
     seeker_point: { lat: 53.8, lng: -1.55 }, region: "uk", region_unknown: false }, over)];
+  const short = (id) => page.$$eval(`#capGrid [data-card="${id}"] .cap__why li.cap__why-late`, (els) => els.map((li) => li.lastChild.textContent));
   const stamps = () => page.$$eval("#capGrid .cap", (els) => els.map((e) => {
     const b = e.querySelector(".badge-best, .badge-close"); return b ? b.textContent : ""; }));
   world.api["POST /listings/search"] = answer({ fits_in_full: false });
@@ -2612,6 +2617,8 @@ async function walkFindEasier() {
     const line = await page.$eval('#capGrid [data-card="listing-b"] .cap__why li.cap__why-close', (li) => li.lastChild.textContent);
     eq(line, "Makes PA12, a close match for PA12 Tough", "the line");
     eq(await page.locator('#capGrid [data-card="listing-a"] .cap__why li.cap__why-close').count(), 0, "a site the worker sent no close material for");
+    eq(await short("listing-a"), ["Does not list PA12 Tough"], "a site with neither the material nor a close one says so");
+    eq(await short("listing-b"), [], "the close site is not also told it is missing");
     const all = await page.textContent("#capGrid");
     if (/Makes PA12 Tough/.test(all)) throw new Error("a card says it makes the material asked for");
   });
@@ -2642,6 +2649,7 @@ async function walkFindEasier() {
   await step("nobody fits in full: Email me when one joins is one press, and says where the email will go", async () => {
     has(await page.textContent("#alertBox"), "None of these fits your request in full. We can email you when a site that does joins the 3D Print Hub.", "the offer");
     eq(await stamps(), ["Close fit", "Close fit", "Close fit"], "the stamps agree with the box: no card says Fits your request");
+    eq((await page.textContent("#step2 h2")).trim(), "The closest sites", "and so does the heading");
     eq((await page.textContent("#alertAsk")).trim(), "Email me when one joins", "the button");
     await page.click("#alertAsk");
     await page.waitForSelector("#alertBox.is-done");
@@ -2660,11 +2668,26 @@ async function walkFindEasier() {
     await search();
     eq(await page.isVisible("#alertBox"), false, "the box when one fits in full");
     eq(await stamps(), ["Fits your request", "Close fit", "Close fit"], "only the site that fits in full carries the green stamp");
+    eq((await page.textContent("#step2 h2")).trim(), "The sites that fit", "the heading, with one that fits");
+    eq(await page.$eval('#capGrid [data-card="listing-a"] .cap__why li.cap__why-ok', (li) => li.lastChild.textContent), "Makes PA12 Tough", "and its card says it makes the material");
+    eq(await short("listing-a"), [], "nothing short on it");
     eq(await pressed(), ["Best fit"], "a new search opens in best fit again");
     world.api["POST /listings/search"] = answer({});
     await search();
     eq(await stamps(), ["Fits your request", "Fits your request", "Fits your request"], "an older worker's cards are stamped as they were");
+    eq(await page.locator("#capGrid .cap__why li.cap__why-late").count(), 0, "and say nothing of what is missing: that is the newer worker's word");
     return eq(await page.isVisible("#alertBox"), false, "the box when the worker is an older one");
+  });
+  await step("both types asked for: a site making one says which, under its Close fit stamp", async () => {
+    world.api["POST /listings/search"] = answer({ fits_in_full: true, types: [null, "rigid", "soft"] });
+    await page.click(deviceBox("soft"));
+    await search();
+    eq(searches().at(-1).body.device_type, "both", "the ask");
+    has((await short("listing-b")).join(" | "), "Makes rigid shells, not soft insoles", "the site making rigid only");
+    has((await short("listing-c")).join(" | "), "Makes soft insoles, not rigid shells", "the site making soft only");
+    eq(await short("listing-a"), [], "the site that fits in full has nothing short");
+    eq(await stamps(), ["Fits your request", "Close fit", "Close fit"], "the stamps");
+    await page.click(deviceBox("soft"));
   });
   await step("an email that cannot be set up says so in words and keeps the button", async () => {
     world.api["POST /listings/search"] = answer({ fits_in_full: false });

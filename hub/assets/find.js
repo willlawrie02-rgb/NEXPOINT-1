@@ -1106,7 +1106,18 @@
      worker says nobody fits the ask in full. The search is on record, so
      there is nothing to fill in: one press, and the box says where the email
      will go. An older worker sends no word either way and shows no box. */
+  /* The heading over the results says "The sites that fit" as the page was
+     written. When the worker says none of them fits in full, it reads "The
+     closest sites", so the heading and the box under it agree. */
+  function renderResultsHeading() {
+    const h = document.querySelector('#step2 h2');
+    if (!h) return;
+    if (!h.dataset.base) h.dataset.base = h.textContent;
+    h.textContent = fitsInFull === false && visibleMatches().length
+      ? 'The closest ' + siteNounPlural() : h.dataset.base;
+  }
   function renderAlert() {
+    renderResultsHeading();
     const box = el('alertBox');
     if (!box) return;
     if (fitsInFull !== false || !searchId) { box.hidden = true; box.innerHTML = ''; return; }
@@ -1431,11 +1442,25 @@
     if (made.length) why.push(['task_alt', 'ok', 'Makes ' + made.join(', ')]);
     /* A close material (the worker's families): it makes none of the ones
        named, but one that stands in for it, and the line says which. */
-    else (card.materials_close || []).forEach((c) => {
-      if (!c || !c.material) return;
-      why.push(['swap_horiz', 'close', 'Makes ' + termLabel(vocab && vocab.materials, c.material) +
-        ', a close match for ' + termLabel(vocab && vocab.materials, c.close_to)]);
-    });
+    else {
+      const close = (card.materials_close || []).filter((c) => c && c.material);
+      close.forEach((c) => {
+        why.push(['swap_horiz', 'close', 'Makes ' + termLabel(vocab && vocab.materials, c.material) +
+          ', a close match for ' + termLabel(vocab && vocab.materials, c.close_to)]);
+      });
+      /* A material was named and this site lists neither it nor a close
+         one: the card says so, so a close fit always shows where it falls
+         short. Only on the worker's word (it sends materials_matched on
+         every card; an older worker sends none, and the page stays silent
+         rather than say it of a site that does make it). */
+      const named = labelsFor(vocab && vocab.materials, (spec && spec.materials) || []);
+      if (!close.length && named.length && Array.isArray(card.materials_matched)) {
+        why.push(['close', 'late', 'Does not list ' + named.join(' or ')]);
+      }
+    }
+    /* Both types asked for, one made here (the worker's only_type). */
+    if (card.only_type === 'rigid') why.push(['close', 'late', 'Makes rigid shells, not soft insoles']);
+    else if (card.only_type === 'soft') why.push(['close', 'late', 'Makes soft insoles, not rigid shells']);
     const asked = askedTimeWords();
     const late = !!asked && card.meets_lead_time === false;
     const lead = card.min_lead_time_days == null ? NaN : Number(card.min_lead_time_days);
