@@ -37,7 +37,6 @@
   'use strict';
 
   const HUB = document.body.dataset.hub === 'mill' ? 'mill' : 'print';
-  const UNSURE = 'unsure';
   const MAX_PICKS = 1;
   const SHORTLIST = 3;
 
@@ -105,13 +104,6 @@
       hint: 'A firm shell that supports the foot, like polypropylene or nylon. It can still flex a little.' },
     { type: 'soft', title: 'Soft insole', img: ['insole-soft-full-foot'],
       hint: 'A cushioning insole that gives under the foot, like EVA or TPU.' },
-    /* The third box (the demo calls, December 2026): a seeker who cannot say
-       which. It is not a type of its own: two short questions open under the
-       boxes, and what the seeker uses today decides the type searched (TODAY,
-       below); with no answer the search runs on both. Ticking it clears the
-       other two, and ticking either of them clears it. */
-    { type: UNSURE, title: 'Not sure', img: ['insole-rigid-three-quarter', 'insole-soft-full-foot'],
-      hint: 'Tell us what you use today and we work out which.' },
   ];
 
   /* ── countries ────────────────────────────────────────────────────────
@@ -168,6 +160,8 @@
   let sending = false;
   let step3Shell = null;       /* step 3's panel before a success card replaced it */
   let fitsInFull = null;       /* the worker's word on whether any site fits in full; null from an older worker */
+  let guide = null;            /* what the guide chose and the seeker took: {types, why, design, notes}, or null */
+  let guideGiven = {};         /* the answers so far in the open window, by question */
   let alertState = null;       /* the "email me" box: null, { email, until } once asked, or { error } */
   let alertBusy = false;
 
@@ -202,35 +196,117 @@
   /* One click turns a box on or off; length is not asked (plan 080, P1a). alt
      is empty because the title is the box's name, and a screen reader would
      otherwise say it twice. */
+  function devicePic(name) {
+    return '<img src="assets/img/' + esc(name) + '.webp" alt="" width="720" height="432">';
+  }
   function deviceCard(d) {
-    return '<label class="device-card' + (d.type === UNSURE ? ' device-card--unsure' : '') + '">' +
+    return '<label class="device-card">' +
       '<input type="checkbox" name="fDevice" id="fDevice-' + esc(d.type) + '" value="' + esc(d.type) + '">' +
-      '<span class="device-card__pic">' + d.img.map((name) =>
-        '<img src="assets/img/' + esc(name) + '.webp" alt="" width="720" height="432">').join('') + '</span>' +
+      '<span class="device-card__pic">' + d.img.map(devicePic).join('') + '</span>' +
       '<span class="device-card__t">' + esc(d.title) + '</span>' +
       '<span class="device-card__d">' + esc(d.hint) + '</span>' +
       '</label>';
   }
 
-  /* What a "Not sure" uses today decides the type searched (Will, 9 December
-     2026: an answer has to lead somewhere, and typed words led nowhere).
-     Each choice names the types it stands for, the line the form answers
-     with, and the seeker's own sentence for the notes. */
-  const TODAY = [
-    { value: 'hard', label: 'Hard, like polypropylene or carbon', types: ['rigid'],
-      result: 'That is a rigid shell, so we search for those.',
-      note: 'Today we use a hard device, like polypropylene or carbon.' },
-    { value: 'soft', label: 'Soft, like EVA or foam', types: ['soft'],
-      result: 'That is a soft insole, so we search for those.',
-      note: 'Today we use a soft insole, like EVA or foam.' },
-    { value: 'both', label: 'Both', types: ['rigid', 'soft'],
-      result: 'We search for both.',
-      note: 'Today we use both hard and soft devices.' },
-    { value: 'other', label: 'Something else, or new to this', types: ['rigid', 'soft'],
-      result: 'We search for both, and whoever you pick can advise you.',
-      note: 'Today we use something else, or this is new to us.' },
-  ];
-  const TODAY_UNANSWERED = 'Until you choose, we search for both.';
+  /* The third box (the demo calls, December 2026): a seeker who cannot say
+     which. It is not a type and not a tick box. It opens the guide, a small
+     window that asks a few questions one at a time and then ticks the box or
+     boxes that fit (Will, 17 December 2026: "a little window as a
+     questionnaire, and then it would recommend or choose the right option
+     for them", in place of the two questions that opened inside the form;
+     and "a question mark in the not sure box instead of the two insoles").
+     The mark is the heading face's own question mark, so no icon is added. */
+  function guideCard() {
+    return '<button type="button" class="device-card device-card--unsure" id="fDeviceGuide" aria-haspopup="dialog">' +
+      '<span class="device-card__pic device-card__pic--ask" aria-hidden="true"><span class="guide-mark">?</span></span>' +
+      '<span class="device-card__t">Not sure</span>' +
+      '<span class="device-card__d">Answer a few quick questions and we work out which.</span>' +
+      '</button>';
+  }
+
+  /* The guide's questions. A fixed script with buttons: nothing is typed, so
+     it can only say what is written here. It says what we search for and
+     why, in the seeker's own answer, and never what a patient needs: the hub
+     introduces and gives no clinical advice (the copy critic's catches of
+     17 December 2026 are in: "We search for", not "This fits"). The wording and
+     the rule are PROPOSED, for Chris to settle (queue FO2). An answer names
+     the types it settles (null: the next question decides), the reason the
+     result gives, and the seeker's own sentence for the notes. What a seeker
+     uses today decides the type when it can (Will, 9 December 2026: an
+     answer has to lead somewhere); only somebody new to this is asked what
+     the device is for. */
+  const GUIDE = {
+    today: {
+      ask: () => 'What do you use today?',
+      answers: [
+        { value: 'hard', label: 'A hard device, like polypropylene or carbon', types: ['rigid'],
+          why: 'You use a hard device today.',
+          note: 'Today we use a hard device, like polypropylene or carbon.' },
+        { value: 'soft', label: 'A soft insole, like EVA or foam', types: ['soft'],
+          why: 'You use a soft insole today.',
+          note: 'Today we use a soft insole, like EVA or foam.' },
+        { value: 'both', label: 'Both', types: ['rigid', 'soft'],
+          why: 'You use both today.',
+          note: 'Today we use both hard and soft devices.' },
+        { value: 'other', label: 'Nothing yet, or something else', types: null,
+          note: 'Today we use something else, or this is new to us.' },
+      ],
+    },
+    purpose: {
+      ask: () => 'What should the device mainly do?',
+      answers: [
+        { value: 'support', label: 'Support the foot and control how it moves', types: ['rigid'],
+          why: 'You want it to support the foot and control how it moves.',
+          note: 'We want it mainly to support the foot and control how it moves.' },
+        { value: 'cushion', label: 'Cushion the foot and take pressure off', types: ['soft'],
+          why: 'You want it to cushion the foot and take pressure off.',
+          note: 'We want it mainly to cushion the foot and take pressure off.' },
+        { value: 'depends', label: 'Both, it depends on the case', types: ['rigid', 'soft'],
+          why: 'You said it depends on the case.',
+          note: 'We want both, depending on the case.' },
+        { value: 'cannot_say', label: 'I cannot say yet', types: ['rigid', 'soft'],
+          why: () => 'You cannot say yet, so we search for both. You can ask the ' + siteNoun() + ' you pick.',
+          note: 'We cannot say yet which we need.' },
+      ],
+    },
+    file: {
+      ask: () => 'Do you have a file ready to ' + makeVerb() + '?',
+      answers: [
+        { value: 'have_file', label: 'Yes, I have a file', note: () => 'We have a file ready to ' + makeVerb() + '.' },
+        { value: 'need_design', label: 'No, I need design help', note: 'We need design help.' },
+        { value: 'not_yet', label: 'Not yet', note: null },
+      ],
+    },
+  };
+  const GUIDE_NOTE = 'We were not sure whether we needed a rigid shell or a soft insole.';
+  /* The questions a set of answers leads to, in order: the second is asked
+     only when the first settles nothing. */
+  function guideSteps(given) {
+    const first = guideAnswer('today', given.today);
+    return ['today'].concat(first && first.types === null ? ['purpose'] : [], ['file']);
+  }
+  function guideAnswer(step, value) {
+    return (GUIDE[step].answers.find((a) => a.value === value)) || null;
+  }
+  /* What the answers come to, once every question they lead to is answered:
+     the types, the reason, the notes and whether design help was asked for. */
+  function guideResult(given) {
+    const steps = guideSteps(given);
+    if (steps.some((k) => !guideAnswer(k, given[k]))) return null;
+    const picked = steps.map((k) => guideAnswer(k, given[k]));
+    const decides = picked.filter((a) => Array.isArray(a.types)).pop();
+    if (!decides) return null;
+    return {
+      types: decides.types.slice(),
+      why: typeof decides.why === 'function' ? decides.why() : decides.why,
+      design: given.file === 'need_design',
+      notes: [GUIDE_NOTE].concat(picked.map((a) => (typeof a.note === 'function' ? a.note() : a.note)).filter(Boolean)),
+    };
+  }
+  function typesTitle(types) {
+    return types.length > 1 ? 'Rigid shell and soft insole'
+      : ((DEVICES.find((d) => d.type === types[0]) || {}).title || '');
+  }
 
   /* The hub's own verb for the file question: a file is printed on one hub
      and milled on the other. */
@@ -281,30 +357,15 @@
 
         '<div class="field full"><label id="fDeviceLabel">' + n(1) + 'What do you need made?</label>' +
         '<div class="device-grid" id="fDevice" role="group" aria-labelledby="fDeviceLabel">' +
-        DEVICES.map(deviceCard).join('') +
+        DEVICES.map(deviceCard).join('') + guideCard() +
         '</div>' +
-        '<span class="np-hint">Choose one or both. If you cannot say which, choose Not sure.</span>' +
+        '<span class="np-hint">Choose one or both. If you cannot say which, press Not sure and answer a few quick questions.</span>' +
+        '<span class="guide-line" id="fGuideLine" aria-live="polite" hidden></span>' +
         /* Anything that is not an insole (an AFO, a socket) has no listing to
            match yet, so it goes to the desk rather than to an empty search. */
         '<span class="np-hint">Need something else, such as an AFO or a socket? ' +
         '<button type="button" class="device-other" id="fDeviceOther">Tell the desk</button> ' +
         'and we will route it by hand.</span></div>' +
-
-        /* The two questions a "Not sure" opens. Both are optional. The first
-           decides the type searched; unanswered, the search runs on both. */
-        '<div class="field full" id="fTodayField" hidden><label id="fTodayLabel">' +
-        'What do you use today? (optional)</label>' +
-        '<div class="lgroup" id="fToday" role="radiogroup" aria-labelledby="fTodayLabel">' +
-        TODAY.map((c) => pickChip('fToday', c.value, c.label, false, 'radio')).join('') +
-        '</div>' +
-        '<span class="np-hint" id="fTodayResult" aria-live="polite">' + esc(TODAY_UNANSWERED) + '</span></div>' +
-
-        '<div class="field full" id="fFileField" hidden><label id="fFileLabel">' +
-        'Do you have a file ready to ' + esc(makeVerb()) + '? (optional)</label>' +
-        '<div class="lgroup" id="fFile" role="radiogroup" aria-labelledby="fFileLabel">' +
-        pickChip('fFile', 'have_file', 'I have a file', false, 'radio') +
-        pickChip('fFile', 'need_design', 'I need design help', false, 'radio') +
-        '</div></div>' +
 
         /* One off or recurring is asked before how many (plan 055, point 20):
            the count reads differently once the cadence is known. The two sit
@@ -409,13 +470,10 @@
        never under the wheel or the arrow keys (typed-numbers.js). */
     if (window.NPTypedNumbers) NPTypedNumbers.guard(el('findForm'));
     wireDevice();
-    wireGroup('fToday', 'fToday');
-    wireGroup('fFile', 'fFile');
-    el('fToday').addEventListener('change', syncToday);
+    el('fDeviceGuide').addEventListener('click', openGuide);
     wireGroup('fCadence', 'fCadence');
     wireGroup('fLeadMode', 'fLeadMode');
     wireGroup('fServices', 'service');
-    el('fFile').addEventListener('change', syncDesignService);
     el('fCadence').addEventListener('change', syncConditionalFields);
     el('fLeadMode').addEventListener('change', syncConditionalFields);
     el('fDeviceOther').addEventListener('click', tellTheDeskOther);
@@ -443,69 +501,171 @@
     return some.length ? some : all;   /* no box on, or a stale vocab.js with no types: offer everything */
   }
 
-  /* "Not sure" is the types its answer stands for, to everything that reads
-     the boxes: the search, and the material list. No answer is both. */
-  function unsureOn() {
-    const box = el('fDevice-' + UNSURE);
-    return !!(box && box.checked);
-  }
-  function todayChoice() {
-    const value = groupValue('fToday', 'fToday');
-    return TODAY.find((c) => c.value === value) || null;
-  }
+  /* The boxes ticked, by the seeker or by the guide for them. */
   function devicesOn() {
-    if (unsureOn()) {
-      const choice = todayChoice();
-      return choice ? choice.types.slice() : ['rigid', 'soft'];
-    }
     return [...document.querySelectorAll('#fDevice input:checked')].map((box) => box.value);
-  }
-
-  /* The answer's own line under the question, and the material list narrowed
-     to match, as a box does. */
-  function syncToday() {
-    const choice = todayChoice();
-    const line = el('fTodayResult');
-    if (line) line.textContent = choice ? choice.result : TODAY_UNANSWERED;
-    if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
   }
 
   /* The boxes' sibling of wireGroup, which matches `.pick` only. The boxes on
      also narrow the material list to their types (plan 080, P5); typing still
-     reaches everything, and what is already chosen stays chosen. "Not sure"
-     and the two types never stand together: the box just ticked wins. */
+     reaches everything, and what is already chosen stays chosen. A box the
+     seeker changes by hand is their own choice from then on: what the guide
+     chose, its line and its sentences for the notes, stands down. */
+  function syncDevices() {
+    const group = el('fDevice');
+    if (!group) return;
+    group.querySelectorAll('input').forEach((box) => {
+      const card = box.closest('.device-card');
+      if (card) card.classList.toggle('is-on', box.checked);
+    });
+    if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
+    syncConditionalFields();
+    syncDesignService();
+    renderGuideLine();
+  }
   function wireDevice() {
     const group = el('fDevice');
     if (!group) return;
-    group.addEventListener('change', (e) => {
-      const hit = e.target;
-      if (hit && hit.checked) {
-        group.querySelectorAll('input').forEach((box) => {
-          if (box !== hit && (hit.value === UNSURE || box.value === UNSURE)) box.checked = false;
-        });
-      }
-      group.querySelectorAll('input').forEach((box) => {
-        const card = box.closest('.device-card');
-        if (card) card.classList.toggle('is-on', box.checked);
-      });
-      if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
-      syncConditionalFields();
-      syncDesignService();
-    });
+    group.addEventListener('change', () => { guide = null; syncDevices(); });
   }
 
-  /* "I need design help" under a Not sure is the Design/CAD service asked for,
-     so it lights that chip. The chip is put back only if this question lit
+  /* "No, I need design help" in the guide is the Design/CAD service asked
+     for, so it lights that chip. The chip is put back only if the guide lit
      it: a seeker who ticked it by hand keeps it. */
   let designByPrompt = false;
   function syncDesignService() {
     const chip = el('service-design_cad');
     if (!chip) return;
-    const wants = unsureOn() && groupValue('fFile', 'fFile') === 'need_design';
+    const wants = !!(guide && guide.design);
     if (wants && !chip.checked) { chip.checked = true; designByPrompt = true; }
     else if (!wants && designByPrompt) { chip.checked = false; designByPrompt = false; }
     const lab = chip.closest('.pick');
     if (lab) lab.classList.toggle('is-on', chip.checked);
+  }
+
+  /* ── the guide ─────────────────────────────────────────────────────────
+     A small window over the form (the site's own overlay and modal). It
+     reads as a short conversation: the guide's question, the seeker's
+     answer, the next question, and at the end what fits and why, with one
+     button that ticks it. Closing it early changes nothing on the form. */
+  function guideOverlay() {
+    let ov = el('npGuideOverlay');
+    if (ov) return ov;
+    ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.id = 'npGuideOverlay';
+    ov.innerHTML = '<div class="modal np-guide" role="dialog" aria-modal="true" aria-labelledby="npGuideTitle">' +
+      '<button class="close" type="button" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
+      '<div class="np-guide__head"><span class="guide-mark guide-mark--sm" aria-hidden="true">?</span>' +
+      '<div><h2 id="npGuideTitle">Not sure which?</h2>' +
+      '<p>A few quick questions and we work it out. Your answers go in your request\'s notes.</p></div></div>' +
+      '<div class="np-guide__log" id="npGuideLog" role="log" aria-live="polite" tabindex="-1"></div>' +
+      '<div class="np-guide__foot" id="npGuideFoot"></div></div>';
+    ov.addEventListener('click', (e) => {
+      const hit = e.target;
+      if (hit === ov || (hit.closest && hit.closest('.close'))) { if (window.closeAll) closeAll(); return; }
+      const btn = hit.closest && hit.closest('button[data-guide]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-guide');
+      if (act === 'answer') {
+        guideGiven[btn.getAttribute('data-step')] = btn.getAttribute('data-value');
+        renderGuide(true);
+      } else if (act === 'back') {
+        const asked = guideSteps(guideGiven).filter((k) => guideGiven[k] != null);
+        const last = asked[asked.length - 1];
+        if (last) delete guideGiven[last];
+        if (last === 'today') guideGiven = {};
+        renderGuide(true);
+      } else if (act === 'again') {
+        guideGiven = {};
+        renderGuide(true);
+      } else if (act === 'use') {
+        useGuide();
+      }
+    });
+    document.body.appendChild(ov);
+    return ov;
+  }
+  function guideBubble(who, text) {
+    return '<p class="np-guide__msg np-guide__msg--' + who + '">' +
+      '<span class="np-guide__who">' + (who === 'bot' ? 'Guide: ' : 'You: ') + '</span>' + esc(text) + '</p>';
+  }
+  /* The conversation so far sits in a box of its own that scrolls, newest at
+     the bottom as in any chat; the answers to press, or the result's
+     buttons, sit under it and are always in view. */
+  function renderGuide(moveFocus) {
+    const log = el('npGuideLog');
+    const foot = el('npGuideFoot');
+    if (!log || !foot) return;
+    const steps = guideSteps(guideGiven);
+    const out = [];
+    let open = null;
+    for (const key of steps) {
+      out.push(guideBubble('bot', GUIDE[key].ask()));
+      const got = guideAnswer(key, guideGiven[key]);
+      if (!got) { open = key; break; }
+      out.push(guideBubble('me', got.label));
+    }
+    const answered = steps.filter((k) => guideAnswer(k, guideGiven[k])).length;
+    const back = answered
+      ? '<button type="button" class="device-other np-guide__back" data-guide="back">Change my last answer</button>' : '';
+    if (open) {
+      foot.innerHTML = '<div class="np-guide__answers" role="group" aria-label="Your answer">' +
+        GUIDE[open].answers.map((a) => '<button type="button" class="np-guide__answer" data-guide="answer" data-step="' +
+          esc(open) + '" data-value="' + esc(a.value) + '">' + esc(a.label) + '</button>').join('') + '</div>' + back;
+    } else {
+      const res = guideResult(guideGiven);
+      const title = typesTitle(res.types);
+      const pics = DEVICES.filter((d) => res.types.indexOf(d.type) !== -1).map((d) => devicePic(d.img[0])).join('');
+      out.push('<div class="np-guide__result" id="npGuideResult">' +
+        '<span class="np-guide__pics' + (res.types.length > 1 ? ' np-guide__pics--two' : '') + '">' + pics + '</span>' +
+        '<span class="np-guide__label">We search for</span>' +
+        '<b class="np-guide__pick">' + esc(title) + '</b>' +
+        '<span class="np-guide__why">' + esc(res.why) + '</span>' +
+        (res.design ? '<span class="np-guide__extra"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
+          'Design help goes on your request too.</span>' : '') +
+        '</div>');
+      foot.innerHTML = '<div class="np-guide__actions"><button type="button" class="btn btn-primary" id="npGuideUse" data-guide="use">' +
+        esc(res.types.length > 1 ? 'Use both' : 'Use ' + title.toLowerCase()) + '</button>' +
+        '<button type="button" class="device-other" data-guide="again">Start again</button></div>' + back;
+    }
+    log.innerHTML = out.join('');
+    log.scrollTop = log.scrollHeight;
+    if (moveFocus) {
+      const next = foot.querySelector('.np-guide__answer, #npGuideUse');
+      if (next) next.focus({ preventScroll: true });
+    }
+  }
+  function openGuide() {
+    guideOverlay();
+    guideGiven = {};
+    renderGuide(false);
+    if (window.openOverlay) openOverlay('npGuideOverlay');
+    const first = document.querySelector('#npGuideFoot .np-guide__answer');
+    if (first) first.focus({ preventScroll: true });
+  }
+  /* The seeker takes what the guide chose: the box or boxes are ticked as if
+     pressed, the line under them says why, and the window shuts. */
+  function useGuide() {
+    const res = guideResult(guideGiven);
+    if (!res) return;
+    ['rigid', 'soft'].forEach((t) => {
+      const box = el('fDevice-' + t);
+      if (box) box.checked = res.types.indexOf(t) !== -1;
+    });
+    guide = res;
+    syncDevices();
+    if (window.closeAll) closeAll();
+    const err = el('findErr');
+    if (err) err.style.display = 'none';
+  }
+  function renderGuideLine() {
+    const line = el('fGuideLine');
+    if (!line) return;
+    if (!guide) { line.hidden = true; line.innerHTML = ''; return; }
+    line.hidden = false;
+    line.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
+      '<span><b>Chosen with the guide: ' + esc(typesTitle(guide.types).toLowerCase()) + '.</b> ' + esc(guide.why) + '</span>';
   }
 
   /* The desk route for a device the hubs do not list yet. Nothing is searched,
@@ -569,9 +729,6 @@
       recurring ? 'Lead time per batch (days)' : 'Lead time (days)';
     if (el('fNeededByLabel')) el('fNeededByLabel').textContent =
       recurring ? 'First batch needed by' : 'Needed by';
-    const unsure = unsureOn();
-    if (el('fFileField')) el('fFileField').hidden = !unsure;
-    if (el('fTodayField')) el('fTodayField').hidden = !unsure;
   }
 
   function showFindError(message, focusId) {
@@ -653,14 +810,7 @@
        a question on screen is read: a batch typed and then switched back to
        one off is not sent. */
     const answers = [];
-    if (unsureOn()) {
-      answers.push('We are not sure whether we need a rigid shell or a soft insole.');
-      const today = todayChoice();
-      if (today) answers.push(today.note);
-      const file = groupValue('fFile', 'fFile');
-      if (file === 'have_file') answers.push('We have a file ready to ' + makeVerb() + '.');
-      if (file === 'need_design') answers.push('We need design help.');
-    }
+    if (guide) guide.notes.forEach((line) => answers.push(line));
     if (cadence === 'recurring') {
       const batch = wholeNumber(val('fBatch'));
       if (batch !== null && (!Number.isFinite(batch) || batch < 1)) {
