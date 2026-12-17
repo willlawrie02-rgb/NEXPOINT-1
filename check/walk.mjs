@@ -2637,7 +2637,7 @@ async function walkFindDevice() {
       has(await page.textContent(".flow-step .hint"),
         `Choose what you need made. If you know the material or process you want, add it; if not, leave them blank and we will match you on the type. Nothing goes to any ${site} until you pick one.`, "the panel hint");
       return has(await page.textContent("#step2 .hint"),
-        "Ranked in order: the material you named, then whether it can ship in time, then how near it is. The three that fit best are named. Pick one.", "the results hint");
+        "Ranked in order: the material you named, then how near it is, then whether it can ship in time. The three that fit best are named. Pick one.", "the results hint");
     });
     await step(`${hub}: the boxes are smaller than the two were: three in a row, no wider than 720 pixels in all`, async () => {
       const m = await page.evaluate(() => {
