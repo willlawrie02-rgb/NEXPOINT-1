@@ -2306,7 +2306,6 @@ async function walkFindMap() {
   await step("A first search opens the Seeker Agreement: no search, no card, before the tick", async () => {
     has(await page.textContent("#findSubmit"), "Find the sites that fit", "the button");
     await page.click(deviceBox("rigid"));
-    await openMoreDetail(page);
     await page.fill("#fMaterial", "PA12"); await page.press("#fMaterial", "Enter");
     await page.fill("#fQuantity", "200");
     await page.fill("#fMaxLead", "10");
@@ -2519,7 +2518,7 @@ async function walkFindMap() {
 }
 
 /* The easier search (Will, 17 December 2026): three questions up front with
-   the rest behind "Add more detail", the place read from the account, the
+   the optional ones on show under "More detail", the place read from the account, the
    ask in a strip above the results with Edit and an order for the three
    cards, a close material named as close, and "Email me when one joins"
    when the worker says nobody fits the ask in full. */
@@ -2568,18 +2567,21 @@ async function walkFindEasier() {
   await page.waitForSelector("body[data-np-open]");
   await page.waitForSelector("#findForm");
 
-  await step("three numbered questions come first, and the optional ones are tucked behind Add more detail", async () => {
+  await step("three numbered questions come first, and the optional ones follow on show, with no button to open them", async () => {
     eq(await page.$$eval("#findForm .find-n", (els) => els.map((e) => e.textContent)), ["1", "2", "3"], "the numbers");
     eq(await page.$$eval("#findForm .find-n", (els) => els.map((e) => e.parentElement.id)),
       ["fDeviceLabel", "fCadenceLabel", "fLeadModeLabel"], "what, how many, by when");
-    eq(await page.$eval("#findMore", (m) => m.hidden), true, "the extra detail starts shut");
+    eq(await page.$eval("#findMore", (m) => m.hidden), false, "the extra detail is not hidden (Will, 17 December 2026)");
     eq(await page.$eval("#findMore", (m) => ["fMaterial", "fProcess", "fBatch", "fBatchEvery", "fServices", "fNotes"].every((id) => !!m.querySelector("#" + id))),
-      true, "material, process, batch, services and notes are the ones tucked away");
-    for (const id of ["fMaterial", "fProcess", "fNotes"]) eq(await page.isVisible("#" + id), false, `${id} on screen before the press`);
-    eq(await page.getAttribute("#findMoreToggle", "aria-expanded"), "false", "the button says shut");
-    eq((await page.textContent("#findMoreToggle")).replace("add_circle", "").trim(), "Add more detail", "the button's words");
-    has(await page.textContent(".find-more-bar .np-hint"), "Material, process, services and notes. All optional.", "what is inside");
-    has(await page.textContent(".flow-step .hint"), "Three things: what you need made, how many, and by when.", "the panel hint");
+      true, "material, process, batch, services and notes are the optional ones");
+    for (const id of ["fMaterial", "fProcess", "fServices", "fNotes"]) eq(await page.isVisible("#" + id), true, `${id} on screen as the page opens`);
+    eq(await page.locator("#findMoreToggle, .find-more-toggle").count(), 0, "no button opens or shuts them");
+    eq((await page.textContent("#findMoreTitle")).trim(), "More detail", "the heading over them");
+    eq(await page.getAttribute("#findMore", "aria-labelledby"), "findMoreTitle", "the group is named by its heading");
+    has(await page.textContent(".find-more-bar .np-hint"), "Material, process, services and notes. All optional.", "what they are");
+    eq(await page.$eval("#findMoreTitle", (t) => !!(t.compareDocumentPosition(document.getElementById("fLeadModeLabel")) & Node.DOCUMENT_POSITION_PRECEDING)),
+      true, "they come after the three numbered questions");
+    has(await page.textContent(".flow-step .hint"), "Three things: what you need made, how many, and by when. The rest is optional.", "the panel hint");
     await snap("1-form");
   });
   await step("the place comes from the account as one line, and Change brings the two boxes back", async () => {
@@ -2587,29 +2589,22 @@ async function walkFindEasier() {
     eq(await page.$$eval("#fTownField, #fCountryField", (els) => els.map((e) => e.hidden)), [true, true], "the two boxes are hidden");
     eq([await page.inputValue("#fTown"), await page.inputValue("#fCountry")], ["Leeds", "United Kingdom"], "and still filled in");
   });
-  await step("Add more detail opens on a press and lands on the material; shut again, what was typed still counts", async () => {
-    await page.click("#findMoreToggle");
-    eq(await page.$eval("#findMore", (m) => m.hidden), false, "open");
-    eq(await page.getAttribute("#findMoreToggle", "aria-expanded"), "true", "the button says open");
-    has(await page.textContent("#findMoreToggle"), "Hide the extra detail", "the button's words once open");
-    eq(await activeId(), "fMaterial", "the cursor lands on the material");
+  await step("a material is typed straight into the form, and the search carries it with the three answers", async () => {
     await page.fill("#fMaterial", "PA12 Tough"); await page.press("#fMaterial", "Enter");
     has(await page.textContent(".ta:has(#fMaterial) .ta-chips"), "PA12 Tough", "the chip");
-    await page.click("#findMoreToggle");
-    eq(await page.$eval("#findMore", (m) => m.hidden), true, "shut again");
     await page.click(deviceBox("rigid"));
     await page.fill("#fQuantity", "50");
     await page.fill("#fMaxLead", "7");
     await search();
     const body = searches().at(-1).body;
     eq([body.device_type, body.materials, body.quantity, body.max_lead_time_days, body.town, body.country],
-      ["rigid", ["pa12_tough"], 50, 7, "Leeds", "United Kingdom"], "the search carries the tucked-away material and the account's place");
+      ["rigid", ["pa12_tough"], 50, 7, "Leeds", "United Kingdom"], "the search carries the material and the account's place");
   });
   await step("the strip above the results says the ask back, in the seeker's words", async () => {
     eq(await page.$$eval("#askStrip .ask-chip", (els) => els.map((e) => e.lastChild.textContent)),
       ["Rigid shell", "PA12 Tough", "50 pairs, one off", "Within 7 days", "Leeds, United Kingdom"], "the chips");
     eq(await page.$$eval("#askStrip .ask-strip__label", (els) => els.map((e) => e.textContent)), ["You asked for", "Show first"], "the two labels");
-    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Ships soonest", "Most capacity"], "the orders offered");
+    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Ships soonest"], "the orders offered: no Most capacity (Will, 17 December 2026)");
     eq(await pressed(), ["Best fit"], "the order it opens in");
     await snap("2-results");
   });
@@ -2631,8 +2626,7 @@ async function walkFindEasier() {
     eq(await page.isChecked("#pick-listing-b"), true, "the pick survives the new order");
     await page.click('#askStrip [data-sort="near"]');
     eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "nearest: a tie keeps its rank");
-    await page.click('#askStrip [data-sort="cap"]');
-    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "most capacity: all equal, so the rank stands");
+    eq(await page.locator('#askStrip [data-sort="cap"]').count(), 0, "no order by capacity");
     await page.click('#askStrip [data-sort="fit"]');
     eq(await pressed(), ["Best fit"], "back to best fit");
     eq(await page.locator('#capGrid [data-card="listing-d"]').count(), 0, "the fourth site gets no card in any order");
@@ -2732,7 +2726,7 @@ async function walkFindEasier() {
     eq([await page.isChecked("#fDevice-soft"), await page.isChecked("#fDevice-rigid")], [true, false], "the boxes");
     eq([await page.isChecked("#fCadence-recurring"), await page.inputValue("#fQuantity"), await page.inputValue("#fMaxLead")], [true, "40", "7"], "recurring, how many and the lead time");
     has(await page.textContent(".ta:has(#fMaterial) .ta-chips"), "TPU", "the material");
-    eq(await page.$eval("#findMore", (m) => m.hidden), false, "the detail is open, as it holds the material");
+    eq(await page.isVisible("#fMaterial"), true, "the material box is on show");
     has(await page.textContent("#fPlaceLine"), "Distance measured from Bristol, United Kingdom", "the place it was searched from");
     has(await page.textContent("#findAgain"), "This is the request you asked us to watch. We are running it again now.", "the note");
     const body = searches().at(-1).body;
@@ -2764,16 +2758,10 @@ async function walkFindEasier() {
    stub answers nothing, so this runs on vocab.js's seed. A box is clicked on
    its picture, as a person does: the radio itself is one invisible pixel. */
 function deviceBox(type) { return `.device-card:has(#fDevice-${type})`; }
-/* The optional questions sit behind "Add more detail" (17 December 2026). A
-   check that types in one opens it first, as a person would. */
-async function openMoreDetail(page) {
-  if (await page.$eval("#findMore", (m) => m.hidden)) await page.click("#findMoreToggle");
-}
 async function openFindForm(page, url) {
   await page.goto(url);
   await page.waitForSelector("body[data-np-open]");
   await page.waitForSelector("#findForm");
-  await openMoreDetail(page);
   await page.fill("#fQuantity", "200");
 }
 /* What the material field offers right now. The wait lets a blur's delayed
@@ -10285,7 +10273,6 @@ async function walkPlan106() {
     });
     await step("each of the three results shows its company's logo beside its name, or its initials, and never a broken picture (D14)", async () => {
       await page.click(deviceBox("rigid"));
-      await openMoreDetail(page);
       await page.fill("#fNotes", "Boxed per patient.");
       await page.click("#findSubmit");
       await page.waitForSelector("#step2:not([hidden]) #capGrid .cap");

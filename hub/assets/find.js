@@ -269,8 +269,9 @@
     /* Three questions up front (Will, 17 December 2026): what, how many, by
        when. The place is asked for only when the account does not already
        know it; otherwise one line says where the search measures from, with
-       a Change beside it. Everything optional sits behind "Add more detail",
-       and is read whether that is open or not. */
+       a Change beside it. Everything optional follows under its own small
+       heading, on show (Will, 17 December 2026: a lab knows its material and
+       its batch size, so those questions are not tucked away). */
     const placeKnown = !!(town && country);
     const n = (i) => '<span class="find-n" aria-hidden="true">' + i + '</span>';
 
@@ -346,12 +347,10 @@
         '<input id="fCountry" placeholder="Start typing"></div>' +
 
         '<div class="find-more-bar">' +
-        '<button type="button" class="find-more-toggle" id="findMoreToggle" aria-expanded="false" aria-controls="findMore">' +
-        '<span class="material-symbols-outlined" aria-hidden="true">add_circle</span>' +
-        '<span id="findMoreWords">Add more detail</span></button>' +
+        '<span class="find-more-title" id="findMoreTitle">More detail</span>' +
         '<span class="np-hint">Material, process, services and notes. All optional.</span></div>' +
 
-        '<div class="form-grid find-more" id="findMore" hidden>' +
+        '<div class="form-grid find-more" id="findMore" role="group" aria-labelledby="findMoreTitle">' +
 
           '<div class="field full"><label for="fMaterial">Material (optional)</label>' +
           '<input id="fMaterial" placeholder="Select from the list or type your own">' +
@@ -421,7 +420,6 @@
     el('fCadence').addEventListener('change', syncConditionalFields);
     el('fLeadMode').addEventListener('change', syncConditionalFields);
     el('fDeviceOther').addEventListener('click', tellTheDeskOther);
-    el('findMoreToggle').addEventListener('click', () => openMore(el('findMore').hidden, true));
     el('fPlaceChange').addEventListener('click', () => showPlaceFields(true));
     el('findForm').addEventListener('submit', onSearch);
     /* Words typed in the material box and not yet entered become a chip when
@@ -430,19 +428,6 @@
        press would land on nothing. A press that does not take the focus
        leaves the box alone until the search itself settles it (buildSpec). */
     el('findSubmit').addEventListener('mousedown', (e) => e.preventDefault());
-  }
-
-  /* "Add more detail": the optional questions, open or shut. What is typed
-     in them counts either way, and the strip above the results says so. */
-  function openMore(open, focusFirst) {
-    const more = el('findMore');
-    const toggle = el('findMoreToggle');
-    if (!more || !toggle) return;
-    more.hidden = !open;
-    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    const words = el('findMoreWords');
-    if (words) words.textContent = open ? 'Hide the extra detail' : 'Add more detail';
-    if (open && focusFirst && el('fMaterial')) el('fMaterial').focus();
   }
 
   /* The place the search measures from: the two boxes, or the one line that
@@ -596,8 +581,6 @@
     let node = focusId ? el(focusId) : null;
     if (node && typeof node.focus !== 'function') node = node.querySelector('input, button, select, textarea');
     if (node && node.tagName === 'DIV') node = node.querySelector('input, button, select, textarea') || node;
-    /* A field tucked away is brought out before it is pointed at. */
-    if (node && node.closest && node.closest('#findMore') && el('findMore').hidden) openMore(true, false);
     if (focusId === 'fTown' || focusId === 'fCountry') showPlaceFields(false);
     /* The message sits beside the field it is about, so the scroll to that
        field brings the words on screen too; with no field it stays by the button. */
@@ -1033,20 +1016,16 @@
   /* "Ships soonest", not "Fastest": it orders by the site's own lead time to
      shipping, the only time the hub knows (Will, 17 December 2026: no
      shipping time guessed from where a site is). */
-  const SORTS = [['fit', 'Best fit'], ['near', 'Nearest'], ['fast', 'Ships soonest'], ['cap', 'Most capacity']];
-  function capacityOf(card) {
-    return (card.machines || []).reduce((sum, m) => {
-      const c = m.monthly_capacity == null ? NaN : Number(m.monthly_capacity);
-      return sum + (isFinite(c) ? c : 0);
-    }, 0);
-  }
+  /* No "Most capacity" (Will, 17 December 2026): the search has already left
+     out the sites that cannot make the quantity, so more than enough is not
+     something a seeker picks by. */
+  const SORTS = [['fit', 'Best fit'], ['near', 'Nearest'], ['fast', 'Ships soonest']];
   function sortedMatches() {
     const list = visibleMatches();
     const num = (v) => (v == null || !isFinite(Number(v)) ? Infinity : Number(v));
     const by = {
       near: (a, b) => num(a.card.distance_km) - num(b.card.distance_km),
       fast: (a, b) => num(a.card.min_lead_time_days) - num(b.card.min_lead_time_days),
-      cap: (a, b) => capacityOf(b.card) - capacityOf(a.card),
     }[sortMode];
     return by ? list.sort((a, b) => by(a, b) || a.position - b.position) : list;
   }
@@ -1822,7 +1801,6 @@
     if (el('fPlaceWords')) el('fPlaceWords').textContent = [ask.town, ask.country].filter(Boolean).join(', ');
     const services = Array.isArray(ask.services) ? ask.services : [];
     services.forEach((t) => setBox('service-' + t, true));
-    if (materials.length || ask.process || services.length) openMore(true, false);
     syncConditionalFields();
   }
   async function searchAgain(id) {

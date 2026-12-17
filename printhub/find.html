@@ -129,18 +129,15 @@
   .cap__why li.cap__why-ok .material-symbols-outlined{color:var(--green-deep)}
   .cap__why li.cap__why-ok,.cap__why li.cap__why-late{color:#0E1626}
   .cap__why li.cap__why-late .material-symbols-outlined{color:#8A5300}
-  /* the shorter form (17 Dec 2026): three numbered questions up front, the rest behind Add more detail (page-local, like the logos) */
+  /* the shorter form (17 Dec 2026): three numbered questions up front, the optional ones under their own small heading, on show (page-local, like the logos) */
   .find-n{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--blue);color:#FFFFFF;font:700 11px/1 var(--font-body);letter-spacing:0;vertical-align:middle}
   .find-place{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:400 14px/1.4 var(--font-body);color:var(--on-surface-var)}
   .find-place .material-symbols-outlined{font-size:18px;line-height:1;color:var(--blue)}
   .find-place b{font-weight:600;color:var(--on-surface)}
   .find-more{grid-column:1/-1}
-  .find-more-bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding-top:6px;border-top:1px solid var(--border)}
+  .find-more-bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding-top:18px;border-top:1px solid var(--border)}
   .find-more-bar .np-hint{margin:0}
-  .find-more-toggle{appearance:none;display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:8px 0;font:600 14px/1 var(--font-body);color:var(--blue);cursor:pointer}
-  .find-more-toggle .material-symbols-outlined{font-size:20px;line-height:1;transition:transform var(--dur) var(--ease)}
-  .find-more-toggle[aria-expanded="true"] .material-symbols-outlined{transform:rotate(45deg)}
-  .find-more-toggle:focus-visible{outline:2px solid var(--blue-bright);outline-offset:3px;border-radius:4px}
+  .find-more-title{font:700 15px/1.2 var(--font-display);color:var(--on-surface)}
   .find-again{margin:0 0 16px;padding:10px 14px;border-radius:var(--radius-xl);background:rgba(0,92,200,.08);font:500 14px/1.45 var(--font-body);color:var(--on-surface)}
   /* the request above the results, and the order the three cards stand in */
   .ask-strip{display:grid;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--surface);border:1px solid var(--border-card);border-radius:var(--radius-xl)}
@@ -161,7 +158,7 @@
   .alert-ask.is-done{border-color:rgba(139,197,63,.6);background:rgba(139,197,63,.10)}
   .alert-ask.is-done>.material-symbols-outlined{color:var(--green-deep)}
   /* an author display: rule beats the browser's own [hidden], so each of these says it again */
-  .find-more[hidden],.find-place[hidden],.find-again[hidden],.ask-strip[hidden],.alert-ask[hidden]{display:none}
+  .find-place[hidden],.find-again[hidden],.ask-strip[hidden],.alert-ask[hidden]{display:none}
   .cap__why li.cap__why-close{color:#0E1626}
   /* passed the filters, short of the ask on the material or the time: the quiet sibling of Fits your request */
   .badge-close{display:inline-flex;align-items:center;font:600 10px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--blue);background:rgba(0,92,200,.08);border:1px solid rgba(0,92,200,.24);border-radius:9999px;padding:5px 10px;white-space:nowrap}
@@ -221,7 +218,7 @@ named once the Seeker Agreement is accepted, plan 078), and one pick (plan
       <!-- 01 - the ask -->
       <div class="flow-step">
         <h2>What do you need?</h2>
-        <p class="hint">Three things: what you need made, how many, and by when.</p>
+        <p class="hint">Three things: what you need made, how many, and by when. The rest is optional.</p>
         <div class="panel">
           <div id="findMount"><p class="body">Loading…</p></div>
         </div>
