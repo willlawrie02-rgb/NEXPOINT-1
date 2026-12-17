@@ -1000,17 +1000,15 @@
        carries only what the numbers say. When nothing met the ask, the
        count is the size of the pool, not a claim that any of them fit:
        #noMatch says what these actually are. */
-    /* When a time was asked for and not every named site is likely to make
-       it, the line says how many are (Will, 17 December 2026): a site
-       half the world away can be named, and should not read as a sure fit. */
+    /* When a time was asked for and not every named site can ship in it,
+       the line says how many can (Will, 17 December 2026). */
     const asked = askedTimeWords();
     const named = visibleMatches();
     const inTime = named.filter((m) => m.card.meets_lead_time !== false).length;
     const timing = !noMatch && asked && named.length && inTime < named.length
       ? (inTime === 0
-        ? 'None of these is likely to reach you ' + asked + '. '
-        : 'Only ' + words(inTime) + ' of these ' + (inTime === 1 ? 'is' : 'are') +
-          ' likely to reach you ' + asked + '. ')
+        ? 'None of these can ship ' + asked + '. '
+        : 'Only ' + words(inTime) + ' of these can ship ' + asked + '. ')
       : '';
     box.textContent = (noMatch
       ? 'Nothing fits your ask exactly. These are the closest fits we have, wherever they are; the three best are named. '
@@ -1190,9 +1188,9 @@
      a fixed order (the material named, then in time, then how near), and the
      card says each in a line of its own. "Shipped to you in N days" is the
      site's own lead time, which the listing form asks for as the time to
-     shipping. The worker also adds a rough shipping time to say whether the
-     order can reach the seeker in time; when it likely cannot, a stamp of its
-     own says so. A field the worker does not send shows nothing. */
+     shipping; nothing is guessed from where the site is (Will, 17 December
+     2026). When it is longer than the time asked for, a stamp of its own
+     says so. A field the worker does not send shows nothing. */
   function whyHtml(card) {
     const why = [];
     const made = labelsFor(vocab && vocab.materials, card.materials_matched || []);
@@ -1204,7 +1202,7 @@
       why.push(['local_shipping', asked && !late ? 'ok' : '',
         'Shipped to you in ' + lead + (lead === 1 ? ' day' : ' days')]);
     }
-    if (late) why.push(['hourglass_top', 'late', 'Not likely to reach you ' + asked]);
+    if (late) why.push(['hourglass_top', 'late', 'Can\'t ship ' + asked]);
     if (card.distance_km != null && isFinite(Number(card.distance_km))) {
       why.push(['my_location', '', '~' + Number(card.distance_km).toLocaleString('en-GB') + ' km away']);
     }
