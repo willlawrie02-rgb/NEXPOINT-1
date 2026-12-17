@@ -168,7 +168,6 @@
   let sending = false;
   let step3Shell = null;       /* step 3's panel before a success card replaced it */
   let fitsInFull = null;       /* the worker's word on whether any site fits in full; null from an older worker */
-  let sortMode = 'fit';        /* the order the three cards stand in on the page: fit (their rank), near, fast or cap */
   let alertState = null;       /* the "email me" box: null, { email, until } once asked, or { error } */
   let alertBusy = false;
 
@@ -909,7 +908,6 @@
     shortlistIds = shortlistOf(matches).map((c) => String(c.listing_id));
     noMatch = !!d.no_match;
     fitsInFull = typeof d.fits_in_full === 'boolean' ? d.fits_in_full : null;
-    sortMode = 'fit';
     alertState = null;
     seekerPoint = d.seeker_point || null;
     picks = [];
@@ -1009,30 +1007,15 @@
     return (window.CSS && CSS.escape) ? CSS.escape(String(v)) : String(v).replace(/["\\]/g, '\\$&');
   }
 
-  /* The three cards in the order the seeker asked to see them. "Best fit"
-     is the worker's own rank. The others only reorder the three the worker
-     named: nobody else is named by pressing one, and each card keeps the
-     number of its rank, which is the number on its pin. */
-  /* "Ships soonest", not "Fastest": it orders by the site's own lead time to
-     shipping, the only time the hub knows (Will, 17 December 2026: no
-     shipping time guessed from where a site is). */
-  /* No "Most capacity" (Will, 17 December 2026): the search has already left
-     out the sites that cannot make the quantity, so more than enough is not
-     something a seeker picks by. */
-  const SORTS = [['fit', 'Best fit'], ['near', 'Nearest'], ['fast', 'Ships soonest']];
-  function sortedMatches() {
-    const list = visibleMatches();
-    const num = (v) => (v == null || !isFinite(Number(v)) ? Infinity : Number(v));
-    const by = {
-      near: (a, b) => num(a.card.distance_km) - num(b.card.distance_km),
-      fast: (a, b) => num(a.card.min_lead_time_days) - num(b.card.min_lead_time_days),
-    }[sortMode];
-    return by ? list.sort((a, b) => by(a, b) || a.position - b.position) : list;
-  }
+  /* No "Show first" (Will, 17 December 2026, after trying the draft): the
+     three cards stand in the worker's own order, best fit first, and nothing
+     on the page reorders them. "I think best fit is all we need": how near
+     and how soon are already on each card, and a search shows three sites
+     and no more. */
 
   /* The ask above the results, in the seeker's own words (Will, 17 December
-     2026): what was searched for, a way back to change it without starting
-     again, and the order of the cards. Every icon named here is one the
+     2026): what was searched for, and a way back to change it without
+     starting again. Every icon named here is one the
      pages' icon subset already carries (check/sweep.mjs cannot read a name
      out of an array, so it would not catch one that is not). */
   function askChips() {
@@ -1056,29 +1039,18 @@
     if (!box) return;
     const chips = askChips();
     if (!chips.length) { box.hidden = true; box.innerHTML = ''; return; }
-    const sortable = visibleMatches().length > 1;
     box.hidden = false;
     box.innerHTML =
       '<div class="ask-strip__ask"><span class="ask-strip__label">You asked for</span>' +
       chips.map((c) => '<span class="ask-chip"><span class="material-symbols-outlined" aria-hidden="true">' +
         c[0] + '</span>' + esc(c[1]) + '</span>').join('') +
-      '<button type="button" class="device-other" id="askEdit">Edit</button></div>' +
-      (sortable
-        ? '<div class="ask-strip__sort" role="group" aria-label="Order the ' + esc(siteNounPlural()) + ' by">' +
-          '<span class="ask-strip__label">Show first</span>' +
-          SORTS.map((o) => '<button type="button" class="sort-chip" data-sort="' + o[0] + '" aria-pressed="' +
-            (sortMode === o[0] ? 'true' : 'false') + '">' + esc(o[1]) + '</button>').join('') + '</div>'
-        : '');
+      '<button type="button" class="device-other" id="askEdit">Edit</button></div>';
     const edit = el('askEdit');
     if (edit) edit.addEventListener('click', () => {
       scrollTo('findMount');
       const first = document.querySelector('#fDevice input');
       if (first) first.focus({ preventScroll: true });
     });
-    box.querySelectorAll('.sort-chip').forEach((btn) => btn.addEventListener('click', () => {
-      sortMode = btn.getAttribute('data-sort');
-      renderResults();
-    }));
   }
 
   /* "Email me when one joins" (Will, 17 December 2026): offered when the
@@ -1154,7 +1126,7 @@
     renderAlert();
     const grid = el('capGrid');
     if (grid) {
-      grid.innerHTML = sortedMatches().map((m) => cardHtml(m.card, m.position, isBest(m.card.listing_id))).join('');
+      grid.innerHTML = visibleMatches().map((m) => cardHtml(m.card, m.position, isBest(m.card.listing_id))).join('');
       wireLogos(grid);
       grid.querySelectorAll('input[data-pick]').forEach((box) => {
         /* a re-render keeps the pick */

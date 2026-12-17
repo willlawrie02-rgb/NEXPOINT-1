@@ -141,14 +141,10 @@
   .find-again{margin:0 0 16px;padding:10px 14px;border-radius:var(--radius-xl);background:rgba(0,92,200,.08);font:500 14px/1.45 var(--font-body);color:var(--on-surface)}
   /* the request above the results, and the order the three cards stand in */
   .ask-strip{display:grid;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--surface);border:1px solid var(--border-card);border-radius:var(--radius-xl)}
-  .ask-strip__ask,.ask-strip__sort{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .ask-strip__ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .ask-strip__label{font:600 11px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--outline);margin-right:2px}
   .ask-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:rgba(0,92,200,.08);font:600 13px/1.25 var(--font-body);color:var(--on-surface)}
   .ask-chip .material-symbols-outlined{font-size:16px;line-height:1;color:var(--blue)}
-  .sort-chip{appearance:none;font:600 13px/1 var(--font-body);color:var(--on-surface);background:var(--surface);border:1px solid var(--border-card);border-radius:9999px;padding:8px 14px;cursor:pointer;transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease),color var(--dur) var(--ease)}
-  .sort-chip:hover{border-color:var(--blue)}
-  .sort-chip[aria-pressed="true"]{background:rgba(0,92,200,.10);border-color:var(--blue);color:var(--blue)}
-  .sort-chip:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px}
   /* email me when one that fits joins */
   .alert-ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:0 0 20px;padding:14px 16px;border:1px solid rgba(0,92,200,.28);border-radius:var(--radius-xl);background:rgba(0,92,200,.05)}
   .alert-ask>.material-symbols-outlined{flex:0 0 auto;font-size:24px;line-height:1;color:var(--blue)}

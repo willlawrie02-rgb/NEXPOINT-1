@@ -2550,7 +2550,6 @@ async function walkFindEasier() {
   const { context, page, errors } = await visit(world);
   const activeId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
   const names = () => page.$$eval("#capGrid .cap h3", (els) => els.map((e) => e.textContent.trim()));
-  const pressed = () => page.$$eval('#askStrip .sort-chip[aria-pressed="true"]', (els) => els.map((e) => e.textContent.trim()));
   const searches = () => apiCalls(world, "POST /listings/search");
   const search = async () => {
     const before = searches().length;
@@ -2603,9 +2602,8 @@ async function walkFindEasier() {
   await step("the strip above the results says the ask back, in the seeker's words", async () => {
     eq(await page.$$eval("#askStrip .ask-chip", (els) => els.map((e) => e.lastChild.textContent)),
       ["Rigid shell", "PA12 Tough", "50 pairs, one off", "Within 7 days", "Leeds, United Kingdom"], "the chips");
-    eq(await page.$$eval("#askStrip .ask-strip__label", (els) => els.map((e) => e.textContent)), ["You asked for", "Show first"], "the two labels");
-    eq(await page.$$eval("#askStrip .sort-chip", (els) => els.map((e) => e.textContent)), ["Best fit", "Nearest", "Ships soonest"], "the orders offered: no Most capacity (Will, 17 December 2026)");
-    eq(await pressed(), ["Best fit"], "the order it opens in");
+    eq(await page.$$eval("#askStrip .ask-strip__label", (els) => els.map((e) => e.textContent)), ["You asked for"], "the one label");
+    eq(await page.locator("#askStrip button").count(), 1, "one button on the strip: Edit");
     await snap("2-results");
   });
   await step("a close material is named as close, on the site that makes it, and never as the material asked for", async () => {
@@ -2617,21 +2615,16 @@ async function walkFindEasier() {
     const all = await page.textContent("#capGrid");
     if (/Makes PA12 Tough/.test(all)) throw new Error("a card says it makes the material asked for");
   });
-  await step("Show first reorders the three cards, names nobody new, searches nothing and keeps the pick", async () => {
+  // No "Show first" (Will, 17 December 2026): "I think best fit is all we
+  // need". The three stand in the worker's order and nothing reorders them.
+  await step("the three cards stand in the worker's order, best fit first, and nothing on the page reorders them", async () => {
     eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "best fit");
     await page.click('#capGrid [data-card="listing-b"] .cap__tick');
-    await page.click('#askStrip [data-sort="fast"]');
-    eq(await names(), ["Acme Orthotics", "Charlie Print", "Bravo Labs"], "ships soonest: 3, 4 then 6 days");
-    eq(await pressed(), ["Ships soonest"], "the button lit");
-    eq(await page.isChecked("#pick-listing-b"), true, "the pick survives the new order");
-    await page.click('#askStrip [data-sort="near"]');
-    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "nearest: a tie keeps its rank");
-    eq(await page.locator('#askStrip [data-sort="cap"]').count(), 0, "no order by capacity");
-    await page.click('#askStrip [data-sort="fit"]');
-    eq(await pressed(), ["Best fit"], "back to best fit");
-    eq(await page.locator('#capGrid [data-card="listing-d"]').count(), 0, "the fourth site gets no card in any order");
+    eq(await page.locator("#step2 .sort-chip, #step2 [data-sort]").count(), 0, "no order buttons");
+    if (/Show first|Nearest|Ships soonest/.test(await page.textContent("#step2"))) throw new Error("the results still offer another order");
+    eq(await page.locator('#capGrid [data-card="listing-d"]').count(), 0, "the fourth site gets no card");
     eq(await page.locator("#capGrid .cap").count(), 3, "cards");
-    return eq(searches().length, 1, "searches (an order is not a search)");
+    return eq(searches().length, 1, "searches");
   });
   await step("Edit goes back to the form with everything still filled in, and the results stay", async () => {
     await page.click("#askEdit");
@@ -2654,8 +2647,6 @@ async function walkFindEasier() {
     has(done, "You can still pick one of these now.", "the cards are still good");
     eq(await page.locator("#alertAsk").count(), 0, "the button is gone");
     await snap("3-emailed");
-    await page.click('#askStrip [data-sort="fast"]');
-    return has(await page.textContent("#alertBox"), "We are watching for one.", "a new order keeps the answer");
   });
   await step("a site that fits in full, or a worker that says nothing either way, draws no box", async () => {
     world.api["POST /listings/search"] = answer({ fits_in_full: true });
@@ -2665,7 +2656,7 @@ async function walkFindEasier() {
     eq((await page.textContent("#step2 h2")).trim(), "The sites that fit", "the heading, with one that fits");
     eq(await page.$eval('#capGrid [data-card="listing-a"] .cap__why li.cap__why-ok', (li) => li.lastChild.textContent), "Makes PA12 Tough", "and its card says it makes the material");
     eq(await short("listing-a"), [], "nothing short on it");
-    eq(await pressed(), ["Best fit"], "a new search opens in best fit again");
+    eq(await names(), ["Acme Orthotics", "Bravo Labs", "Charlie Print"], "a new search stands in the worker's order");
     world.api["POST /listings/search"] = answer({});
     await search();
     eq(await stamps(), ["Fits your request", "Fits your request", "Fits your request"], "an older worker's cards are stamped as they were");
@@ -2702,7 +2693,7 @@ async function walkFindEasier() {
     const words = await page.textContent("#alertBox");
     has(words, "We can email you when a site that does joins the 3D Print Hub.", "the offer");
     if (words.includes("None of these")) throw new Error("the box speaks of cards that are not there");
-    return eq(await page.locator("#askStrip .sort-chip").count(), 0, "no order to choose with nothing to order");
+    return eq(await page.locator("#askStrip .sort-chip").count(), 0, "no order buttons");
   });
   await step("at phone width the form, the strip and the box fit the screen", async () => {
     world.api["POST /listings/search"] = answer({ fits_in_full: false });
