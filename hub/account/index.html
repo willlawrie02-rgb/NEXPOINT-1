@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- One icon subset for the whole site (check/sweep.mjs keeps it in step): a page that gains an icon adds its name here, on every page. -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add_circle,add_location_alt,arrow_back,arrow_downward,arrow_forward,arrow_outward,check,close,conveyor_belt,event_upcoming,expand_more,fact_check,factory,family_restroom,gavel,grid_view,group_off,groups,handshake,handyman,history,hourglass_top,hub,inbox,layers,local_shipping,location_on,mail,map,medical_services,menu,monitor_heart,my_location,payments,pending_actions,person,precision_manufacturing,print_disabled,progress_activity,public,receipt_long,redeem,school,science,storefront,swap_horiz,sync_alt,task_alt,travel_explore,trending_up,tune,unfold_less,unfold_more,view_in_ar,visibility,visibility_off,warehouse&display=block" rel="stylesheet">
 <link rel="stylesheet" href="../assets/portal.css?v=20261217-reasons">
 <link rel="stylesheet" href="../assets/account.css?v=20261217-reasons">
 <link rel="stylesheet" href="../assets/vendor/leaflet/leaflet.css">
@@ -215,6 +215,9 @@
   .acct-stage > .acct-wrap{position:relative;z-index:1}
   .acct-stage .acct-head h1{color:#FFFFFF}
   .acct-stage .acct-head p{color:rgba(255,255,255,.72)}
+  /* plan 111: the band grows by the tabs' row when the account has locations */
+  .acct-stage.has-locs .acct-band{height:318px}
+  @media(max-width:640px){.acct-stage.has-locs .acct-band{height:360px}}
 
   /* the introduction card */
   .intro-card{padding-top:0;overflow:hidden;scroll-margin-top:100px}
@@ -406,6 +409,10 @@ details and the account's users are on settings/ (plan 055).
   <div class="acct-head">
     <h1>Your account</h1>
     <p>Introductions, declarations and your host standing, in one place.</p>
+    <!-- Plan 111: the account's locations, one tab each, and Add a location.
+         Drawn by ../assets/locations.js only for an account with more than one
+         location or room to add one; an ordinary lab's page draws nothing here. -->
+    <div id="locTabs" hidden></div>
   </div>
 
   <a class="btn btn-primary acct-go" id="goHub" href="/"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Go to the home page</a>
@@ -449,6 +456,7 @@ details and the account's users are on settings/ (plan 055).
 <script src="../assets/site-map.js" defer></script>
 <script src="../assets/match-map.js?v=20261217-reasons" defer></script>
 <script src="../assets/portal.js?v=20261217-reasons"></script>
+<script src="../assets/locations.js?v=20261217-reasons"></script>
 <script src="../assets/vocab.js"></script>
 <script src="../assets/dashboard.js?v=20261217-reasons"></script>
 <script>

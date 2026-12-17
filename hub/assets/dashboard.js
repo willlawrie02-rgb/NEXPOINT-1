@@ -65,6 +65,15 @@
     });
   }
   function hubLabel(h) { return HUB_LABEL[h] || (h ? String(h) : ''); }
+
+  /* ── several locations on one account (plan 111) ─────────────────
+     hub/assets/locations.js, when the page loads it: the tabs above the
+     page, the chosen location (which NP.api names to the worker), and a
+     link to an offer page that carries the choice. Without the module
+     every one of these is today's page. */
+  function locs() { return window.NPLocations || null; }
+  function locationsSettled() { return locs() ? NPLocations.whenSettled() : Promise.resolve(); }
+  function linkFor(url) { return locs() && url ? NPLocations.link(url) : url; }
   function fmtDate(iso) {
     if (!iso) return '';
     var d = new Date(iso);
@@ -221,8 +230,16 @@
       onMap: site.on_map != null ? !!site.on_map : !!site.town,
       /* Plan 069: the closed shape, when the holder closed the account. */
       closed: d.closed && typeof d.closed === 'object' ? d.closed : null,
+      /* Plan 111: a person invited to one location of a group sees no
+         billing; the worker says so, and the page leaves the block out
+         rather than drawing an error. A worker from before says nothing. */
+      billingVisible: d.billing_visible !== false,
+      /* the location this page is drawn for, as GET /locations lists it */
+      loc: locs() ? NPLocations.chosen() : null,
     };
   }
+  /* "Edser Labs · UK" for a named location; the name alone otherwise. */
+  function nameShown(s) { return locs() ? NPLocations.displayName(s.name, s.loc) || s.name : s.name; }
   function isHost(s) { return s.host_print === 'approved' || s.host_mill === 'approved'; }
   /* A closed host's declarations and statements carry on for the customers
      it was introduced to (Host Agreement §14), so those two
@@ -269,10 +286,12 @@
     var html =
       '<div class="acct-id">' +
         '<span class="acct-pic" id="acctPic" data-initials="' + esc(initials(s.name)) + '">' + monogram(initials(s.name)) + '</span>' +
-        '<div class="acct-id__text"><h2>' + esc(s.name) + '</h2>' +
+        '<div class="acct-id__text"><h2>' + esc(nameShown(s)) + '</h2>' +
         '<p class="hint">Site account' + (where ? ' · ' + esc(where) : '') + '</p></div>' +
       '</div>' +
       '<a class="btn btn-outline acct-btn-sm acct-edit" href="settings/">' + (s.closed ? 'Account settings' : 'Edit account or add users') + '</a>' +
+      /* the owner of a group names each location (plan 111) */
+      (canRename(s) ? ' <button class="btn btn-outline acct-btn-sm acct-edit" type="button" data-act="loc-rename">Rename this location</button>' : '') +
       (s.closed ? '<div class="acct-badges"><span class="acct-badge">Closed ' + esc(fmtDate(s.closed.at)) + '</span></div>' : '') +
       (badges.length && !s.closed ? '<div class="acct-badges">' + badges.join('') + '</div>' : '') +
       listingNotice(s) +
@@ -309,7 +328,7 @@
       'Buyers see it with your site.', 'settings/#logo', 'Add your logo') });
     rows.push({ done: s.onMap, html: setupRow(s.onMap, 'Your site on the map',
       'Your town, with the state or province in Canada or the USA, puts your site on the hub\'s map.',
-      HUB_LISTING[hub] || 'settings/', 'Add your location') });
+      linkFor(HUB_LISTING[hub]) || 'settings/', 'Add your location') });
     if (people !== undefined) rows.push({ done: !!people, html: setupRow(!!people, 'A colleague on the account',
       'Add the person who handles orders or accounts, so nothing waits on one inbox.', 'settings/#users', 'Add a colleague') });
     var left = rows.filter(function (r) { return !r.done; }).length;
@@ -361,6 +380,15 @@
      it out and run every row of the plan's table. */
   function listingNotice(s) {
     if (s.closed || !isHost(s)) return '';
+    /* Plan 111: a location's own person sees why its listing is off, never
+       the bill; the owner has the invoice. */
+    if (s.billingVisible === false) {
+      if (s.pausedByDesk) return '<div class="acct-notice">NexPoint has paused this listing, so nobody searching the hubs can see it. Email ' +
+        HELLO + ' and we will tell you why and what happens next.</div>';
+      if (s.hiddenUnpaid) return '<div class="acct-notice">This listing is hidden from the hubs until its membership is paid. ' +
+        'Nothing has been deleted. An owner of your NexPoint account has the invoice.</div>';
+      return '';
+    }
     var inv = s.invoice && s.invoice.number && s.invoice.amount_text ? s.invoice : null;
     var bill = inv ? 'invoice ' + esc(inv.number) + ' for ' + esc(inv.amount_text) : '';
     var payPrefix = API_BASE + '/membership/pay/';
@@ -416,6 +444,7 @@
     return typeof u === 'string' && u.indexOf('https://checkout.stripe.com/') === 0 ? u : '';
   }
   function cardSetupNotice(d, justSetUp) {
+    if (d && d.billing_visible === false) return '';
     var c = d && d.card_setup && typeof d.card_setup === 'object' ? d.card_setup : null;
     var day = c ? longDay(c.paid_from) : '';
     if (!c || !day || (d.membership_invoice && typeof d.membership_invoice === 'object')) return '';
@@ -499,7 +528,7 @@
       else if (st === 'declined') text = 'Changes needed. We have emailed what to change.';
       else text = 'Not listed';
       var locked = st === 'pending' || st === 'live_pending_edit';
-      var href = HUB_LISTING[l.hub];
+      var href = linkFor(HUB_LISTING[l.hub]);
       var edit = st === 'declined' ? 'Change your listing' : 'Edit listing';
       var action = locked
         ? '<span class="acct-disabled" aria-disabled="true">Edit listing</span>'
@@ -1715,6 +1744,15 @@
     });
   }
   function renderMembership(d, s) {
+    if (!s.billingVisible) { hide('membership'); return false; }
+    /* Plan 111: a location we include at no charge has no membership of its
+       own to show, and nothing to pay. */
+    if (s.loc && s.loc.membership === 'included' && !s.closed && locs() && NPLocations.isGroup()) {
+      fill('membership', head('payments', 'Membership', 'Included at no charge.') +
+        '<p class="acct-quiet">This location is part of your membership, so there is nothing to pay for it. ' +
+        'Fees on its introductions are invoiced as usual.</p>');
+      return false;
+    }
     var m = d.membership && typeof d.membership === 'object' ? d.membership : null;
     if (!m || s.closed || (m.period !== 'monthly' && m.period !== 'annual')) { hide('membership'); return false; }
     var invoices = (Array.isArray(m.invoices) ? m.invoices : []).filter(function (v) { return v && typeof v === 'object'; });
@@ -1923,6 +1961,8 @@
     (Array.isArray(d.introductions) ? d.introductions : []).forEach(function (i) { byId[i.id] = i; });
     var go = el('goHub');
     if (go) go.hidden = !!s.closed;
+    lastSite = s;
+    drawLocations(s);
     renderProfile(d, s);
     if (s.closed) renderClosed(d, s);
     var open = renderWaiting(d, s);
@@ -1933,6 +1973,35 @@
     renderYourTerms(d, s);
     renderEducation();
     renderNav({ waiting: open > 0, membership: owed });
+  }
+
+  /* ═══════════ the locations (plan 111) ═══════════ */
+  /* The tabs sit on the band above everything, with Add a location after
+     them for the owner of a host. With one location and nothing to add,
+     nothing is drawn and the band keeps today's height. */
+  var lastSite = null;
+  function canRename(s) {
+    var L = locs();
+    return !!(L && L.isGroup() && L.current() && L.current().can_add && !s.closed);
+  }
+  function listingUrlFor(orgId) {
+    var hub = (lastSite && hostHubs(lastSite)[0]) || 'print';
+    var base = HUB_LISTING[hub] || HUB_LISTING.print;
+    return base + '?location=' + encodeURIComponent(orgId);
+  }
+  function drawLocations(s) {
+    var L = locs();
+    var box = el('locTabs');
+    if (!L || !box) return;
+    L.mountTabs(box, {
+      dark: true,
+      canAdd: isHost(s) && !s.closed,
+      onAdd: function () { gate(function () { NPLocations.openAdd({ listingUrl: listingUrlFor }); }); },
+      onDrawn: function (on) {
+        var stage = document.querySelector('.acct-stage');
+        if (stage) stage.classList.toggle('has-locs', !!on);
+      },
+    });
   }
 
   /* ═══════════ loading ═══════════ */
@@ -1999,9 +2068,16 @@
     if (!window.NPAccount || !NPAccount.user) { showSignedOut(); return; }
     var mine = ++seq;
     showLoading();
-    api('/account/summary').then(function (d) {
+    /* the summary is the chosen location's, so the choice is settled first
+       (at once for an ordinary lab, which asked for none); the list is
+       read beside it for the tabs */
+    if (locs()) NPLocations.list().then(function () { if (mine === seq && lastSite) drawLocations(lastSite); });
+    locationsSettled().then(function () { return api('/account/summary'); }).then(function (d) {
       if (mine !== seq) return;
       if (!d || d.error) {
+        /* a location the worker would not answer for: locations.js has
+           gone home, and the page loads again from there */
+        if (d && (d.error === 'location_not_yours' || d.error === 'location_invalid')) return;
         var refusal = refusalOf(d);
         if (refusal === 'removed') showRemoved();
         else if (refusal === 'closed') showClosedRefused();
@@ -2420,6 +2496,7 @@
     /* the same desk the header's Talk to the desk opens */
     if (act === 'desk') { e.preventDefault(); if (window.openIntro) openIntro('YOUR ACCOUNT', 'Talk to the desk'); return; }
     if (act === 'reopen') { reopenAccount(); return; }
+    if (act === 'loc-rename') { if (locs()) gate(function () { NPLocations.openRename(); }); return; }
     if (act === 'card-setup') { startCardSetup(btn); return; }
     if (act === 'card-change') { startCardChange(btn); return; }
     if (act === 'approved-close') { closeApproved(); return; }
@@ -2471,6 +2548,8 @@
     }, { passive: true });
     if (!window.NPAccount) { showSignedOut(); return; }
     document.addEventListener('npaccount:change', load);
+    /* another tab chosen, or a location renamed: the page is drawn again for it */
+    document.addEventListener('nplocations:change', load);
     NPAccount.ready.then(load);
   }
 

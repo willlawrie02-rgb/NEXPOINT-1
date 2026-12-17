@@ -158,6 +158,14 @@
       if (s.distance != null) bits.push('~' + s.distance + ' km');
       facts.textContent = bits.join(' · ');
       li.appendChild(facts);
+      /* plan 111: "Printed in Spain, delivered to the UK", under the lead time */
+      if (typeof s.made_in === 'string' && s.made_in) {
+        var made = document.createElement('span');
+        made.className = 'np-pop__made';
+        made.style.cssText = 'display:block;font-size:12px;line-height:1.4;color:rgba(44,52,68,.72);margin-top:2px';
+        made.textContent = s.made_in;
+        li.appendChild(made);
+      }
       if (s.best) {
         var btn = document.createElement('button');
         btn.type = 'button';
@@ -182,7 +190,7 @@
   }
 
   /* The seeker's map. opts: {el, seeker: {lat,lng}|null, sites: [{listing_id,
-     position, town, country, point, lead, distance, best}], onPick(id),
+     position, town, country, point, lead, distance, best, made_in}], onPick(id),
      onReveal(id), noun, assetBase}. Every ranked site is a pin, numbered by
      rank; a site flagged `best` (one of the three shown as cards) gets a
      filled pin, the rest are outlined (plan 055, decision 15). A click on a

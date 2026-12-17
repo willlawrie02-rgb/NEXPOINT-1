@@ -327,6 +327,11 @@ const API = {
   "GET /account/users": (w) => (w.user ? [200, { ok: true, users: w.users || [{ user_id: w.user.id, name: w.user.name,
     email: w.user.email, role: "owner", confirmed: true, joined_at: "2026-10-01T09:00:00Z", you: true }] }] : [401, { error: "sign in required" }]),
   "GET /account/invites": (w) => (w.user ? [200, { ok: true, invites: w.invites || [] }] : [401, { error: "sign in required" }]),
+  /* Plan 111: the account's locations. An ordinary account by default: its
+     own account only, nothing to add, so the pages draw no tabs. */
+  "GET /locations": (w) => (w.user ? [200, w.locations || { main: "00000000-0000-4000-8000-000000000001", can_add: false, free_left: 0,
+    locations: [{ org_id: "00000000-0000-4000-8000-000000000001", label: "Main", town: w.user.town || null, country: w.user.country || null,
+      listing_status: "none", membership: "none", unpaid: false, hidden: false, is_main: true }] }] : [401, { error: "sign in required" }]),
   /* The consultancy sign-up page (sign/): one link, kept on world.signup as
      { token, state, raised }. Accepting moves a ready link to signed, as the
      worker's /signup/accept does, refusing what it refuses; the next look
