@@ -2871,7 +2871,7 @@ async function walkFindDevice() {
         "Three things: what you need made, how many, and by when.", "the panel hint");
       has(await page.textContent("#findGateHint"), `Nothing goes to any ${site} until you pick one.`, "the promise by the button, said once");
       return has(await page.textContent("#step2 .hint"),
-        "Ranked in order: the material you named, then whether it can ship in time, then how near it is. The three that fit best are named. Pick one.", "the results hint");
+        "Ranked in order: the material you named, then how near it is, then whether it can ship in time. The three that fit best are named. Pick one.", "the results hint");
     });
     await step(`${hub}: the boxes are smaller than the two were: three in a row, no wider than 720 pixels in all`, async () => {
       const m = await page.evaluate(() => {

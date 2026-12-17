@@ -1409,7 +1409,7 @@
   }
 
   /* Why a site is where it is (Will, 17 December 2026): the worker ranks in
-     a fixed order (the material named, then in time, then how near), and the
+     a fixed order (the material named, then how near, then in time), and the
      card says each in a line of its own. "Shipped to you in N days" is the
      site's own lead time, which the listing form asks for as the time to
      shipping; nothing is guessed from where the site is (Will, 17 December
