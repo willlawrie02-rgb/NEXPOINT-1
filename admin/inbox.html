@@ -280,17 +280,29 @@ async function load(){
    company is a new row and comes back by itself. A company with a Desk
    conversation already waiting on us has that row instead. */
 const replyKey=e=>`reply:${e.company_id}:${Math.floor(Date.parse(e.sent_at)/1000)}`;
+/* Two rules on top (Will, 18 December 2026, on the live page: 14 rows, none
+   under 15 days old, one of them an out-of-office). An automatic reply is
+   nobody writing to us: it is passed over, and the email before it decides.
+   And a row nobody has answered or set aside in REPLY_DAYS days is no longer
+   waiting on us: it leaves the list for the Gone quiet box, by itself. */
+const REPLY_DAYS=14;
+const AUTO_REPLY=/^\s*(?:(?:re|fw|fwd)\s*:\s*)*(?:automatic reply|auto[- ]?reply|autoreply|auto[- ]?response|out of (?:the )?office|ooo\b)/i;
+const isAutoReply=e=>e.direction==='inbound'&&AUTO_REPLY.test(String(e.subject||''));
+let quietReplies=[];
 function replyRows(){
   const newest={};
-  M.rows.filter(e=>!e.gone_at&&e.sent_at&&e.company_id!=null).forEach(e=>{const c=newest[e.company_id];if(!c||e.sent_at>c.sent_at)newest[e.company_id]=e;});
+  M.rows.filter(e=>!e.gone_at&&e.sent_at&&e.company_id!=null&&!isAutoReply(e)).forEach(e=>{const c=newest[e.company_id];if(!c||e.sent_at>c.sent_at)newest[e.company_id]=e;});
   const aside=new Set(SA.rows.map(d=>d.item_key)), onDesk=new Set(Object.values(deskCo).map(String));
+  quietReplies=[];
   return Object.values(newest).filter(e=>e.direction==='inbound').map(e=>{
     const co=companies[e.company_id];
     if(!co||co.archived_at||onDesk.has(String(e.company_id)))return null;
     const key=replyKey(e);
     if(!/^reply:\d+:\d+$/.test(key)||aside.has(key))return null;
-    return {kind:'reply',item_key:key,item_id:String(e.company_id),name:co.name,created_at:e.sent_at,
+    const row={kind:'reply',item_key:key,item_id:String(e.company_id),name:co.name,created_at:e.sent_at,
       age_hours:Math.max(0,(Date.now()-Date.parse(e.sent_at))/36e5),board:'company.html?id='+encodeURIComponent(e.company_id),email:e};
+    if(row.age_hours>=REPLY_DAYS*24){quietReplies.push(row);return null;}
+    return row;
   }).filter(Boolean);
 }
 
@@ -699,14 +711,17 @@ function declHtml(){
 /* Gone quiet: the cards with no email and no step for a while, the longest
    silence first. A closed box, and nothing in the list above. */
 function quietHtml(){
-  if(queueError||!quiet.length)return '';
+  /* With them, the companies that wrote last and were left REPLY_DAYS days: the same company once. */
+  const all=queueError?quietReplies:quiet.concat(quietReplies);
+  if(!all.length)return '';
   const days=r=>Math.max(14,Math.floor((Number(r.age_hours)||0)/24));
+  const who=r=>r.kind==='reply'?{name:r.name,href:r.board}:(coOf(r)||{name:String(r.name||'A company'),href:NXJOBS.hrefOf(r)});
   const seen=new Set();
-  const list=quiet.slice().sort((a,b)=>days(b)-days(a)).filter(r=>{const k=(r.name||'')+'|'+(coOf(r)||{}).href;if(seen.has(k))return false;seen.add(k);return true;});
+  const list=all.slice().sort((a,b)=>days(b)-days(a)).filter(r=>{const k=(r.name||'')+'|'+(who(r).href||'');if(seen.has(k))return false;seen.add(k);return true;});
   const shown=UI.more.has('quiet')?list:list.slice(0,SHOW.quiet);
   return box('quiet','',`Gone quiet (${list.length})`,shown.map(r=>{
-    const co=coOf(r)||{name:String(r.name||'A company'),href:NXJOBS.hrefOf(r)};
-    return `<div class="ib-q">${co.href?`<a class="linkish" href="${esc(co.href)}">${esc(co.name)}</a>`:`<span>${esc(co.name)}</span>`}<span class="num">${days(r)} days</span></div>`;
+    const co=who(r);
+    return `<div class="ib-q">${co.href?`<a class="linkish" href="${esc(co.href)}">${esc(co.name)}</a>`:`<span>${esc(co.name)}</span>`}<span class="num">${r.kind==='reply'?'wrote last, ':''}${days(r)} days</span></div>`;
   }).join('')+(list.length>shown.length?`<div class="ib-q">${btn('more',`Show all ${list.length}`,'',{what:'quiet'},'quiet')}<span></span></div>`:''));
 }
 
