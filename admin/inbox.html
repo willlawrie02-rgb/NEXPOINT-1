@@ -152,8 +152,8 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
    opens in place under its row. On the right, Activity: what has happened
    on the website in the last 14 days, to read and nothing more. Under them
    our tasks for the week (with the workspace checkboxes) and the payment
-   clocks, and at the foot three closed boxes: Gone quiet, Done today, Set
-   aside. Two kinds the view yields are not on this page: a card gone quiet
+   clocks, and at the foot four closed boxes: They wrote last, Gone quiet,
+   Done today, Set aside. Two kinds the view yields are not on this page: a card gone quiet
    is in its closed box only, and a drafted opportunity waits on Live
    Listings (NXJOBS.OFF_INBOX). Every change is an engine_intents row the
    engine acts on through the handler that decides it today; nothing here
@@ -261,7 +261,8 @@ async function load(){
   watch(NXSAVE.live(nq.data));
   checkBack.watch(nq.data);
 
-  rows=rows.concat(replyRows());
+  /* In a closed box at the foot, not in the list (Will, 18 December 2026). */
+  wrote=replyRows();
   await loadActivity(since14);
 
   /* The jobs decided in place read what their panels need, once. */
@@ -280,15 +281,19 @@ async function load(){
    company is a new row and comes back by itself. A company with a Desk
    conversation already waiting on us has that row instead. */
 const replyKey=e=>`reply:${e.company_id}:${Math.floor(Date.parse(e.sent_at)/1000)}`;
-/* Two rules on top (Will, 18 December 2026, on the live page: 14 rows, none
+/* Since 18 December 2026 (Will, on the live page: "still there") these rows
+   are not in Waiting on us at all: they sit in a closed box at the foot,
+   "They wrote last", beside Gone quiet, each with its No reply needed.
+   A calendar answer (Accepted:, Declined:, Tentative:) is automatic too.
+   Two rules on top (Will, 18 December 2026, on the live page: 14 rows, none
    under 15 days old, one of them an out-of-office). An automatic reply is
    nobody writing to us: it is passed over, and the email before it decides.
    And a row nobody has answered or set aside in REPLY_DAYS days is no longer
    waiting on us: it leaves the list for the Gone quiet box, by itself. */
 const REPLY_DAYS=14;
-const AUTO_REPLY=/^\s*(?:(?:re|fw|fwd)\s*:\s*)*(?:automatic reply|auto[- ]?reply|autoreply|auto[- ]?response|out of (?:the )?office|ooo\b)/i;
+const AUTO_REPLY=/^\s*(?:(?:re|fw|fwd)\s*:\s*)*(?:automatic reply|auto[- ]?reply|autoreply|auto[- ]?response|out of (?:the )?office|ooo\b|accepted\s*:|declined\s*:|tentative(?:ly accepted)?\s*:)/i;
 const isAutoReply=e=>e.direction==='inbound'&&AUTO_REPLY.test(String(e.subject||''));
-let quietReplies=[];
+let quietReplies=[], wrote=[];
 function replyRows(){
   const newest={};
   M.rows.filter(e=>!e.gone_at&&e.sent_at&&e.company_id!=null&&!isAutoReply(e)).forEach(e=>{const c=newest[e.company_id];if(!c||e.sent_at>c.sent_at)newest[e.company_id]=e;});
@@ -710,6 +715,11 @@ function declHtml(){
 
 /* Gone quiet: the cards with no email and no step for a while, the longest
    silence first. A closed box, and nothing in the list above. */
+function wroteHtml(){
+  if(!wrote.length)return '';
+  const list=wrote.slice().sort((a,b)=>a.age_hours-b.age_hours);
+  return box('wrote','',`They wrote last (${list.length})`,list.map(replyItem).join(''));
+}
 function quietHtml(){
   /* With them, the companies that wrote last and were left REPLY_DAYS days: the same company once. */
   const all=queueError?quietReplies:quiet.concat(quietReplies);
@@ -902,7 +912,7 @@ function render(){
   const head=NXShell.headHtml({title:todayTitle(),lede:LEDE,actions:firstJobAction()});
   if(!loaded){page.innerHTML=head+`<section class="panel"><div class="empty-state">${ms('hourglass_top')}<span>Reading the queue.</span></div></section>`;return;}
   const bn=banners.map(([tone,b])=>`<div class="banner${tone==='err'?' err':''}">${ms(tone==='err'?'error':'info')}<div class="banner-text"><span>${esc(b)}</span></div></div>`).join('');
-  const shelf=quietHtml()+doneTodayHtml()+setAsideHtml();
+  const shelf=wroteHtml()+quietHtml()+doneTodayHtml()+setAsideHtml();
   /* Two stacks, each flowing on its own: the tasks right under the queue, the payment clocks right under Activity. */
   page.innerHTML=head+bn+declHtml()+`<div class="ib-cols"><div class="ib-stack">${queueHtml()}${tasksPanel()}</div>`+
     `<div class="ib-stack">${ACT_LOG.ok?activityHtml():''}${clocksPanel()}</div></div>`+(shelf?`<div class="ib-shelf">${shelf}</div>`:'');
@@ -957,7 +967,7 @@ const ACT={
   },
   /* No reply needed: the company's row is set aside for both of us, and comes back if it writes again. */
   noReply(el){
-    const r=rows.find(x=>x.kind==='reply'&&x.item_key===el.dataset.key);
+    const r=wrote.find(x=>x.item_key===el.dataset.key);
     if(!r)return;
     return raise('dismiss-inbox-item',{item_key:r.item_key,kind:'reply',reason:`No reply needed: ${r.name}`.slice(0,500)},'done','Set aside','No reply needed: set aside below');
   },
