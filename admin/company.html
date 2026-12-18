@@ -193,7 +193,7 @@ const ORG_INTENTS=['delete-account','erase-account','pause-org','resume-org','re
   /* plan 082: the three-year check's Keep, Email the notice and Remove */
   'keep-dormant-account','notice-dormant-account','remove-dormant-account',
   /* plan 111: a main account's free locations, and a location marked included before approval */
-  'set-free-locations','set-location-included'];
+  'set-free-locations','set-location-included','release-payment-hold'];
 const CRM_INTENTS=Object.keys(NXCRM.KEYS);
 /* Plan 054 (D1): the composer's Note, watched so a queued or failed note shows by the composer. */
 const NOTE_INTENTS=['add-note'];
@@ -581,6 +581,7 @@ function stateWord(o){
   if(s==='on')return '<span class="st ok">On NexPoint</span>';
   if(s==='paused')return o.sub_status==='hidden'?'<span class="st err">Paused, and hidden: membership unpaid</span>':'<span class="st err">Paused</span>';
   if(s==='unpaid')return '<span class="st err">Hidden: membership unpaid</span>';
+  if(s==='held')return '<span class="st">Approved, waiting for payment</span>';
   if(s==='removed')return '<span class="st">Removed from the hub</span>';
   if(s==='closed')return `<span class="st">${ms('no_accounts')}Closed by the account</span>`;
   if(s==='deleted')return '<span class="st">Deleted</span>';
@@ -706,9 +707,10 @@ function locationManage(x){
   const s=NXCRM.orgState(x), id={'org-id':x.id}, site=locSite(x), q=pendingByOrg[x.id];
   let buttons='';
   if(s==='on'||s==='unpaid')buttons=btn('pauseOrg','Pause','pause_circle',id)+btn('removeOrg','Remove from the hub','remove_circle',id);
+  else if(s==='held')buttons=btn('releaseHold','Put live without payment','play_circle',id)+btn('pauseOrg','Pause','pause_circle',id)+btn('removeOrg','Remove from the hub','remove_circle',id);
   else if(s==='paused')buttons=btn('resumeOrg','Resume','play_circle',id)+btn('removeOrg','Remove from the hub','remove_circle',id);
   else if(s==='removed')buttons=btn('restoreOrg','Restore to the hub','undo',id);
-  if(['on','paused','unpaid','removed'].includes(s))buttons+=btn('deleteOrg','Delete location','delete',id,'danger');
+  if(['on','paused','unpaid','removed','held'].includes(s))buttons+=btn('deleteOrg','Delete location','delete',id,'danger');
   if(site)buttons=manageFor(pendingBySite[site.id],btn('editSite','Edit site','edit',{site:site.id},'quiet'))+buttons;
   let h=`<div class="loc-manage"><dl class="kv"><dt>Users</dt><dd>${usersBlock(x)}</dd></dl>`;
   if(buttons)h+=`<div class="actions">${manageFor(q,buttons)}</div>`;
@@ -844,6 +846,9 @@ function accountBlock(o){
     }
     /* Plan 097: the payment clock's hide is not a person's pause, and says so; where both apply both are said. */
     if(s==='unpaid')rows.push(['Hidden',`${esc(fmt(o.hidden_at))}, by the payment clock. Its membership invoice is unpaid.`]);
+    /* Plan 112: approved, and off the hubs until the lab saves its card or pays. */
+    if(o.payment_held_at)rows.push(['Waiting for payment',`Since ${esc(NXCRM.fmtDate(o.payment_held_at,new Date(0)))}. Approved, and off the hubs until it ${o.sub_period==='annual'?'pays its membership invoice':o.paid_from&&new Date(o.paid_from)>new Date()?'saves its card for '+esc(NXCRM.fmtDate(o.paid_from,new Date(0))):'pays its first month'}. It goes live by itself once it has; the desk is told.`]);
+    else if(o.payment_released_at&&o.payment_release_reason)rows.push(['Payment',`Released ${esc(NXCRM.fmtDate(o.payment_released_at,new Date(0)))}${o.payment_released_by?', by '+esc(NXShell.personOf(o.payment_released_by)):''}: ${esc(o.payment_release_reason)}`]);
     if(s==='paused'&&o.sub_status==='hidden')rows.push(['Hidden','Also by the payment clock. Its membership invoice is unpaid, and paying does not lift the pause.']);
     if(onCheck(o))rows.push(['Three-year check',dormantLines(o)]);
     /* Plan 111: a location names its main account; a main account lists its locations. */
@@ -869,19 +874,26 @@ function accountBlock(o){
   /* Plan 097 (D5): no Resume for the payment clock's hide, which the engine refuses; Money has the two things that work. */
   else if(s==='unpaid')buttons=`<a class="btn sm primary" href="money.html?tab=memberships">${ms('payments','sm')}Extend the clock or record a payment</a>`+btn('pauseOrg','Pause','pause_circle',{'org-id':o.id})+btn('openAuditStrike','Open audit strike','flag',{'org-id':o.id})+btn('removeOrg','Remove from the hub','remove_circle',{'org-id':o.id})+del;
   else if(s==='removed')buttons=btn('restoreOrg','Restore to the hub','undo',{'org-id':o.id})+del;
-  if(s==='on'||s==='paused'||s==='unpaid'||s==='removed')buttons=dormantButtons(o)+buttons;
+  /* Plan 112 (decision 6): no Resume for a hold, which the engine refuses; a person puts it live for a special deal, with a reason. */
+  else if(s==='held')buttons=btn('releaseHold','Put live without payment','play_circle',{'org-id':o.id})+btn('pauseOrg','Pause','pause_circle',{'org-id':o.id})+btn('removeOrg','Remove from the hub','remove_circle',{'org-id':o.id})+del;
+  if(s==='paused'&&o.payment_held_at)buttons=btn('releaseHold','Put live without payment','play_circle',{'org-id':o.id})+buttons;
+  if(s==='on'||s==='paused'||s==='unpaid'||s==='removed'||s==='held')buttons=dormantButtons(o)+buttons;
   else if(s==='closed')buttons=del+erase;
   else if(s==='deleted'&&retentionDue(o))buttons=erase;
   if(buttons)h+=`<div class="panel-actions acct-actions"><div class="actions">${manageFor(q,buttons)}</div></div>`;
   h+=orgChoice(o)+dormantChoice(o);
   if(s==='on'||s==='paused')h+='<p class="picker-note">Pausing for strikes is always a person’s decision. Only the day-14 payment hide is automatic.</p>';
+  if(s==='held')h+='<p class="picker-note">Resume does not lift this. It goes live by itself once Stripe says its card is saved or its first month is paid, or Xero shows its invoice paid.</p>';
   if(s==='unpaid')h+='<p class="picker-note">Resume does not lift this. Paying restores the listing within fifteen minutes; Extend the clock or Record payment (by hand) on Money brings it back sooner.</p>';
   return h;
 }
 function orgChoice(o){
   const id=o.id, name=esc(o.name||'this account');
+  if(UI.open==='release:'+id)return choice(`Put ${name} live without payment? Its listing goes on the hubs now, before it has saved a card or paid. Its membership is still invoiced as usual. Give the reason, for example the special deal.`,input('rh-why','Reason, kept on the account')+btn('confirmReleaseHold','Put live without payment','',{'org-id':id},'primary')+cancel());
   if(UI.open==='pause:'+id)return choice(`Why is ${name} being paused? Seekers stop seeing it and the desk stops routing to it; the record and its listings stay.`,input('pa-why','Reason, kept on the account')+btn('confirmPause','Pause','',{'org-id':id},'primary')+cancel());
-  if(UI.open==='resume:'+id)return choice(o.sub_status==='hidden'
+  if(UI.open==='resume:'+id)return choice(o.payment_held_at
+    ?`Resume ${name}? The pause is lifted, but it stays off the hubs until it saves its card or pays.`
+    :o.sub_status==='hidden'
     ?`Resume ${name}? The pause is lifted, but it stays hidden until its membership invoice is paid.`
     :`Resume ${name}? It goes back into search and the desk’s pickers straight away.`,btn('confirmResume','Resume','',{'org-id':id},'primary')+cancel());
   if(UI.open==='remove:'+id)return choice(`Why is ${name} being removed from the hub? Its people can still sign in to read, and can no longer act; the record is kept and you can restore it.`,input('rm-why','Reason, kept on the account')+btn('confirmRemove','Remove from the hub','',{'org-id':id},'danger')+cancel());
@@ -1517,7 +1529,7 @@ const editedWord=(field,v)=>Array.isArray(v)?v.join(', '):(field==='quality'?(GR
 const DONE_WORD={'pause-org':'Paused','resume-org':'Resumed','remove-org':'Removed from the hub','restore-org':'Restored to the hub',
   'open-audit-strike':'Audit strike opened','cure-strike':'Strike cured','delete-account':'Account deleted','erase-account':'Records erased','delete-user':'User deleted',
   'keep-dormant-account':'Kept for twelve months (three-year check)','notice-dormant-account':'30 days’ notice emailed (three-year check)','remove-dormant-account':'Account removed (three-year check)',
-  'set-free-locations':'Free locations set','set-location-included':'What a location is charged changed'};
+  'set-free-locations':'Free locations set','set-location-included':'What a location is charged changed','release-payment-hold':'Put live without payment'};
 const by=w=>w&&String(w).includes('@')?` By ${NXShell.personOf(w)}.`:'';
 function timelineItems(){
   const out=[], personName=id=>(C.people.find(p=>p.id===id)||{}).name||'A person', siteName=id=>(C.sites.find(s=>s.id===id)||{}).name;
@@ -1896,6 +1908,7 @@ const ACT={
   },
   /* the account controls, moved from Accounts (Will, 22 October 2026) */
   pauseOrg(el){open(el,'pause:'+el.dataset.orgId);},
+  releaseHold(el){open(el,'release:'+el.dataset.orgId);},
   /* plan 111: free locations, and a location included before its approval */
   openFreeLocations(el){open(el,'free:'+el.dataset.orgId);},
   async confirmFreeLocations(el){
@@ -1947,6 +1960,11 @@ const ACT={
     const orgId=el.dataset.orgId, reason=val('pa-why');
     if(!reason.trim())return need('pa-why','A pause carries its reason.');
     if(await raise('pause-org',{org_id:orgId,reason:reason.trim()},'Paused'))render();
+  },
+  async confirmReleaseHold(el){
+    const orgId=el.dataset.orgId, reason=val('rh-why');
+    if(!reason.trim())return need('rh-why','Putting a listing live without payment carries its reason.');
+    if(await raise('release-payment-hold',{org_id:orgId,reason:reason.trim()},'Put live without payment'))render();
   },
   async confirmResume(el){const orgId=el.dataset.orgId;if(await raise('resume-org',{org_id:orgId},'Resumed'))render();},
   async confirmRemove(el){
