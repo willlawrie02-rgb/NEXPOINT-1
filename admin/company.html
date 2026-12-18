@@ -74,6 +74,8 @@
   .inline-choice.talking { background: var(--err-wash); box-shadow: inset 0 0 0 1px var(--err-line); color: var(--fg); align-items: flex-start; }
   .inline-choice.talking > .ms { color: var(--err-ink); flex: 0 0 auto; }
   .inline-choice.talking > span:not(.ms) { flex: 1 1 240px; }
+  /* Plan 111: a location's controls open in place under its row in the main account's card. */
+  .loc-manage { margin: 6px 0 10px 4px; padding: 8px 0 4px 14px; box-shadow: inset 2px 0 0 var(--blue); display: flex; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
@@ -617,7 +619,10 @@ function feesLine(orgId){
 /* One line per acceptance: layers accepted together (one version, one day, one signer) share it. */
 const TERMS_WORD={platform:'Platform terms',host:'Host Agreement',seeker:'Seeker Agreement'};
 function termsLines(orgId){
-  const by=A.terms[orgId]||{}, groups=[];
+  /* Plan 111 (Will, 17 December 2026): the terms are the company's, so a
+     location shows what its main account accepted. */
+  const self=A.orgs.find(x=>x.id===orgId);
+  const by=A.terms[(self&&self.parent_org_id)||orgId]||{}, groups=[];
   TERMS_LAYERS.filter(([k])=>by[k]).forEach(([k])=>{
     const t=by[k], key=[t.version,String(t.at).slice(0,10),t.by].join('|'), g=groups.find(x=>x.key===key);
     if(g)g.names.push(TERMS_WORD[k]);else groups.push({key,names:[TERMS_WORD[k]],t});
@@ -665,7 +670,9 @@ function locationsBlock(main){
       `${where.place?` <span class="muted-t">${esc(where.place)}</span>`:''} <span class="st">${esc(where.state)}</span>`+
       ` <span class="st${x.membership_included?' ok':''}">${esc(chargeWord(x))}</span>`+
       `${hidden?' <span class="st err">Hidden</span>':''}${goneOrg(x)?' <span class="st">Closed or removed</span>':''}`+
-      `${flip?' '+manageFor(pendingByOrg[x.id],flip):''}</div>`;
+      `${flip?' '+manageFor(pendingByOrg[x.id],flip):''}`+
+      `${isMain||goneOrg(x)&&NXCRM.orgState(x)!=='removed'?'':' '+btn('openUi',locOpen(x)?'Close':'Manage','',{ui:locOpen(x)?'':'loc:'+x.id},'quiet')}</div>`+
+      (!isMain&&locOpen(x)?locationManage(x):'');
   };
   const totals=[`${paid} paid`,`${incl} included`].concat(waiting?[`${waiting} not approved yet`]:[]).join(' · ');
   let h=`<div class="locations">${row(main,true)}${locs.map(x=>row(x,false)).join('')}`+
@@ -683,6 +690,35 @@ function locationsBlock(main){
   });
   return h+'</div><!--locations-->';
 }
+/* Will, 17 December 2026: a location lives only inside its main account's card. Its few
+   controls open in place under its row, Manage: its users, its site, and pause, remove or
+   delete. It has no card of its own, and its terms and membership are the main account's. */
+const LOC_KEYS=['loc','site','pause','resume','remove','restore','del'];
+function locOpen(x){
+  const u=String(UI.open||''), i=u.indexOf(':');
+  if(i>0&&u.slice(i+1)===String(x.id)&&LOC_KEYS.includes(u.slice(0,i)))return true;
+  const site=locSite(x);
+  if(site&&u==='site:'+site.id)return true;
+  return A.users.some(v=>v.org_id===x.id&&u==='deluser:'+v.user_id);
+}
+const locSite=x=>C?C.sites.find(s=>s.org_id===x.id):null;
+function locationManage(x){
+  const s=NXCRM.orgState(x), id={'org-id':x.id}, site=locSite(x), q=pendingByOrg[x.id];
+  let buttons='';
+  if(s==='on'||s==='unpaid')buttons=btn('pauseOrg','Pause','pause_circle',id)+btn('removeOrg','Remove from the hub','remove_circle',id);
+  else if(s==='paused')buttons=btn('resumeOrg','Resume','play_circle',id)+btn('removeOrg','Remove from the hub','remove_circle',id);
+  else if(s==='removed')buttons=btn('restoreOrg','Restore to the hub','undo',id);
+  if(['on','paused','unpaid','removed'].includes(s))buttons+=btn('deleteOrg','Delete location','delete',id,'danger');
+  if(site)buttons=manageFor(pendingBySite[site.id],btn('editSite','Edit site','edit',{site:site.id},'quiet'))+buttons;
+  let h=`<div class="loc-manage"><dl class="kv"><dt>Users</dt><dd>${usersBlock(x)}</dd></dl>`;
+  if(buttons)h+=`<div class="actions">${manageFor(q,buttons)}</div>`;
+  if(site&&UI.open==='site:'+site.id)h+=`<div class="inline-choice">${input('es-name','Site name',site.name)}${input('es-town','Town',site.town)}${input('es-country','Country',site.country)}`+
+    `<label class="sr" for="es-co">Company</label><select class="input" id="es-co">${(allCompanies||[{id:C.id,name:C.company.name}]).map(c=>`<option value="${esc(c.id)}"${c.id===C.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select>`+
+    `${btn('saveSite','Save the site','',{site:site.id},'primary')}${cancel()}</div>`;
+  return h+orgChoice(x)+'</div>';
+}
+/* A location shows inside its main account's card, so it gets no card of its own while that main is on the page. */
+const ownCard=o=>!(o&&o.parent_org_id&&orgById(o.parent_org_id));
 function usersBlock(o){
   const users=A.users.filter(u=>u.org_id===o.id);
   if(!users.length)return '<span class="muted-t">None yet</span>';
@@ -1007,11 +1043,11 @@ function sitesPanel(){
   const sites=C?C.sites:[];
   let body='';
   if(!C){
-    body=A.orgs.map(o=>`<div class="site"><div class="site-h"><b>${esc(o.name||'Account')}</b>${stateWord(o)}</div>${accountBlock(o)}</div>`).join('');
+    body=A.orgs.filter(ownCard).map(o=>`<div class="site"><div class="site-h"><b>${esc(o.name||'Account')}</b>${stateWord(o)}</div>${accountBlock(o)}</div>`).join('');
     if(!body)return '';
     return `<section class="panel"><h2>${ms('hub')}Sites and accounts</h2>${body}</section>`;
   }
-  body=sites.map(s=>{
+  body=sites.filter(s=>ownCard(s.org_id?orgById(s.org_id):null)).map(s=>{
     const o=s.org_id?orgById(s.org_id):null;
     const sq=pendingBySite[s.id];
     let h=`<div class="site"><div class="site-h"><b>${esc(s.name)}</b><span class="actions">${o?stateWord(o):'<span class="st">No NexPoint account yet</span>'}${manageFor(sq,btn('editSite','Edit site','',{site:s.id},'quiet'))}</span></div>`;

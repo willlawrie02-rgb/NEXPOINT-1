@@ -123,7 +123,9 @@ const spentStage=r=>r.status;
 const BOARD_OF_STALE={hub:'Hub Providers',consultancy:'Consultancy'};
 const KINDS={
   listing:{group:'approve',icon:'storefront',label:'Listing request',
-    line:r=>`${who(r)} has requested to be a provider on the ${hubName(r.hub)}`,panel:listingPanel},
+    line:r=>{const loc=locationOfListing(r);return loc
+      ?`${who(r)} has asked to add a location, ${loc}, on the ${hubName(r.hub)}`
+      :`${who(r)} has requested to be a provider on the ${hubName(r.hub)}`;},panel:listingPanel},
   listing_change:{group:'approve',icon:'edit_document',label:'Listing change',
     line:r=>`${who(r)} changed its listing on the ${hubName(r.hub)}`,panel:changePanel},
   host_application:{group:'approve',icon:'how_to_reg',label:'Host application',notNow:true,
@@ -276,6 +278,13 @@ function use(ctx){
   listings=c.listings||[];intros=c.introductions||[];seekReqs=c.requests||[];searchById=c.searches||{};
 }
 const listingById=id=>listings.find(l=>String(l.id)===String(id))||null;
+/* Plan 111 (Will, 17 December 2026): a listing sent from a location is a
+   company adding a location, not a new provider. The location's short name, or
+   null for an ordinary account or before the accounts are read. */
+const locationOfListing=r=>{
+  const l=listingById(r.item_id), o=l&&orgById[l.org_id];
+  return o&&o.parent_org_id?(o.location_label||'a new location'):null;
+};
 const seekReqById=id=>seekReqs.find(r=>String(r.id)===String(id))||null;
 const orgName=id=>(orgById[id]||{}).name||'';
 const introRef=i=>(i&&(i.ref||(i.id!=null?'INTRO-'+String(i.id).padStart(4,'0'):'')))||'';
@@ -1052,6 +1061,7 @@ function body(r,ctx){
 }
 /* The job as Needs you shows it: its group, label, line and age above the panel. */
 function item(r,ctx){
+  if(ctx)use(ctx);
   const k=kindOf(r),key=r.item_key||'';
   return `<div class="ditem${ctx&&ctx.flash&&ctx.flash===key?' focus':''}" id="job-${esc(domId(key))}"><div class="ditem-top"><div class="co" style="gap:6px"><span class="ditem-meta"><span class="gtag ${esc(k.group)}">${
     esc(GROUP_TAG[k.group]||k.group)}</span><span>${esc(k.label)}</span></span><span class="ditem-title">${esc(lineOf(r))}</span></div><span class="st num">${
@@ -1503,7 +1513,7 @@ async function read(sb,rows,opt){
   const [rvq,mcq,orq,xq]=await Promise.all([
     revIds.length?sb.from('listing_revisions').select('*').in('id',revIds):none,
     revIds.length?sb.from('listing_machines').select('*').in('revision_id',revIds).order('position',{ascending:true}):none,
-    allOrgs.length?sb.from('organisations').select('id,name,hidden_at,removed_at,sub_status,sub_period,sub_due_at,sub_rate_gbp,billing_from').in('id',allOrgs):none,
+    allOrgs.length?sb.from('organisations').select('id,name,hidden_at,removed_at,sub_status,sub_period,sub_due_at,sub_rate_gbp,billing_from,parent_org_id,location_label').in('id',allOrgs):none,
     msgIds.length?sb.from('crm_email_index').select('internet_message_id,web_links').in('internet_message_id',msgIds):none,
   ]);
   got('the listing revisions',rvq).forEach(r=>{out.revisions[r.id]=r;});

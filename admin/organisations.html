@@ -589,7 +589,7 @@ function render(feesByOrg){
       '<span class="muted">Pause, remove, strikes and delete are on the company page</span>',
     ].join('');
     return `<tr>
-      <td>${nameCell(o,activeNames)}${o.domain?`<br><span class="muted">${esc(o.domain)}</span>`:''}${websiteLine(o)}${termsLines(o.id)}
+      <td>${nameCell(o,activeNames)}${o.domain?`<br><span class="muted">${esc(o.domain)}</span>`:''}${websiteLine(o)}${termsLines(o.parent_org_id||o.id)}
         ${o.fee_exempt_note?`<br><span class="muted">${esc(o.fee_exempt_note)}</span>`:''}</td>
       <td>${scoreCell(o)}</td>
       <td>${subBadge(o)}</td>
