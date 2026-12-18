@@ -83,7 +83,7 @@ for (const p of pages) {
   const lf = read("hub/assets/listing-form.js");
   for (const want of ['Business address', 'Other services', 'Print +',
     'Select from the list or type your own', 'Material(s) on this ',
-    'Monthly capacity (units/pairs)']) {
+    'Monthly capacity in pairs, all of them together']) {
     if (!lf.includes(want)) fail(`hub/assets/listing-form.js: missing "${want}" (plan 045)`);
   }
   // Plan 068 (D4 of the register, 20 Oct 2026, which supersedes plan 055's

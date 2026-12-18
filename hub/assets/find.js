@@ -37,7 +37,6 @@
   'use strict';
 
   const HUB = document.body.dataset.hub === 'mill' ? 'mill' : 'print';
-  const UNSURE = 'unsure';
   const MAX_PICKS = 1;
   const SHORTLIST = 3;
 
@@ -105,13 +104,6 @@
       hint: 'A firm shell that supports the foot, like polypropylene or nylon. It can still flex a little.' },
     { type: 'soft', title: 'Soft insole', img: ['insole-soft-full-foot'],
       hint: 'A cushioning insole that gives under the foot, like EVA or TPU.' },
-    /* The third box (the demo calls, December 2026): a seeker who cannot say
-       which. It is not a type of its own: two short questions open under the
-       boxes, and what the seeker uses today decides the type searched (TODAY,
-       below); with no answer the search runs on both. Ticking it clears the
-       other two, and ticking either of them clears it. */
-    { type: UNSURE, title: 'Not sure', img: ['insole-rigid-three-quarter', 'insole-soft-full-foot'],
-      hint: 'Tell us what you use today and we work out which.' },
   ];
 
   /* ── countries ────────────────────────────────────────────────────────
@@ -167,6 +159,11 @@
   let searching = false;
   let sending = false;
   let step3Shell = null;       /* step 3's panel before a success card replaced it */
+  let fitsInFull = null;       /* the worker's word on whether any site fits in full; null from an older worker */
+  let guide = null;            /* what the guide chose and the seeker took: {types, why, design, notes}, or null */
+  let guideGiven = {};         /* the answers so far in the open window, by question */
+  let alertState = null;       /* the "email me" box: null, { email, until } once asked, or { error } */
+  let alertBusy = false;
 
   const el = (id) => document.getElementById(id);
   const mount = () => el('findMount');
@@ -199,35 +196,118 @@
   /* One click turns a box on or off; length is not asked (plan 080, P1a). alt
      is empty because the title is the box's name, and a screen reader would
      otherwise say it twice. */
+  function devicePic(name) {
+    return '<img src="assets/img/' + esc(name) + '.webp" alt="" width="720" height="432">';
+  }
   function deviceCard(d) {
-    return '<label class="device-card' + (d.type === UNSURE ? ' device-card--unsure' : '') + '">' +
+    return '<label class="device-card">' +
       '<input type="checkbox" name="fDevice" id="fDevice-' + esc(d.type) + '" value="' + esc(d.type) + '">' +
-      '<span class="device-card__pic">' + d.img.map((name) =>
-        '<img src="assets/img/' + esc(name) + '.webp" alt="" width="720" height="432">').join('') + '</span>' +
+      '<span class="device-card__pic">' + d.img.map(devicePic).join('') + '</span>' +
       '<span class="device-card__t">' + esc(d.title) + '</span>' +
       '<span class="device-card__d">' + esc(d.hint) + '</span>' +
       '</label>';
   }
 
-  /* What a "Not sure" uses today decides the type searched (Will, 9 December
-     2026: an answer has to lead somewhere, and typed words led nowhere).
-     Each choice names the types it stands for, the line the form answers
-     with, and the seeker's own sentence for the notes. */
-  const TODAY = [
-    { value: 'hard', label: 'Hard, like polypropylene or carbon', types: ['rigid'],
-      result: 'That is a rigid shell, so we search for those.',
-      note: 'Today we use a hard device, like polypropylene or carbon.' },
-    { value: 'soft', label: 'Soft, like EVA or foam', types: ['soft'],
-      result: 'That is a soft insole, so we search for those.',
-      note: 'Today we use a soft insole, like EVA or foam.' },
-    { value: 'both', label: 'Both', types: ['rigid', 'soft'],
-      result: 'We search for both.',
-      note: 'Today we use both hard and soft devices.' },
-    { value: 'other', label: 'Something else, or new to this', types: ['rigid', 'soft'],
-      result: 'We search for both, and whoever you pick can advise you.',
-      note: 'Today we use something else, or this is new to us.' },
-  ];
-  const TODAY_UNANSWERED = 'Until you choose, we search for both.';
+  /* The third box (the demo calls, December 2026): a seeker who cannot say
+     which. It is not a type and not a tick box. It opens the guide, a small
+     window that asks a few questions one at a time and then ticks the box or
+     boxes that fit (Will, 17 December 2026: "a little window as a
+     questionnaire, and then it would recommend or choose the right option
+     for them", in place of the two questions that opened inside the form;
+     and "a question mark in the not sure box instead of the two insoles").
+     The mark is the heading face's own question mark, so no icon is added. */
+  function guideCard() {
+    return '<button type="button" class="device-card device-card--unsure" id="fDeviceGuide" aria-haspopup="dialog">' +
+      '<span class="device-card__pic device-card__pic--ask" aria-hidden="true"><span class="guide-mark">?</span></span>' +
+      '<span class="device-card__t">Not sure</span>' +
+      '<span class="device-card__d">Answer a few quick questions and we work out which.</span>' +
+      '</button>';
+  }
+
+  /* The guide's questions. A fixed script with buttons: nothing is typed, so
+     it can only say what is written here. It says what we search for and
+     why, in the seeker's own answer, and never what a patient needs: the hub
+     introduces and gives no clinical advice (the copy critic's catches of
+     17 December 2026 are in). The card's label is "We recommend": Will's own
+     call the same day, over the critic's "We search for". The wording and
+     the rule are PROPOSED, for Chris to settle (queue FO2). An answer names
+     the types it settles (null: the next question decides), the reason the
+     result gives, and the seeker's own sentence for the notes. What a seeker
+     uses today decides the type when it can (Will, 9 December 2026: an
+     answer has to lead somewhere); only somebody new to this is asked what
+     the device is for. */
+  const GUIDE = {
+    today: {
+      ask: () => 'What do you use today?',
+      answers: [
+        { value: 'hard', label: 'A hard device, like polypropylene or carbon', types: ['rigid'],
+          why: 'You use a hard device today.',
+          note: 'Today we use a hard device, like polypropylene or carbon.' },
+        { value: 'soft', label: 'A soft insole, like EVA or foam', types: ['soft'],
+          why: 'You use a soft insole today.',
+          note: 'Today we use a soft insole, like EVA or foam.' },
+        { value: 'both', label: 'Both', types: ['rigid', 'soft'],
+          why: 'You use both today.',
+          note: 'Today we use both hard and soft devices.' },
+        { value: 'other', label: 'Nothing yet, or something else', types: null,
+          note: 'Today we use something else, or this is new to us.' },
+      ],
+    },
+    purpose: {
+      ask: () => 'What should the device mainly do?',
+      answers: [
+        { value: 'support', label: 'Support the foot and control how it moves', types: ['rigid'],
+          why: 'You want it to support the foot and control how it moves.',
+          note: 'We want it mainly to support the foot and control how it moves.' },
+        { value: 'cushion', label: 'Cushion the foot and take pressure off', types: ['soft'],
+          why: 'You want it to cushion the foot and take pressure off.',
+          note: 'We want it mainly to cushion the foot and take pressure off.' },
+        { value: 'depends', label: 'Both, it depends on the case', types: ['rigid', 'soft'],
+          why: 'You said it depends on the case.',
+          note: 'We want both, depending on the case.' },
+        { value: 'cannot_say', label: 'I cannot say yet', types: ['rigid', 'soft'],
+          why: () => 'You cannot say yet, so we search for both. You can ask the ' + siteNoun() + ' you pick.',
+          note: 'We cannot say yet which we need.' },
+      ],
+    },
+    file: {
+      ask: () => 'Do you have a file ready to ' + makeVerb() + '?',
+      answers: [
+        { value: 'have_file', label: 'Yes, I have a file', note: () => 'We have a file ready to ' + makeVerb() + '.' },
+        { value: 'need_design', label: 'No, I need design help', note: 'We need design help.' },
+        { value: 'not_yet', label: 'Not yet', note: null },
+      ],
+    },
+  };
+  const GUIDE_NOTE = 'We were not sure whether we needed a rigid shell or a soft insole.';
+  /* The questions a set of answers leads to, in order: the second is asked
+     only when the first settles nothing. */
+  function guideSteps(given) {
+    const first = guideAnswer('today', given.today);
+    return ['today'].concat(first && first.types === null ? ['purpose'] : [], ['file']);
+  }
+  function guideAnswer(step, value) {
+    return (GUIDE[step].answers.find((a) => a.value === value)) || null;
+  }
+  /* What the answers come to, once every question they lead to is answered:
+     the types, the reason, the notes and whether design help was asked for. */
+  function guideResult(given) {
+    const steps = guideSteps(given);
+    if (steps.some((k) => !guideAnswer(k, given[k]))) return null;
+    const picked = steps.map((k) => guideAnswer(k, given[k]));
+    const decides = picked.filter((a) => Array.isArray(a.types)).pop();
+    if (!decides) return null;
+    return {
+      types: decides.types.slice(),
+      why: typeof decides.why === 'function' ? decides.why() : decides.why,
+      design: given.file === 'need_design',
+      notes: [GUIDE_NOTE].concat(picked.map((a) => (typeof a.note === 'function' ? a.note() : a.note)).filter(Boolean)),
+    };
+  }
+  function typesTitle(types) {
+    return types.length > 1 ? 'Rigid shell and soft insole'
+      : ((DEVICES.find((d) => d.type === types[0]) || {}).title || '');
+  }
 
   /* The hub's own verb for the file question: a file is printed on one hub
      and milled on the other. */
@@ -262,74 +342,49 @@
     const town = place.town;
     const country = place.country;
 
+    /* Three questions up front (Will, 17 December 2026): what, how many, by
+       when. The place is asked for only when the account does not already
+       know it; otherwise one line says where the search measures from, with
+       a Change beside it. Everything optional follows under its own small
+       heading, on show (Will, 17 December 2026: a lab knows its material and
+       its batch size, so those questions are not tucked away). */
+    const placeKnown = !!(town && country);
+    const n = (i) => '<span class="find-n" aria-hidden="true">' + i + '</span>';
+
     box.innerHTML =
       '<form id="findForm" novalidate>' +
+      '<p class="find-again" id="findAgain" hidden></p>' +
       '<div class="form-grid">' +
 
-        '<div class="field full"><label id="fDeviceLabel">What do you need made?</label>' +
+        '<div class="field full"><label id="fDeviceLabel">' + n(1) + 'What do you need made?</label>' +
         '<div class="device-grid" id="fDevice" role="group" aria-labelledby="fDeviceLabel">' +
-        DEVICES.map(deviceCard).join('') +
+        DEVICES.map(deviceCard).join('') + guideCard() +
         '</div>' +
-        '<span class="np-hint">Choose one or both. If you cannot say which, choose Not sure.</span>' +
+        '<span class="np-hint">Choose one or both. If you cannot say which, press Not sure and answer a few quick questions.</span>' +
+        '<span class="guide-line" id="fGuideLine" aria-live="polite" hidden></span>' +
         /* Anything that is not an insole (an AFO, a socket) has no listing to
            match yet, so it goes to the desk rather than to an empty search. */
         '<span class="np-hint">Need something else, such as an AFO or a socket? ' +
         '<button type="button" class="device-other" id="fDeviceOther">Tell the desk</button> ' +
         'and we will route it by hand.</span></div>' +
 
-        /* The two questions a "Not sure" opens. Both are optional. The first
-           decides the type searched; unanswered, the search runs on both. */
-        '<div class="field full" id="fTodayField" hidden><label id="fTodayLabel">' +
-        'What do you use today? (optional)</label>' +
-        '<div class="lgroup" id="fToday" role="radiogroup" aria-labelledby="fTodayLabel">' +
-        TODAY.map((c) => pickChip('fToday', c.value, c.label, false, 'radio')).join('') +
-        '</div>' +
-        '<span class="np-hint" id="fTodayResult" aria-live="polite">' + esc(TODAY_UNANSWERED) + '</span></div>' +
-
-        '<div class="field full" id="fFileField" hidden><label id="fFileLabel">' +
-        'Do you have a file ready to ' + esc(makeVerb()) + '? (optional)</label>' +
-        '<div class="lgroup" id="fFile" role="radiogroup" aria-labelledby="fFileLabel">' +
-        pickChip('fFile', 'have_file', 'I have a file', false, 'radio') +
-        pickChip('fFile', 'need_design', 'I need design help', false, 'radio') +
-        '</div></div>' +
-
-        '<div class="field full"><label for="fMaterial">Material (optional)</label>' +
-        '<input id="fMaterial" placeholder="Select from the list or type your own">' +
-        '<span class="np-hint">Know the material you want? Name it and we put the ' + esc(siteNounPlural()) +
-        ' that make it first. If it is not on the list, type it in.</span></div>' +
-
-        '<div class="field full"><label for="fProcess">Process (optional)</label>' +
-        '<input id="fProcess" placeholder="Select from the list or type your own"></div>' +
-
         /* One off or recurring is asked before how many (plan 055, point 20):
-           the count reads differently once the cadence is known. */
-        '<div class="field full"><label id="fCadenceLabel">Is this a one off?</label>' +
+           the count reads differently once the cadence is known. The two sit
+           side by side, as one question. */
+        '<div class="field"><label id="fCadenceLabel">' + n(2) + 'Is this a one off?</label>' +
         '<div class="lgroup" id="fCadence" role="radiogroup" aria-labelledby="fCadenceLabel">' +
         pickChip('fCadence', 'one_off', 'One off', true, 'radio') +
         pickChip('fCadence', 'recurring', 'Recurring', false, 'radio') +
         '</div></div>' +
 
+        /* Counted in pairs on both sides (Will, 17 December 2026): the
+           sites give their capacity in pairs a month, so the ask is in pairs
+           too and the two numbers mean the same thing. */
         '<div class="field"><label for="fQuantity" id="fQuantityLabel">' +
-        'How many</label>' +
+        'How many pairs</label>' +
         '<input id="fQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 200"></div>' +
 
-        '<div class="field"><label for="fQuantityUnit">Counted in</label>' +
-        '<select id="fQuantityUnit"><option value="pairs">Pairs</option>' +
-        '<option value="units">Units</option></select></div>' +
-
-        /* A recurring order arrives in batches (the demo calls, December
-           2026): "200 a month in batches of 50". Both are optional, shown
-           only for a recurring ask, and travel in the notes. */
-        '<div class="field" id="fBatchField" hidden><label for="fBatch">Typical batch (optional)</label>' +
-        '<input id="fBatch" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 50">' +
-        '<span class="np-hint">How many you send in one order.</span></div>' +
-
-        '<div class="field" id="fBatchEveryField" hidden><label for="fBatchEvery">How often (optional)</label>' +
-        '<select id="fBatchEvery"><option value="">Choose</option>' +
-        BATCH_EVERY.map((b) => '<option value="' + esc(b[0]) + '">' + esc(b[1]) + '</option>').join('') +
-        '</select></div>' +
-
-        '<div class="field full"><label id="fLeadModeLabel">When do you need it?</label>' +
+        '<div class="field"><label id="fLeadModeLabel">' + n(3) + 'When do you need it?</label>' +
         '<div class="lgroup" id="fLeadMode" role="radiogroup" aria-labelledby="fLeadModeLabel">' +
         pickChip('fLeadMode', 'max_lead', 'Within a lead time', true, 'radio') +
         pickChip('fLeadMode', 'needed_by', 'By a date', false, 'radio') +
@@ -341,20 +396,53 @@
         '<div class="field" id="fNeededByField" hidden><label for="fNeededBy" id="fNeededByLabel">Needed by</label>' +
         '<input id="fNeededBy" type="date"></div>' +
 
-        '<div class="field"><label for="fTown">Town or city</label>' +
+        '<div class="find-place" id="fPlaceLine"' + (placeKnown ? '' : ' hidden') + '>' +
+        '<span class="material-symbols-outlined" aria-hidden="true">my_location</span>' +
+        '<span>Distance measured from <b id="fPlaceWords">' + esc([town, country].filter(Boolean).join(', ')) + '</b></span>' +
+        '<button type="button" class="device-other" id="fPlaceChange">Change</button></div>' +
+
+        '<div class="field" id="fTownField"' + (placeKnown ? ' hidden' : '') + '><label for="fTown">Town or city</label>' +
         '<input id="fTown" value="' + esc(town) + '" placeholder="Where the work lands"></div>' +
 
-        '<div class="field"><label for="fCountry">Country</label>' +
+        '<div class="field" id="fCountryField"' + (placeKnown ? ' hidden' : '') + '><label for="fCountry">Country</label>' +
         '<input id="fCountry" placeholder="Start typing"></div>' +
 
-        '<div class="field full"><label id="fServicesLabel">Services you also want (optional)</label>' +
-        '<div class="lgroup" id="fServices" role="group" aria-labelledby="fServicesLabel">' +
-        services.map((s) => pickChip('service', s.term, s.label, false, 'checkbox')).join('') +
-        '</div></div>' +
+        '<div class="find-more-bar">' +
+        '<span class="find-more-title" id="findMoreTitle">More detail</span>' +
+        '<span class="np-hint">Material, process, services and notes. All optional.</span></div>' +
 
-        '<div class="field full"><label for="fNotes">Anything else we should know? (optional)</label>' +
-        '<textarea id="fNotes" placeholder="Three-quarter or full foot, tolerances, finishing, the deadline behind the deadline">' +
-        '</textarea></div>' +
+        '<div class="form-grid find-more" id="findMore" role="group" aria-labelledby="findMoreTitle">' +
+
+          '<div class="field full"><label for="fMaterial">Material (optional)</label>' +
+          '<input id="fMaterial" placeholder="Select from the list or type your own">' +
+          '<span class="np-hint">Know the material you want? Name it and we put the ' + esc(siteNounPlural()) +
+          ' that make it first. If it is not on the list, type it in.</span></div>' +
+
+          '<div class="field full"><label for="fProcess">Process (optional)</label>' +
+          '<input id="fProcess" placeholder="Select from the list or type your own"></div>' +
+
+          /* A recurring order arrives in batches (the demo calls, December
+             2026): "200 a month in batches of 50". Both are optional, shown
+             only for a recurring ask, and travel in the notes. */
+          '<div class="field" id="fBatchField" hidden><label for="fBatch">Typical batch (optional)</label>' +
+          '<input id="fBatch" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 50">' +
+          '<span class="np-hint">How many you send in one order.</span></div>' +
+
+          '<div class="field" id="fBatchEveryField" hidden><label for="fBatchEvery">How often (optional)</label>' +
+          '<select id="fBatchEvery"><option value="">Choose</option>' +
+          BATCH_EVERY.map((b) => '<option value="' + esc(b[0]) + '">' + esc(b[1]) + '</option>').join('') +
+          '</select></div>' +
+
+          '<div class="field full"><label id="fServicesLabel">Services you also want (optional)</label>' +
+          '<div class="lgroup" id="fServices" role="group" aria-labelledby="fServicesLabel">' +
+          services.map((s) => pickChip('service', s.term, s.label, false, 'checkbox')).join('') +
+          '</div></div>' +
+
+          '<div class="field full"><label for="fNotes">Anything else we should know? (optional)</label>' +
+          '<textarea id="fNotes" placeholder="Three-quarter or full foot, tolerances, finishing, the deadline behind the deadline">' +
+          '</textarea></div>' +
+
+        '</div>' +
 
       '</div>' +
       '<p class="np-sign-error" id="findErr" style="display:none"></p>' +
@@ -383,17 +471,29 @@
        never under the wheel or the arrow keys (typed-numbers.js). */
     if (window.NPTypedNumbers) NPTypedNumbers.guard(el('findForm'));
     wireDevice();
-    wireGroup('fToday', 'fToday');
-    wireGroup('fFile', 'fFile');
-    el('fToday').addEventListener('change', syncToday);
+    el('fDeviceGuide').addEventListener('click', openGuide);
     wireGroup('fCadence', 'fCadence');
     wireGroup('fLeadMode', 'fLeadMode');
     wireGroup('fServices', 'service');
-    el('fFile').addEventListener('change', syncDesignService);
     el('fCadence').addEventListener('change', syncConditionalFields);
     el('fLeadMode').addEventListener('change', syncConditionalFields);
     el('fDeviceOther').addEventListener('click', tellTheDeskOther);
+    el('fPlaceChange').addEventListener('click', () => showPlaceFields(true));
     el('findForm').addEventListener('submit', onSearch);
+    /* Words typed in the material box and not yet entered become a chip when
+       the box is left, and the chip's row pushes this button down: pressed
+       straight from the box, it would move from under the mouse and the
+       press would land on nothing. A press that does not take the focus
+       leaves the box alone until the search itself settles it (buildSpec). */
+    el('findSubmit').addEventListener('mousedown', (e) => e.preventDefault());
+  }
+
+  /* The place the search measures from: the two boxes, or the one line that
+     stands in for them when the account already knows both. */
+  function showPlaceFields(focus) {
+    ['fTownField', 'fCountryField'].forEach((id) => { if (el(id)) el(id).hidden = false; });
+    if (el('fPlaceLine')) el('fPlaceLine').hidden = true;
+    if (focus && el('fTown')) el('fTown').focus();
   }
 
   function materialsFor(types) {
@@ -402,69 +502,172 @@
     return some.length ? some : all;   /* no box on, or a stale vocab.js with no types: offer everything */
   }
 
-  /* "Not sure" is the types its answer stands for, to everything that reads
-     the boxes: the search, and the material list. No answer is both. */
-  function unsureOn() {
-    const box = el('fDevice-' + UNSURE);
-    return !!(box && box.checked);
-  }
-  function todayChoice() {
-    const value = groupValue('fToday', 'fToday');
-    return TODAY.find((c) => c.value === value) || null;
-  }
+  /* The boxes ticked, by the seeker or by the guide for them. */
   function devicesOn() {
-    if (unsureOn()) {
-      const choice = todayChoice();
-      return choice ? choice.types.slice() : ['rigid', 'soft'];
-    }
     return [...document.querySelectorAll('#fDevice input:checked')].map((box) => box.value);
-  }
-
-  /* The answer's own line under the question, and the material list narrowed
-     to match, as a box does. */
-  function syncToday() {
-    const choice = todayChoice();
-    const line = el('fTodayResult');
-    if (line) line.textContent = choice ? choice.result : TODAY_UNANSWERED;
-    if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
   }
 
   /* The boxes' sibling of wireGroup, which matches `.pick` only. The boxes on
      also narrow the material list to their types (plan 080, P5); typing still
-     reaches everything, and what is already chosen stays chosen. "Not sure"
-     and the two types never stand together: the box just ticked wins. */
+     reaches everything, and what is already chosen stays chosen. A box the
+     seeker changes by hand is their own choice from then on: what the guide
+     chose, its line and its sentences for the notes, stands down. */
+  function syncDevices() {
+    const group = el('fDevice');
+    if (!group) return;
+    group.querySelectorAll('input').forEach((box) => {
+      const card = box.closest('.device-card');
+      if (card) card.classList.toggle('is-on', box.checked);
+    });
+    if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
+    syncConditionalFields();
+    syncDesignService();
+    renderGuideLine();
+  }
   function wireDevice() {
     const group = el('fDevice');
     if (!group) return;
-    group.addEventListener('change', (e) => {
-      const hit = e.target;
-      if (hit && hit.checked) {
-        group.querySelectorAll('input').forEach((box) => {
-          if (box !== hit && (hit.value === UNSURE || box.value === UNSURE)) box.checked = false;
-        });
-      }
-      group.querySelectorAll('input').forEach((box) => {
-        const card = box.closest('.device-card');
-        if (card) card.classList.toggle('is-on', box.checked);
-      });
-      if (TA.fMaterial && TA.fMaterial.setOptions) TA.fMaterial.setOptions(materialsFor(devicesOn()));
-      syncConditionalFields();
-      syncDesignService();
-    });
+    group.addEventListener('change', () => { guide = null; syncDevices(); });
   }
 
-  /* "I need design help" under a Not sure is the Design/CAD service asked for,
-     so it lights that chip. The chip is put back only if this question lit
+  /* "No, I need design help" in the guide is the Design/CAD service asked
+     for, so it lights that chip. The chip is put back only if the guide lit
      it: a seeker who ticked it by hand keeps it. */
   let designByPrompt = false;
   function syncDesignService() {
     const chip = el('service-design_cad');
     if (!chip) return;
-    const wants = unsureOn() && groupValue('fFile', 'fFile') === 'need_design';
+    const wants = !!(guide && guide.design);
     if (wants && !chip.checked) { chip.checked = true; designByPrompt = true; }
     else if (!wants && designByPrompt) { chip.checked = false; designByPrompt = false; }
     const lab = chip.closest('.pick');
     if (lab) lab.classList.toggle('is-on', chip.checked);
+  }
+
+  /* ── the guide ─────────────────────────────────────────────────────────
+     A small window over the form (the site's own overlay and modal). It
+     reads as a short conversation: the guide's question, the seeker's
+     answer, the next question, and at the end what fits and why, with one
+     button that ticks it. Closing it early changes nothing on the form. */
+  function guideOverlay() {
+    let ov = el('npGuideOverlay');
+    if (ov) return ov;
+    ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.id = 'npGuideOverlay';
+    ov.innerHTML = '<div class="modal np-guide" role="dialog" aria-modal="true" aria-labelledby="npGuideTitle">' +
+      '<button class="close" type="button" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
+      '<div class="np-guide__head"><span class="guide-mark guide-mark--sm" aria-hidden="true">?</span>' +
+      '<div><h2 id="npGuideTitle">Not sure which?</h2>' +
+      '<p>A few quick questions and we work it out. Your answers go in your request\'s notes.</p></div></div>' +
+      '<div class="np-guide__log" id="npGuideLog" role="log" aria-live="polite" tabindex="-1"></div>' +
+      '<div class="np-guide__foot" id="npGuideFoot"></div></div>';
+    ov.addEventListener('click', (e) => {
+      const hit = e.target;
+      if (hit === ov || (hit.closest && hit.closest('.close'))) { if (window.closeAll) closeAll(); return; }
+      const btn = hit.closest && hit.closest('button[data-guide]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-guide');
+      if (act === 'answer') {
+        guideGiven[btn.getAttribute('data-step')] = btn.getAttribute('data-value');
+        renderGuide(true);
+      } else if (act === 'back') {
+        const asked = guideSteps(guideGiven).filter((k) => guideGiven[k] != null);
+        const last = asked[asked.length - 1];
+        if (last) delete guideGiven[last];
+        if (last === 'today') guideGiven = {};
+        renderGuide(true);
+      } else if (act === 'again') {
+        guideGiven = {};
+        renderGuide(true);
+      } else if (act === 'use') {
+        useGuide();
+      }
+    });
+    document.body.appendChild(ov);
+    return ov;
+  }
+  function guideBubble(who, text) {
+    return '<p class="np-guide__msg np-guide__msg--' + who + '">' +
+      '<span class="np-guide__who">' + (who === 'bot' ? 'Guide: ' : 'You: ') + '</span>' + esc(text) + '</p>';
+  }
+  /* The conversation so far sits in a box of its own that scrolls, newest at
+     the bottom as in any chat; the answers to press, or the result's
+     buttons, sit under it and are always in view. */
+  function renderGuide(moveFocus) {
+    const log = el('npGuideLog');
+    const foot = el('npGuideFoot');
+    if (!log || !foot) return;
+    const steps = guideSteps(guideGiven);
+    const out = [];
+    let open = null;
+    for (const key of steps) {
+      out.push(guideBubble('bot', GUIDE[key].ask()));
+      const got = guideAnswer(key, guideGiven[key]);
+      if (!got) { open = key; break; }
+      out.push(guideBubble('me', got.label));
+    }
+    const answered = steps.filter((k) => guideAnswer(k, guideGiven[k])).length;
+    const back = answered
+      ? '<button type="button" class="np-guide__quiet np-guide__back" data-guide="back">Change my last answer</button>' : '';
+    if (open) {
+      foot.innerHTML = '<div class="np-guide__answers" role="group" aria-label="Your answer">' +
+        GUIDE[open].answers.map((a) => '<button type="button" class="np-guide__answer" data-guide="answer" data-step="' +
+          esc(open) + '" data-value="' + esc(a.value) + '">' + esc(a.label) + '</button>').join('') + '</div>' + back;
+    } else {
+      const res = guideResult(guideGiven);
+      const title = typesTitle(res.types);
+      const pics = DEVICES.filter((d) => res.types.indexOf(d.type) !== -1).map((d) => devicePic(d.img[0])).join('');
+      out.push('<div class="np-guide__result" id="npGuideResult">' +
+        '<span class="np-guide__pics' + (res.types.length > 1 ? ' np-guide__pics--two' : '') + '">' + pics + '</span>' +
+        '<span class="np-guide__label">We recommend</span>' +
+        '<b class="np-guide__pick">' + esc(title) + '</b>' +
+        '<span class="np-guide__why">' + esc(res.why) + '</span>' +
+        (res.design ? '<span class="np-guide__extra"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
+          'Design help goes on your request too.</span>' : '') +
+        '</div>');
+      foot.innerHTML = '<div class="np-guide__actions"><button type="button" class="btn btn-primary" id="npGuideUse" data-guide="use">' +
+        esc(res.types.length > 1 ? 'Use both' : 'Use ' + title.toLowerCase()) + '</button>' +
+        '<div class="np-guide__links"><button type="button" class="np-guide__quiet" data-guide="again">Start again</button>' +
+        back + '</div></div>';
+    }
+    log.innerHTML = out.join('');
+    log.scrollTop = log.scrollHeight;
+    if (moveFocus) {
+      const next = foot.querySelector('.np-guide__answer, #npGuideUse');
+      if (next) next.focus({ preventScroll: true });
+    }
+  }
+  function openGuide() {
+    guideOverlay();
+    guideGiven = {};
+    renderGuide(false);
+    if (window.openOverlay) openOverlay('npGuideOverlay');
+    const first = document.querySelector('#npGuideFoot .np-guide__answer');
+    if (first) first.focus({ preventScroll: true });
+  }
+  /* The seeker takes what the guide chose: the box or boxes are ticked as if
+     pressed, the line under them says why, and the window shuts. */
+  function useGuide() {
+    const res = guideResult(guideGiven);
+    if (!res) return;
+    ['rigid', 'soft'].forEach((t) => {
+      const box = el('fDevice-' + t);
+      if (box) box.checked = res.types.indexOf(t) !== -1;
+    });
+    guide = res;
+    syncDevices();
+    if (window.closeAll) closeAll();
+    const err = el('findErr');
+    if (err) err.style.display = 'none';
+  }
+  function renderGuideLine() {
+    const line = el('fGuideLine');
+    if (!line) return;
+    if (!guide) { line.hidden = true; line.innerHTML = ''; return; }
+    line.hidden = false;
+    line.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
+      '<span><b>Chosen with the guide: ' + esc(typesTitle(guide.types).toLowerCase()) + '.</b> ' + esc(guide.why) + '</span>';
   }
 
   /* The desk route for a device the hubs do not list yet. Nothing is searched,
@@ -517,7 +720,7 @@
     const mode = groupValue('fLeadMode', 'fLeadMode');
     const recurring = cadence === 'recurring';
     if (el('fQuantityLabel')) el('fQuantityLabel').textContent =
-      recurring ? 'How many per month' : 'How many';
+      recurring ? 'How many pairs a month' : 'How many pairs';
     if (el('fMaxLeadField')) el('fMaxLeadField').hidden = mode !== 'max_lead';
     if (el('fNeededByField')) el('fNeededByField').hidden = mode !== 'needed_by';
     /* A recurring ask is made batch by batch, so the batch fields show and
@@ -528,9 +731,6 @@
       recurring ? 'Lead time per batch (days)' : 'Lead time (days)';
     if (el('fNeededByLabel')) el('fNeededByLabel').textContent =
       recurring ? 'First batch needed by' : 'Needed by';
-    const unsure = unsureOn();
-    if (el('fFileField')) el('fFileField').hidden = !unsure;
-    if (el('fTodayField')) el('fTodayField').hidden = !unsure;
   }
 
   function showFindError(message, focusId) {
@@ -539,6 +739,7 @@
     let node = focusId ? el(focusId) : null;
     if (node && typeof node.focus !== 'function') node = node.querySelector('input, button, select, textarea');
     if (node && node.tagName === 'DIV') node = node.querySelector('input, button, select, textarea') || node;
+    if (focusId === 'fTown' || focusId === 'fCountry') showPlaceFields(false);
     /* The message sits beside the field it is about, so the scroll to that
        field brings the words on screen too; with no field it stays by the button. */
     const field = node && node.closest ? node.closest('.field') : null;
@@ -596,9 +797,9 @@
 
     const quantity = wholeNumber(val('fQuantity'));
     if (quantity === null || !Number.isFinite(quantity) || quantity < 1) {
-      return { error: 'How many do you need? Whole numbers only.', focus: 'fQuantity' };
+      return { error: 'How many pairs do you need? Whole numbers only.', focus: 'fQuantity' };
     }
-    const quantityUnit = val('fQuantityUnit') || 'pairs';
+    const quantityUnit = 'pairs';
 
     /* One figure serves both cadences: for a recurring ask "How many" is
        read as the monthly volume (Will, 2026-09-08). */
@@ -611,14 +812,7 @@
        a question on screen is read: a batch typed and then switched back to
        one off is not sent. */
     const answers = [];
-    if (unsureOn()) {
-      answers.push('We are not sure whether we need a rigid shell or a soft insole.');
-      const today = todayChoice();
-      if (today) answers.push(today.note);
-      const file = groupValue('fFile', 'fFile');
-      if (file === 'have_file') answers.push('We have a file ready to ' + makeVerb() + '.');
-      if (file === 'need_design') answers.push('We need design help.');
-    }
+    if (guide) guide.notes.forEach((line) => answers.push(line));
     if (cadence === 'recurring') {
       const batch = wholeNumber(val('fBatch'));
       if (batch !== null && (!Number.isFinite(batch) || batch < 1)) {
@@ -706,6 +900,9 @@
     if (searching) return;
     clearFindError();
     const built = buildSpec();
+    /* a list still open under the box in hand shuts now that it is read */
+    const held = document.activeElement;
+    if (held && held.dataset && held.dataset.taOn && held.blur) held.blur();
     if (built.error) { showFindError(built.error, built.focus); return; }
     /* A new ask is a new object: its own search, and its own client key for
        the request that follows. */
@@ -862,6 +1059,8 @@
       .map((c) => String(c.listing_id));
     shortlistIds = shortlistOf(matches).map((c) => String(c.listing_id));
     noMatch = !!d.no_match;
+    fitsInFull = typeof d.fits_in_full === 'boolean' ? d.fits_in_full : null;
+    alertState = null;
     seekerPoint = d.seeker_point || null;
     picks = [];
     hide('stepTerms');
@@ -960,9 +1159,123 @@
     return (window.CSS && CSS.escape) ? CSS.escape(String(v)) : String(v).replace(/["\\]/g, '\\$&');
   }
 
+  /* No "Show first" (Will, 17 December 2026, after trying the draft): the
+     three cards stand in the worker's own order, best fit first, and nothing
+     on the page reorders them. "I think best fit is all we need": how near
+     and how soon are already on each card, and a search shows three sites
+     and no more. */
+
+  /* The ask above the results, in the seeker's own words (Will, 17 December
+     2026): what was searched for, and a way back to change it without
+     starting again. Every icon named here is one the
+     pages' icon subset already carries (check/sweep.mjs cannot read a name
+     out of an array, so it would not catch one that is not). */
+  function askChips() {
+    if (!spec) return [];
+    const chips = [];
+    const device = spec.device_type === 'both' ? 'Rigid shell and soft insole'
+      : ((DEVICES.find((d) => d.type === spec.device_type) || {}).title || '');
+    if (device) chips.push(['view_in_ar', device]);
+    const mats = labelsFor(vocab && vocab.materials, spec.materials || []);
+    if (mats.length) chips.push(['science', mats.join(' or ')]);
+    chips.push(['layers', spec.quantity + (spec.quantity === 1 ? ' pair' : ' pairs') +
+      (spec.cadence === 'recurring' ? ' a month' : ', one off')]);
+    const when = askedTimeWords();
+    if (when) chips.push(['event_upcoming', when.charAt(0).toUpperCase() + when.slice(1)]);
+    const place = [spec.town, spec.country].filter(Boolean).join(', ');
+    if (place) chips.push(['my_location', place]);
+    return chips;
+  }
+  function renderAskStrip() {
+    const box = el('askStrip');
+    if (!box) return;
+    const chips = askChips();
+    if (!chips.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="ask-strip__ask"><span class="ask-strip__label">You asked for</span>' +
+      chips.map((c) => '<span class="ask-chip"><span class="material-symbols-outlined" aria-hidden="true">' +
+        c[0] + '</span>' + esc(c[1]) + '</span>').join('') +
+      '<button type="button" class="device-other" id="askEdit">Edit</button></div>';
+    const edit = el('askEdit');
+    if (edit) edit.addEventListener('click', () => {
+      scrollTo('findMount');
+      const first = document.querySelector('#fDevice input');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  /* "Email me when one joins" (Will, 17 December 2026): offered when the
+     worker says nobody fits the ask in full. The search is on record, so
+     there is nothing to fill in: one press, and the box says where the email
+     will go. An older worker sends no word either way and shows no box. */
+  /* The heading over the results says "The sites that fit" as the page was
+     written. When the worker says none of them fits in full, it reads "The
+     closest sites", so the heading and the box under it agree. */
+  function renderResultsHeading() {
+    const h = document.querySelector('#step2 h2');
+    if (!h) return;
+    if (!h.dataset.base) h.dataset.base = h.textContent;
+    h.textContent = fitsInFull === false && visibleMatches().length
+      ? 'The closest ' + siteNounPlural() : h.dataset.base;
+  }
+  function renderAlert() {
+    renderResultsHeading();
+    const box = el('alertBox');
+    if (!box) return;
+    if (fitsInFull !== false || !searchId) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    if (alertState && alertState.email !== undefined) {
+      box.className = 'alert-ask is-done';
+      box.innerHTML =
+        '<span class="material-symbols-outlined" aria-hidden="true">task_alt</span>' +
+        /* The promise carries its own end: the worker says until when it
+           will look (`until`, the needed-by date or 180 days on), and the
+           words promise nothing longer. One email, and it says so. */
+        '<div class="alert-ask__words"><b>We are watching for one.</b>' +
+        'If a ' + esc(siteNoun()) + ' that fits this request in full joins the ' + esc(hubName()) +
+        (alertState.until ? ' before ' + esc(dayInWords(alertState.until)) : '') + ', we will email ' +
+        (alertState.email ? esc(alertState.email) : 'you') + ', once.' +
+        (matches.length ? ' You can still pick one of these now.' : '') + '</div>';
+      return;
+    }
+    box.className = 'alert-ask';
+    box.innerHTML =
+      '<span class="material-symbols-outlined" aria-hidden="true">mail</span>' +
+      '<div class="alert-ask__words"><b>Want one that fits in full?</b>' +
+      (matches.length ? 'None of these fits your request in full. ' : '') +
+      'We can email you when a ' + esc(siteNoun()) + ' that does joins the ' + esc(hubName()) + '.' +
+      (alertState && alertState.error
+        ? '<span class="alert-ask__err" role="alert">' + esc(alertState.error) + '</span>' : '') + '</div>' +
+      '<button class="btn btn-outline" type="button" id="alertAsk">Email me when one joins</button>';
+    const btn = el('alertAsk');
+    if (btn) btn.addEventListener('click', onAlertAsk);
+  }
+  /* "2027-06-15" as "15 June 2027"; anything else as given. Read at midday
+     UTC, so no time zone moves the day. */
+  function dayInWords(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day))) return String(day || '');
+    return new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB',
+      { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  async function onAlertAsk() {
+    if (alertBusy || !searchId) return;
+    alertBusy = true;
+    const btn = el('alertAsk');
+    if (btn) { btn.disabled = true; btn.textContent = 'Setting that up…'; }
+    const d = await postJson('/listings/search/alert', { search_id: searchId });
+    alertBusy = false;
+    if (d && d.ok) alertState = { email: d.email || '', until: d.until || '' };
+    else if (d && (d.error === 'sign in required' || d.http_status === 401)) alertState = { error: 'Sign in and press it again.' };
+    else alertState = { error: 'We could not set that up just now. Press the button again in a minute.' };
+    renderAlert();
+  }
+
   function renderResults() {
+    renderAskStrip();
     renderMatchIntro();
     renderNoMatch();
+    renderAlert();
     const grid = el('capGrid');
     if (grid) {
       grid.innerHTML = visibleMatches().map((m) => cardHtml(m.card, m.position, isBest(m.card.listing_id))).join('');
@@ -1010,10 +1323,20 @@
        carries only what the numbers say. When nothing met the ask, the
        count is the size of the pool, not a claim that any of them fit:
        #noMatch says what these actually are. */
+    /* When a time was asked for and not every named site can ship in it,
+       the line says how many can (Will, 17 December 2026). */
+    const asked = askedTimeWords();
+    const named = visibleMatches();
+    const inTime = named.filter((m) => m.card.meets_lead_time !== false).length;
+    const timing = !noMatch && asked && named.length && inTime < named.length
+      ? (inTime === 0
+        ? 'None of these can ship ' + asked + '. '
+        : 'Only ' + words(inTime) + ' of these can ship ' + asked + '. ')
+      : '';
     box.textContent = (noMatch
       ? 'Nothing fits your ask exactly. These are the closest fits we have, wherever they are; the three best are named. '
       : (n === 1 ? 'One ' + siteNoun() + ' can take this, by name. '
-                 : 'The ' + words(k) + ' ' + siteNounPlural() + ' that fit best, by name. ')) + more;
+                 : 'The ' + words(k) + ' ' + siteNounPlural() + ' that fit best, by name. ')) + timing + more;
     box.textContent = box.textContent.trim();
   }
 
@@ -1105,15 +1428,18 @@
     const id = String(card.listing_id);
     const rows = [];
 
-    /* "3× EOS P396, 600 a month": the count, the machine, and its monthly
-       capacity when the worker sends one (decision 14, plan 055). Machines
-       are separated by a dot, as a machine line can carry a comma itself. */
+    /* "3× EOS P396, 600 pairs a month in all": the count, the machine, and
+       its monthly capacity when the worker sends one (decision 14, plan 055).
+       The capacity is for the whole line, however many machines it counts
+       (Will, 17 December 2026), so a line of several says "in all".
+       Machines are separated by a dot, as a machine line can carry a comma. */
     const machines = (card.machines || []).map((m) => {
       const count = m.count == null ? 1 : Number(m.count);
       const name = (count > 1 ? count + '× ' : '') + String(m.name || '');
       if (!name) return '';
       const cap = m.monthly_capacity == null ? null : Number(m.monthly_capacity);
-      return cap !== null && isFinite(cap) ? name + ', ' + cap + ' a month' : name;
+      return cap !== null && isFinite(cap)
+        ? name + ', ' + cap + ' pairs a month' + (count > 1 ? ' in all' : '') : name;
     }).filter(Boolean);
     if (machines.length) rows.push(['Machines', machines.join(' · ')]);
 
@@ -1131,8 +1457,6 @@
     const servs = labelsFor(vocab && vocab.services, card.services);
     const base = HUB === 'mill' ? 'Mill' : 'Print';
     rows.push(['Services', servs.length ? base + ' + ' + servs.join(', ') : base]);
-
-    if (card.distance_km != null) rows.push(['Distance', '~' + card.distance_km + ' km']);
 
     const exactMatch = !card.no_match_flag;
     const who = siteNounTitle() + ' ' + position;
@@ -1152,7 +1476,17 @@
     return '<div class="cap pick" data-card="' + esc(id) + '">' +
       '<span class="cap__head">' +
         '<b class="cap__num">' + esc(who) + '</b>' +
-        (best ? '<span class="badge-best">Best fit for your request</span>' : '') +
+        /* The green stamp is the worker's word that this site fits the ask
+           in full (the material named, both types when both were asked for,
+           in time): the same rule as the box above the cards, so the two
+           never disagree. A site that passed the filters and falls short on
+           one of those is a close fit, and its lines below say where. An
+           older worker sends no word, and the stamp is as it was. */
+        (best && exactMatch
+          ? (card.fits_in_full === false
+            ? '<span class="badge-close">Close fit</span>'
+            : '<span class="badge-best">Fits your request</span>')
+          : '') +
         (card.verified ? '<span class="badge-verified">Verified</span>' : '') +
         (exactMatch ? '' : '<span class="badge-nomatch">no exact match</span>') +
       '</span>' +
@@ -1165,6 +1499,7 @@
           '<p class="cap__where" style="margin:-10px 0 16px;font:400 13px/1.4 var(--font-body);color:var(--on-surface-var)">' +
           esc(where) + '</p>'
         : '<h3>' + esc(where) + '</h3>') +
+      whyHtml(card) +
       '<dl>' + rows.map((r) =>
         '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) +
         /* the made-in line under the lead time (plan 111), styled inline: the
@@ -1179,6 +1514,72 @@
           '</label>'
         : '') +
       '</div>';
+  }
+
+  /* The time the seeker asked for, in words: "within 7 days" or "by
+     24 December"; null when none was asked for. */
+  function askedTimeWords() {
+    if (!spec) return null;
+    if (spec.max_lead_time_days != null) {
+      const n = Number(spec.max_lead_time_days);
+      return 'within ' + n + (n === 1 ? ' day' : ' days');
+    }
+    if (spec.needed_by) {
+      const d = new Date(spec.needed_by + 'T00:00:00Z');
+      return isNaN(d.getTime()) ? null
+        : 'by ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    }
+    return null;
+  }
+
+  /* Why a site is where it is (Will, 17 December 2026): the worker ranks in
+     a fixed order (the material named, then how near, then in time), and the
+     card says each in a line of its own. "Shipped to you in N days" is the
+     site's own lead time, which the listing form asks for as the time to
+     shipping; nothing is guessed from where the site is (Will, 17 December
+     2026). When it is longer than the time asked for, a stamp of its own
+     says so. A field the worker does not send shows nothing. */
+  function whyHtml(card) {
+    const why = [];
+    const made = labelsFor(vocab && vocab.materials, card.materials_matched || []);
+    if (made.length) why.push(['task_alt', 'ok', 'Makes ' + made.join(', ')]);
+    /* A close material (the worker's families): it makes none of the ones
+       named, but one that stands in for it, and the line says which. */
+    else {
+      const close = (card.materials_close || []).filter((c) => c && c.material);
+      close.forEach((c) => {
+        why.push(['swap_horiz', 'close', 'Makes ' + termLabel(vocab && vocab.materials, c.material) +
+          ', a close match for ' + termLabel(vocab && vocab.materials, c.close_to)]);
+      });
+      /* A material was named and this site lists neither it nor a close
+         one: the card says so, so a close fit always shows where it falls
+         short. Only on the worker's word (it sends materials_matched on
+         every card; an older worker sends none, and the page stays silent
+         rather than say it of a site that does make it). */
+      const named = labelsFor(vocab && vocab.materials, (spec && spec.materials) || []);
+      if (!close.length && named.length && Array.isArray(card.materials_matched)) {
+        why.push(['close', 'late', 'Does not list ' + named.join(' or ')]);
+      }
+    }
+    /* Both types asked for, one made here (the worker's only_type). */
+    if (card.only_type === 'rigid') why.push(['close', 'late', 'Makes rigid shells, not soft insoles']);
+    else if (card.only_type === 'soft') why.push(['close', 'late', 'Makes soft insoles, not rigid shells']);
+    const asked = askedTimeWords();
+    const late = !!asked && card.meets_lead_time === false;
+    const lead = card.min_lead_time_days == null ? NaN : Number(card.min_lead_time_days);
+    if (isFinite(lead)) {
+      why.push(['local_shipping', asked && !late ? 'ok' : '',
+        'Shipped to you in ' + lead + (lead === 1 ? ' day' : ' days')]);
+    }
+    if (late) why.push(['hourglass_top', 'late', 'Can\'t ship ' + asked]);
+    if (card.distance_km != null && isFinite(Number(card.distance_km))) {
+      why.push(['my_location', '', '~' + Number(card.distance_km).toLocaleString('en-GB') + ' km away']);
+    }
+    if (!why.length) return '';
+    return '<ul class="cap__why">' + why.map((w) =>
+      '<li class="cap__why-' + (w[1] || 'plain') + '">' +
+      '<span class="material-symbols-outlined" aria-hidden="true">' + w[0] + '</span>' +
+      '<span>' + esc(w[2]) + '</span></li>').join('') + '</ul>';
   }
 
   /* One site (plan 052, item 24): ticking a second card moves the pick to
@@ -1482,6 +1883,63 @@
     if (window.NPAccount && NPAccount.closed) { renderClosed(); return; }
     renderForm();
     syncConditionalFields();
+    const again = new URLSearchParams(location.search).get('again');
+    if (again && /^\d{1,15}$/.test(again)) await searchAgain(again);
+  }
+
+  /* Back from "A site now fits your request" (the alert's email): the form
+     is filled from that search, which only its own account can read, and the
+     search runs. Anything else (another account, a search that has gone, the
+     other hub) leaves the form as it was. */
+  function setBox(id, on) {
+    const box = el(id);
+    if (!box || box.checked === on) return;
+    box.checked = on;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function fillForm(ask) {
+    const types = ask.device_type === 'both' ? ['rigid', 'soft'] : (ask.device_type ? [ask.device_type] : []);
+    ['rigid', 'soft'].forEach((t) => setBox('fDevice-' + t, types.indexOf(t) !== -1));
+    const materials = Array.isArray(ask.materials) ? ask.materials.filter(Boolean) : [];
+    if (TA.fMaterial && materials.length) {
+      TA.fMaterial.set(materials.map((m) => ({ term: m, label: termLabel(vocab && vocab.materials, m) })));
+    }
+    if (TA.fProcess && ask.process) {
+      TA.fProcess.set({ term: ask.process, label: termLabel(vocab && vocab.processes, ask.process) });
+    }
+    if (ask.cadence === 'one_off' || ask.cadence === 'recurring') setBox('fCadence-' + ask.cadence, true);
+    if (ask.quantity != null && el('fQuantity')) el('fQuantity').value = String(ask.quantity);
+    const today = new Date().toISOString().slice(0, 10);
+    if (ask.needed_by && ask.needed_by >= today) {
+      setBox('fLeadMode-needed_by', true);
+      el('fNeededBy').value = ask.needed_by;
+    } else if (ask.max_lead_time_days != null) {
+      setBox('fLeadMode-max_lead', true);
+      el('fMaxLead').value = String(ask.max_lead_time_days);
+    }
+    if (ask.town && el('fTown')) el('fTown').value = ask.town;
+    if (ask.country) {
+      if (TA.fCountry) TA.fCountry.set({ term: ask.country, label: ask.country });
+      else if (el('fCountry')) el('fCountry').value = ask.country;
+    }
+    if (el('fPlaceWords')) el('fPlaceWords').textContent = [ask.town, ask.country].filter(Boolean).join(', ');
+    const services = Array.isArray(ask.services) ? ask.services : [];
+    services.forEach((t) => setBox('service-' + t, true));
+    syncConditionalFields();
+  }
+  async function searchAgain(id) {
+    const d = await api('/listings/search/ask?id=' + encodeURIComponent(id));
+    if (!d || !d.ok || d.hub !== HUB || !d.ask) return;
+    fillForm(d.ask);
+    const note = el('findAgain');
+    if (note) {
+      note.hidden = false;
+      note.textContent = 'This is the request you asked us to watch. We are running it again now.';
+    }
+    const form = el('findForm');
+    if (!form) return;
+    if (form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
   }
 
   /* Plan 069: a closed account's session reaches nothing on the hubs; the
