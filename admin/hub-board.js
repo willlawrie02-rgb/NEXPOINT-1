@@ -321,7 +321,7 @@ async function load(){
     const orgIds=[...new Set([...listings.map(l=>l.org_id),
       ...seekReqs.map(r=>r.org_id)].filter(Boolean))];
     if(orgIds.length){
-      const oq=await sb.from('organisations').select('id,name,domain,hidden_at,removed_at,paused_reason,removed_reason,sub_status,sub_period').in('id',orgIds);
+      const oq=await sb.from('organisations').select('id,name,domain,hidden_at,removed_at,paused_by,paused_reason,removed_reason,sub_status,sub_period,payment_held_at').in('id',orgIds);
       (oq.data||[]).forEach(o=>{orgById[o.id]=o;});
     }
   }
@@ -379,7 +379,7 @@ async function loadBoard(){
   const orgIds=[...new Set([...intros.flatMap(i=>[i.org_a,i.org_b]),
     ...opportunities.map(o=>o.owner_org_id)].filter(Boolean))];
   if(orgIds.length){
-    const gq=await sb.from('organisations').select('id,name,hidden_at,removed_at,paused_reason,removed_reason').in('id',orgIds);
+    const gq=await sb.from('organisations').select('id,name,hidden_at,removed_at,paused_by,paused_reason,removed_reason,payment_held_at').in('id',orgIds);
     (gq.data||[]).forEach(g=>{orgById[g.id]=g;});
   }
 }
@@ -867,8 +867,11 @@ function orgStateMarker(o){
   if(!o||orgVisible(o))return '';
   const state=o.removed_at?'removed':'paused';
   const why=state==='removed'?o.removed_reason:o.paused_reason;
-  const help=`${state==='removed'?'Removed from the hub':'Paused'} by a person on the Accounts board${why?': '+why:''}. Not shown to seekers.`;
-  return ` <span class="stg stg-${esc(state)}" title="${esc(help)}">${state.toUpperCase()}</span>`;
+  /* Plan 112: approved, held off the hubs until the lab saves its card or pays (migration 0129). */
+  const held=!o.removed_at&&!!o.payment_held_at&&!o.paused_by;
+  const help=held?'Approved, and off the hubs until the lab saves its card or pays. It goes live by itself; Put live without payment is on its company page.'
+    :`${state==='removed'?'Removed from the hub':'Paused'} by a person on the Accounts board${why?': '+why:''}. Not shown to seekers.`;
+  return ` <span class="stg stg-${esc(state)}" title="${esc(help)}">${held?'WAITING FOR PAYMENT':state.toUpperCase()}</span>`;
 }
 const listingById=id=>listings.find(l=>String(l.id)===String(id))||null;
 const seekReqById=id=>seekReqs.find(r=>r.id===id)||null;

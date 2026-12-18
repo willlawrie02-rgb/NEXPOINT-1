@@ -146,7 +146,7 @@ async function load(){
     sb.from('board_code_reveals').select('id,opportunity_id').limit(1000),
     all('crm_companies','id,name,slug,archived_at'),
     all('crm_sites','id,company_id,org_id,name,town,country'),
-    all('organisations','id,name,host_print,host_mill,sub_status,sub_period,hidden_at,paused_by,paused_reason,removed_at,removed_reason,closed_at,deleted_at,erased_at,score'),
+    all('organisations','id,name,host_print,host_mill,sub_status,sub_period,hidden_at,paused_by,paused_reason,removed_at,removed_reason,closed_at,deleted_at,erased_at,score,payment_held_at'),
     all('listings','id,org_id,hub,status,live_revision_id,pending_revision_id,created_at'),
     sb.from('vocab_terms').select('kind,term,label'),
     sb.from('membership_invoices').select('id,org_id,kind,period,period_start,period_end,amount,xero_invoice_number,invoice_date,due_date,invoiced_at,clock_start,hide_on,hidden_at,restored_at,extended_to,paid_at,paid_source,voided_at,reminder_7_at,reminder_12_at,hide_held_at,hide_held_reason').order('id',{ascending:false}).limit(1000),
@@ -497,6 +497,8 @@ function opportunitiesTab(){
 const openStrikes=orgId=>{const yearAgo=Date.now()-365*864e5;return D.strikes.filter(s=>s.org_id===orgId&&!s.cured_at&&new Date(s.opened_at).getTime()>yearAgo).length;};
 function membershipCell(o){
   const r=D.invoices[o.id];
+  /* Plan 112: approved, off the hubs until the lab saves its card or pays. */
+  if(o.payment_held_at&&!o.paused_by)return `<span class="st">Waiting for payment</span><small>Approved ${esc(fmt(o.payment_held_at))}; live once paid</small>`;
   if(o.paused_by)return `<span class="st err">Paused by us</span><small>${esc(fmt(o.hidden_at))}${o.paused_reason?': '+esc(o.paused_reason):''}</small>`;
   if(!r)return o.sub_status&&o.sub_status!=='none'?'<span class="st">Billed before Xero, by hand</span>':'<span class="st">Not billed yet</span>';
   if(r.paid_at)return `<span class="st ok">Paid</span><small>${esc(r.xero_invoice_number||'')}, ${esc(r.period==='monthly'?'monthly':'yearly')} to ${esc(fmt(r.period_end))}</small>`;
@@ -536,7 +538,7 @@ function hostRow(l,hub){
   return `<tr><td>${orgLink(o.id)}${rev.town?`<small>${esc(rev.town)}</small>`:''}${o.score!=null?`<small>Score ${esc(o.score)}</small>`:''}</td>`+
     `<td>${machines.length?machines.map(esc).join('<br>'):'<span class="muted-t">None listed</span>'}${mats.length?`<small>${esc(mats.join(', '))}</small>`:''}</td>`+
     `<td class="num">${cap!=null?esc(`${cap} a month`):''}</td><td>${esc(lead)}</td><td>${esc(NXJOBS.fmtVal(rev.ships_to,'region'))}</td>`+
-    `<td>${(()=>{const cell=membershipCell(o);return (l.status==='hidden'&&!/Hidden|Paused/.test(cell)?'<span class="st err">Hidden</span> ':'')+cell;})()}</td><td>${declCell(o,hub)}</td><td>${strikesCell(o)}</td></tr>`;
+    `<td>${(()=>{const cell=membershipCell(o);return (l.status==='hidden'&&!/Hidden|Paused|Waiting for payment/.test(cell)?'<span class="st err">Hidden</span> ':'')+cell;})()}</td><td>${declCell(o,hub)}</td><td>${strikesCell(o)}</td></tr>`;
 }
 function hubTab(hub){
   const mine=D.listings.filter(l=>l.hub===hub&&(l.status==='live'||l.status==='hidden')&&l.live_revision_id);
