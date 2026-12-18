@@ -223,6 +223,9 @@
       pausedByDesk: site.paused_by_desk != null ? !!site.paused_by_desk
         : (!!site.paused && org.sub_status !== 'hidden'),
       invoice: d.membership_invoice && typeof d.membership_invoice === 'object' ? d.membership_invoice : null,
+      /* Plan 112: approved, and waiting off the hubs for the card or the
+         first payment. A worker from before says nothing. */
+      held: heldOf(d),
       justPaid: justPaid,
       verified: !!site.verified,
       /* Will, 15 December 2026: whether the live listing shows on the hub's
@@ -237,6 +240,10 @@
       /* the location this page is drawn for, as GET /locations lists it */
       loc: locs() ? NPLocations.chosen() : null,
     };
+  }
+  function heldOf(d) {
+    var h = d && d.payment_held && typeof d.payment_held === 'object' ? d.payment_held : null;
+    return h && (h.needs === 'card' || h.needs === 'first_month' || h.needs === 'invoice') ? h : null;
   }
   /* "Edser Labs · UK" for a named location; the name alone otherwise. */
   function nameShown(s) { return locs() ? NPLocations.displayName(s.name, s.loc) || s.name : s.name; }
@@ -294,8 +301,7 @@
       (canRename(s) ? ' <button class="btn btn-outline acct-btn-sm acct-edit" type="button" data-act="loc-rename">Rename this location</button>' : '') +
       (s.closed ? '<div class="acct-badges"><span class="acct-badge">Closed ' + esc(fmtDate(s.closed.at)) + '</span></div>' : '') +
       (badges.length && !s.closed ? '<div class="acct-badges">' + badges.join('') + '</div>' : '') +
-      listingNotice(s) +
-      cardSetupNotice(d, cardJust) +
+      (s.held ? heldNotice(s, cardJust) : listingNotice(s) + cardSetupNotice(d, cardJust)) +
       listingRows(d, s) +
       '<div id="acctSetup" hidden></div>';
     fill('profile', html);
@@ -357,6 +363,53 @@
         : (users || []).length > 1 || (invites || []).length > 0;
       drawSetup(s, got[0], people);
     });
+  }
+
+  /* Plan 112 (Will, 17 December 2026): an approved listing waits off the
+     hubs until the lab has saved its card, or paid its first month or its
+     yearly invoice. One blue notice and one button, in place of the red
+     notice, the invoice button and the card set-up line: the one next thing.
+     A person's pause on top still reads as a pause. */
+  function heldNotice(s, justSetUp) {
+    var h = s.held;
+    if (s.pausedByDesk) return listingNotice(s);
+    var box = function (words) { return '<div class="acct-notice acct-notice--held" id="acctHeld">' + words + '</div>'; };
+    if (s.billingVisible === false) {
+      return box('This listing is approved. It goes on the hubs once its membership is set up. ' +
+        'An owner of your NexPoint account has the button.');
+    }
+    var day = longDay(h.paid_from);
+    var btnRow = function (inner) { return '<div class="modal-actions" style="margin-top:14px">' + inner + '</div>'; };
+    var thanks = function (id, words) { return '<p class="hint" id="' + id + '" role="status" style="margin:14px 0 0">' + esc(words) + '</p>'; };
+    if (h.needs === 'card' && h.card_settable !== false) {
+      var words = '<b>Your listing is approved and waiting for your card.</b> It goes on the hubs as soon as you have saved it.' +
+        (day ? ' Nothing is taken today: your card is first charged £100 on ' + esc(day) + ', then each month.' : '');
+      if (justSetUp === true) return box(words) + thanks('acctCardJust', 'Thank you. Your card is being recorded, which can take a minute.');
+      return box(words) + btnRow('<button class="btn btn-primary acct-btn-sm" type="button" id="acctCardSetup" ' +
+        'data-act="card-setup">Save your card</button>') +
+        '<p class="hint" id="acctCardMsg" role="status" style="margin:10px 0 0"></p>';
+    }
+    if (h.needs === 'first_month') {
+      var stripe = typeof h.pay_url === 'string' && h.pay_url.indexOf('https://buy.stripe.com/') === 0 ? h.pay_url : '';
+      var w1 = '<b>Your listing is approved and waiting for your payment.</b> It goes on the hubs as soon as your first ' +
+        'month of £100 is paid.';
+      if (s.justPaid === true) return box(w1) + thanks('acctJustPaid', 'Thank you. Your card payment is being recorded, which can take a minute.');
+      return box(w1) + (stripe
+        ? btnRow('<a class="btn btn-primary acct-btn-sm" id="acctHeldPay" href="' + esc(stripe) + '" rel="noopener">Pay your first month</a>')
+        : thanks('acctHeldLater', 'Your first invoice is being prepared. We email it to you as soon as it is ready.'));
+    }
+    /* the yearly invoice, or a monthly lab whose first invoice comes on its start date */
+    var payPrefix = API_BASE + '/membership/pay/';
+    var payUrl = typeof h.pay_url === 'string' && h.pay_url.indexOf(payPrefix) === 0 &&
+      /^[0-9a-f]{64}$/.test(h.pay_url.slice(payPrefix.length)) ? h.pay_url : '';
+    var w2 = '<b>Your listing is approved and waiting for your payment.</b> It goes on the hubs as soon as your ' +
+      'membership invoice is paid.';
+    return box(w2) + (payUrl
+      ? btnRow('<a class="btn btn-primary acct-btn-sm" id="acctHeldPay" href="' + esc(payUrl) +
+        '" target="_blank" rel="noopener">View invoice and pay</a>') +
+        '<p class="hint" style="margin:10px 0 0">Paid already? A bank transfer can take a few working days to reach us. Email ' +
+        HELLO + ' if you would like us to check.</p>'
+      : thanks('acctHeldLater', 'Your invoice is being prepared. We email it to you as soon as it is ready.'));
   }
 
   /* Why a host's listing is not showing, and the membership invoice that is
@@ -520,7 +573,12 @@
       var live = l.live || {};
       var pending = l.pending || {};
       var text;
-      if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now.';
+      var held = !!(s.held && !s.pausedByDesk && (st === 'live' || st === 'live_pending_edit'));
+      if (held) {
+        text = s.held.needs === 'card' ? 'Approved: waiting for your card' : 'Approved: waiting for your payment';
+        if (st === 'live_pending_edit') text += '. Pending review since ' + fmtDate(pending.submitted_at) + '.';
+      }
+      else if (st === 'live' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now.';
       else if (st === 'live_pending_edit' && off) text = 'Approved ' + fmtDate(live.approved_at) + '. Hidden from search for now. Pending review since ' + fmtDate(pending.submitted_at) + '.';
       else if (st === 'live') text = 'Live since ' + fmtDate(live.approved_at);
       else if (st === 'live_pending_edit') text = 'Live since ' + fmtDate(live.approved_at) + '. Pending review since ' + fmtDate(pending.submitted_at) + '.';
@@ -533,7 +591,8 @@
       var action = locked
         ? '<span class="acct-disabled" aria-disabled="true">Edit listing</span>'
         : (href ? '<a class="acct-link" href="' + esc(href) + '">' + edit + '</a>' : '');
-      var dot = st === 'live' && !off ? 'is-live' : locked ? 'is-pending' : '';
+      // Plan 112: a listing waiting for payment is not on the hubs, so it takes the waiting dot, never the live one.
+      var dot = held || locked ? 'is-pending' : st === 'live' && !off ? 'is-live' : '';
       return '<div class="acct-row">' +
         '<div class="acct-row__meta"><b><span class="acct-dot ' + dot + '" aria-hidden="true"></span>' + esc(hubLabel(l.hub)) + ' listing</b><span>' + esc(text) + '</span></div>' +
         '<div class="acct-row__actions">' + action + '</div>' +
@@ -2035,7 +2094,7 @@
       left -= 1;
       api('/account/summary').then(function (d) {
         if (!justPaid) return;
-        var owed = d && !d.error && d.membership_invoice && typeof d.membership_invoice === 'object';
+        var owed = d && !d.error && ((d.membership_invoice && typeof d.membership_invoice === 'object') || !!heldOf(d));
         if (d && !d.error && !owed) { done(); return; }
         if (left <= 0) { done(); return; }
         paidWatch = setTimeout(ask, PAID_ASK_MS);
@@ -2057,7 +2116,7 @@
       left -= 1;
       api('/account/summary').then(function (d) {
         if (!cardJust) return;
-        var set = d && !d.error && (!d.card_setup || d.card_setup.done === true);
+        var set = d && !d.error && (!d.card_setup || d.card_setup.done === true) && !heldOf(d);
         if (set || left <= 0) { done(); return; }
         cardWatch = setTimeout(ask, PAID_ASK_MS);
       });
@@ -2092,9 +2151,9 @@
       var draw = function () {
         if (mine !== seq) return;
         render(d);
-        if (justPaid && d.membership_invoice) watchPaid();
+        if (justPaid && (d.membership_invoice || heldOf(d))) watchPaid();
         else justPaid = false;
-        if (cardJust && d.card_setup && !d.card_setup.done) watchCard();
+        if (cardJust && ((d.card_setup && !d.card_setup.done) || heldOf(d))) watchCard();
         else cardJust = false;
       };
       var timer = setTimeout(draw, VOCAB_WAIT_MS);
