@@ -70,9 +70,13 @@
      069 adds Closed and Erased). Erased first: a stub keeps its closed_at.
      The payment clock's hide (plan 049) is its own state, 'unpaid' (plan 097):
      hidden_at set, sub_status 'hidden' and no person's pause. A person's pause
-     over it is Paused. Resume does not lift 'unpaid'; payment does. */
-  const ORG_STATE = { on: 'On the hub', paused: 'Paused', unpaid: 'Hidden: membership unpaid', removed: 'Removed from the hub', closed: 'Closed', deleted: 'Deleted', erased: 'Erased' };
-  function orgState(o){return o.erased_at?'erased':o.deleted_at?'deleted':o.closed_at?'closed':o.removed_at?'removed':o.hidden_at?(o.sub_status==='hidden'&&!o.paused_by?'unpaid':'paused'):'on';}
+     over it is Paused. Resume does not lift 'unpaid'; payment does.
+     Plan 112: held for payment ('held') is hidden_at with payment_held_at and
+     no person's pause: approved, off the hubs until the lab saves its card or
+     pays. Resume does not lift it; a payment or Put live without payment does.
+     A page that does not read payment_held_at sees it as Paused, as before. */
+  const ORG_STATE = { on: 'On the hub', paused: 'Paused', unpaid: 'Hidden: membership unpaid', held: 'Waiting for payment', removed: 'Removed from the hub', closed: 'Closed', deleted: 'Deleted', erased: 'Erased' };
+  function orgState(o){return o.erased_at?'erased':o.deleted_at?'deleted':o.closed_at?'closed':o.removed_at?'removed':o.hidden_at?(o.payment_held_at&&!o.paused_by&&o.sub_status!=='hidden'?'held':o.sub_status==='hidden'&&!o.paused_by?'unpaid':'paused'):'on';}
   const offHub = (o) => ['removed', 'deleted', 'closed', 'erased'].includes(orgState(o));
   const isHost = (o) => o.host_print === 'approved' || o.host_mill === 'approved';
 
@@ -90,6 +94,7 @@
     const feeToo = o.sub_status === 'hidden';
     if (s === 'paused') return pill('s-killed', 'pause_circle', (isHost(o) ? 'Live host, paused' : 'Paused') + (feeToo ? (isHost(o) ? ', hidden: unpaid' : ', hidden: membership unpaid') : ''));
     if (s === 'unpaid') return pill('s-killed', 'visibility_off', isHost(o) ? 'Live host, hidden: unpaid' : 'Hidden: membership unpaid');
+    if (s === 'held') return pill('s-talking', 'credit_card', 'Approved, waiting for payment');
     if (isHost(o)) return pill('s-agreed', 'storefront', 'Live host');
     if (o.host_print === 'applied' || o.host_mill === 'applied') return pill('s-talking', 'storefront', 'Host applied');
     return pill('s-tocontact', 'hub', 'On NexPoint');

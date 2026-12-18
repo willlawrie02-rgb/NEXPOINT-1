@@ -664,8 +664,9 @@
     if (proc) bits.push(termLabel(vocab && vocab.processes, proc));
     if (m.count != null && Number(m.count) > 1) bits.push(String(m.count) + ' units');
     if (m.lead_time_days != null) bits.push(String(m.lead_time_days) + ' day lead time');
-    if (attrs.monthly_capacity != null) bits.push(String(attrs.monthly_capacity) + ' a month');
-    if (attrs.min_order != null) bits.push('minimum order ' + String(attrs.min_order));
+    if (attrs.monthly_capacity != null) bits.push(String(attrs.monthly_capacity) + ' pairs a month' +
+      (m.count != null && Number(m.count) > 1 ? ' in all' : ''));
+    if (attrs.min_order != null) bits.push('minimum order ' + String(attrs.min_order) + ' pairs');
     const extra = Object.keys(attrs)
       .filter((k) => ROW_ATTRS.indexOf(k) === -1)
       .map((k) => attrLabel('machine', k) + ': ' + attrValueText(attrs[k]))
@@ -960,10 +961,10 @@
       esc(m && m.lead_time_days != null ? String(m.lead_time_days) : '') + '">' +
       (inGroup() ? '<span class="np-hint" data-door' + (madeElsewhere() ? '' : ' hidden') + '>' + esc(DOOR_LINE) + '</span>' : '') +
       '</div>' +
-      '<div class="field"><label for="m-' + n + '-capacity">Monthly capacity (units/pairs)</label>' +
+      '<div class="field"><label for="m-' + n + '-capacity">Monthly capacity in pairs, all of them together</label>' +
       '<input id="m-' + n + '-capacity" type="number" min="0" step="1" inputmode="numeric" value="' +
       esc(attrs.monthly_capacity != null ? String(attrs.monthly_capacity) : '') + '"></div>' +
-      '<div class="field"><label for="m-' + n + '-minorder">Minimum order units/pairs per month (optional)</label>' +
+      '<div class="field"><label for="m-' + n + '-minorder">Minimum order, pairs a month (optional)</label>' +
       '<input id="m-' + n + '-minorder" type="number" min="0" step="1" inputmode="numeric" value="' +
       esc(attrs.min_order != null ? String(attrs.min_order) : '') + '"></div>' +
       '<div class="field full"><label for="m-' + n + '-notes">Notes (optional)</label>' +
@@ -1520,13 +1521,13 @@
     /* Required (Will, 12 Oct 2026): a row says what it can make in a month. */
     const capacity = wholeNumber(capRaw);
     if (capacity === null || !Number.isFinite(capacity) || capacity < 0) {
-      return { missing: 'm-' + n + '-capacity', why: 'Give the monthly capacity for ' + name + ' in whole units or pairs.' };
+      return { missing: 'm-' + n + '-capacity', why: 'Give the monthly capacity for ' + name + ' in whole pairs, for all of them together.' };
     }
     attributes.monthly_capacity = capacity;
     if (minRaw !== '') {
       const minOrder = wholeNumber(minRaw);
       if (minOrder === null || !Number.isFinite(minOrder) || minOrder < 0) {
-        return { missing: 'm-' + n + '-minorder', why: 'The minimum order for ' + name + ' is a whole number of units or pairs.' };
+        return { missing: 'm-' + n + '-minorder', why: 'The minimum order for ' + name + ' is a whole number of pairs.' };
       }
       attributes.min_order = minOrder;
     }

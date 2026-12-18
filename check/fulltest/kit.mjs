@@ -156,6 +156,8 @@ async function findForm(w, h) {
   await w.page.click(`.device-card:has(#fDevice-${h.device})`);
   await typeahead(w.page, "#fMaterial", h.material);
   await w.page.fill("#fQuantity", "12");
+  /* the place is one line when the account knows it; "Change" brings the two boxes back */
+  if (await shows(w.page, "#fPlaceChange")) await w.page.click("#fPlaceChange");
   await fillIfEmpty(w.page, "#fTown", "Leeds");
   if (!(await w.page.inputValue("#fCountry")).trim()) await typeahead(w.page, "#fCountry", "United Kingdom");
   await w.page.fill("#fNotes", `${MARK}: a test search, please ignore.`);
