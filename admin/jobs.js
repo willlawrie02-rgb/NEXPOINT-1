@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=125">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=126">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -1068,6 +1068,252 @@ function item(r,ctx){
     esc(ageText(r.age_hours))}</span></div>${body(r,ctx)}</div>`;
 }
 
+/* ── The Inbox's cards (Will, 18 December 2026) ───────────────────────────
+   "Waiting on us" says who and what on every card, and the next step in
+   plain words with the button that takes it. card(r, ctx) gives the Inbox:
+     title    what to do, or what happened, in words (the line when none)
+     meta     who and what: names, addresses, amounts, dates (strings)
+     msg      the person's own words, cut short, when there are any
+     actions  buttons drawn on the card itself (html)
+     open     the label of the button that opens the card in place, when
+              its panel is where it is decided on the Inbox
+     go       {href, label} for the page that decides it, when that is
+              elsewhere
+   ctx.more is what readMore() reads for them; a missing read only leaves a
+   line out. The line (lineOf) stays as it was: Done today, Needs you on the
+   company page and the card's spoken label read it. */
+
+const cut=(s,n)=>{const t=String(s||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1).replace(/\s+\S*$/,'')+'…':t;};
+const has=v=>v!=null&&String(v).trim()!=='';
+const NOT_NAMED=v=>!has(v)||PLACEHOLDER.test(String(v));
+const copyBtn=email=>has(email)?btn('jobCopy','Copy the address','content_copy',{text:email},'quiet'):'';
+const external=(href,label,icon)=>/^https:\/\/[^\s"'<>]+$/.test(String(href||''))
+  ?`<a class="btn sm quiet" href="${esc(href)}" target="_blank" rel="noopener">${icon?ms(icon,'sm'):''}${esc(label)}</a>`:'';
+const moreOf=ctx=>(ctx&&ctx.more)||{};
+/* The newest of an introduction's spent dates, as the reroute's line says it. */
+const spentDay=i=>day(i.stage==='declined'?i.declined_at:i.acceptance_expires_at);
+/* What a seeker asked for, in one short line: the first three of its needs. */
+function needShort(req){
+  if(!req)return '';
+  return needLines(req).filter(([k])=>k!=='Notes').slice(0,3).map(([,v])=>String(v).replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,'’').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>')).join(' · ');
+}
+const placeOf=req=>req?[req.town,req.country].filter(has).join(', '):'';
+
+const CARD={
+  /* "Wrote to the desk": the person, their address, what about, their own words; open or close it. */
+  desk(r,ctx){
+    const t=(moreOf(ctx).threads||{})[r.item_id]||{}, m=(moreOf(ctx).newestIn||{})[r.item_id];
+    return {title:has(t.subject)?`Wrote to the desk: “${cut(t.subject,90)}”`:'Wrote to the desk',
+      meta:[t.contact_name,t.contact_email,t.hub?hubName(t.hub):'',day(r.created_at)],
+      msg:m?cut(m.body_text,180):'',
+      actions:link('desk.html?thread='+encodeURIComponent(r.item_id),'Open the conversation','open_in_new','primary')
+        +btn('jobDeskClose','Close the conversation','task_alt',{key:r.item_key,thread:r.item_id},'quiet')};
+  },
+  /* A website question that never became a conversation: nothing ever cleared it. */
+  enquiry(r,ctx){
+    const w=(moreOf(ctx).web||{})[r.item_id]||{}, p=w.payload||{};
+    return {title:'Asked through the website, never answered on the Desk',
+      meta:[w.contact_name,w.email,w.phone,w.hub?hubName(w.hub):'',w.created_at?'sent '+day(w.created_at):''],
+      msg:cut(p.notes||p.message||p.question,180),
+      actions:(has(w.email)?btn('jobDeskOpen','Turn it into a Desk conversation','forum',{key:r.item_key,request:r.item_id},'primary'):'')+copyBtn(w.email)};
+  },
+  /* An opportunity a company asked to meet: see the details, then make the introduction on Live Listings. */
+  introduction_to_make(r,ctx){
+    const w=(moreOf(ctx).web||{})[r.item_id]||{}, o=(moreOf(ctx).opps||{})[String(r.ref||w.brief_ref||'').toLowerCase()]||{};
+    return {title:`Asked to be introduced to ${w.brief_ref||'an opportunity'}`,
+      meta:[`Introduce them to the owner of ${w.brief_ref||'the opportunity'}`,[w.contact_name,w.email].filter(has).join(', '),
+        (o.public||{}).title?`${w.brief_ref}: “${cut(o.public.title,70)}”`:''],
+      open:'See the details'};
+  },
+  opportunity_post(r,ctx){
+    const w=(moreOf(ctx).web||{})[r.item_id]||{}, p=w.payload||{}, what=p.title||p.headline||p.summary||'';
+    return {title:has(what)?`Draft their opportunity: “${cut(what,80)}”`:'Draft their opportunity',
+      meta:[w.contact_name,w.email,w.created_at?'posted '+day(w.created_at):''],
+      msg:cut(p.description||p.details||p.notes,160),
+      go:{href:'listings.html?tab=opportunities',label:'Open it on Live Listings'}};
+  },
+  /* A registration: who it is and where to write; send the confirmation again on a press. */
+  registration(r,ctx){
+    const m=(moreOf(ctx).members||{})[r.item_id]||{};
+    const age=Math.max(1,Math.floor((Number(r.age_hours)||0)/24));
+    return {title:`Signed up ${plural(age,'day')} ago and has not confirmed its email`,
+      meta:[m.name,m.email,m.created_at?'registered '+day(m.created_at):''],
+      actions:(has(m.email)?btn('jobOpen','Send the confirmation email again','outgoing_mail',{key:r.item_key,ui:'resend'},'primary'):'')
+        +copyBtn(m.email)+link('contacts.html?view=people&portal=portal','Open in Contacts','contacts','quiet'),
+      choice:has(m.email)&&isOpen(ctx,'resend',r)?choice(esc(`Send the confirmation email to ${m.email} again? It is the email they were sent when they signed up; its link works once and lasts an hour. It does not go twice within two minutes.`),
+        btn('jobResend','Yes, send it again','',{key:r.item_key,email:m.email},'primary')+cancel()):''};
+  },
+  /* A spent offer: the lab that said no, what was asked, and the re-route on the card. */
+  reroute(r,ctx){
+    const i=intros.find(x=>String(x.id)===String(r.item_id));
+    if(!i)return {title:`${r.ref} ${spentStage(r)==='expired'?'expired':'was declined'}: find them another lab`};
+    const l=listingById(i.listing_id), provider=orgName(i.asked_org||(l||{}).org_id||i.org_a)||'the lab';
+    const req=seekReqById(i.seeker_request_id);
+    return {title:i.stage==='declined'?`Find them another lab: ${provider} said no to ${introRef(i)}`
+        :`Find them another lab: ${provider} did not answer ${introRef(i)} in 14 days`,
+      meta:[needShort(req),placeOf(req),(i.stage==='declined'?'declined ':'expired ')+spentDay(i)],
+      onCard:true};
+  },
+  seeker_request(r,ctx){
+    const req=seekReqById(r.item_id);
+    const n=req?listings.filter(l=>l.hub===req.hub&&l.status==='live'&&(shipsTo(l,req.region)||shipsToUnset(l))&&orgVisible(orgById[l.org_id])).length:null;
+    return {title:r.status==='desk'?`Find a lab by hand: ${r.ref} came back to the desk`:`Find a lab by hand: no site matched request ${r.ref}`,
+      meta:[needShort(req),placeOf(req),n==null?'':`${plural(n,'live lab')} ship there`],
+      open:'Pick a lab'};
+  },
+  listing(r){
+    const l=listingById(r.item_id), rev=l?revById[l.pending_revision_id||l.live_revision_id]:null, cap=rev?capacityOf(rev,l):null;
+    return {meta:[rev?[rev.town,rev.country].filter(has).join(', '):'',cap!=null?`${cap} a month`:'',day(r.created_at)]};
+  },
+  host_application(r){return {meta:['sent '+day(r.created_at)]};},
+  /* The money cards: the amount, the invoice, and the button that settles it. */
+  membership_unpaid(r,ctx){return membershipCard(r,ctx);},
+  listing_hidden(r,ctx){return membershipCard(r,ctx);},
+  invoice_not_raised(r,ctx){
+    const inv=((ctx&&ctx.invoices)||[]).find(x=>String(x.id)===String(r.item_id))||{};
+    return {meta:[has(inv.last_error)?'Xero said: '+cut(inv.last_error,140):'',amount(inv.amount,inv.currency)],go:{href:companyHref(r),label:'Open the company page'}};
+  },
+  introduction_unpaid(r){
+    const i=intros.find(x=>String(x.id)===String(r.item_id))||{};
+    return {meta:[`${who(r)} owes the fee`,i.invoiced_at?'invoiced '+day(i.invoiced_at):''],go:{href:'money.html?tab=invoices',label:'Open Money'}};
+  },
+  fee_overdue(r,ctx){
+    const f=(moreOf(ctx).fees||{})[r.item_id]||{};
+    return {meta:[f.amount!=null?amount(f.amount,f.currency):'',r.ref?'invoice '+r.ref:'',f.due_date?'was due '+day(f.due_date):''],
+      actions:external(f.xero_online_url,'Open the Xero invoice','open_in_new'),go:{href:'money.html?tab=invoices',label:'Open Money'}};
+  },
+  code_report_due(r){
+    const q=String(r.item_key||'').split(':').pop();
+    return {meta:[r.ref?'code '+r.ref:'',/^\d{4}-Q\d$/.test(q)?'quarter '+q.replace('-',' '):''],go:{href:'money.html?tab=statements',label:'Record it on Money'}};
+  },
+  statements(r,ctx){
+    const list=(moreOf(ctx).statements||{})[r.item_id]||[];
+    const names=[...new Set(list.map(s=>orgName(s.org_id)||(moreOf(ctx).orgNames||{})[s.org_id]).filter(Boolean))];
+    return {title:`Raise the invoices for ${r.ref}: ${plural(Number(r.name)||list.length||0,'statement')} ready`,
+      meta:[names.length?cut(names.join(', '),120):''],go:{href:'money.html?tab=statements',label:'Raise the invoices on Money'}};
+  },
+  retention(r,ctx){
+    const o=(moreOf(ctx).orgs||{})[r.org_id||r.item_id]||{};
+    return {meta:[o.closed_at?'closed '+day(o.closed_at):o.deleted_at?'deleted '+day(o.deleted_at):'','retention ran out '+day(r.created_at)],
+      go:{href:companyHref(r),label:'Open the company page to erase'}};
+  },
+  dormant_account(r){return {meta:['dormant since '+day(r.created_at)]};},
+  /* The problem cards: the key fact on the card itself. */
+  failed_run(r,ctx){
+    const steps=((ctx&&ctx.steps)||[]).filter(s=>String(s.run_id)===String(r.item_id)).sort((a,b)=>a.seq-b.seq);
+    const bad=steps.filter(s=>s.status==='failed').pop();
+    return {meta:[bad?`failing step: ${bad.name}`:'',bad&&has(bad.detail)?cut(bad.detail,140):'']};
+  },
+  introduction(r){
+    const i=intros.find(x=>String(x.id)===String(r.item_id))||{};
+    return {meta:['the 06:15 run tries again',i.created_at?'approved '+day(i.created_at):'']};
+  },
+  dispute(r,ctx){
+    if(/^line:/.test(String(r.item_id||''))){
+      const ln=((ctx&&ctx.lines)||[]).find(x=>'line:'+x.id===String(r.item_id))||{};
+      return {meta:[ln.units!=null?`${ln.units} declared`:'',ln.value!=null?amount(ln.value,ln.currency):'',has(ln.dispute_note)?'seeker says: '+cut(ln.dispute_note,120):'']};
+    }
+    const e=((ctx&&ctx.evidence)||[]).find(x=>'evidence:'+x.id===String(r.item_id))||{};
+    return {meta:[has(e.subject)?`“${cut(e.subject,80)}”`:'',has(e.dispute_note)?'says: '+cut(e.dispute_note,120):'']};
+  },
+  unmatched_email(r,ctx){
+    const e=((ctx&&ctx.evidence)||[]).find(x=>String(x.id)===String(r.item_id))||{};
+    return {meta:[has(e.subject)?`“${cut(e.subject,80)}”`:'',e.from_email||'',e.received_at?day(e.received_at):'']};
+  },
+  possible_order(r,ctx){
+    const k=orderKey(r), list=((ctx&&ctx.evidence)||[]).filter(e=>String(e.introduction_id)===String(k.intro)&&e.period===k.period&&e.status==='matched'&&e.order_answer==null);
+    const first=list.sort((a,b)=>String(a.received_at||'').localeCompare(String(b.received_at||'')))[0]||{};
+    return {meta:[plural(Number(r.status)||list.length||0,'email'),has(first.subject)?`first: “${cut(first.subject,70)}”`:'']};
+  },
+  missed_declaration(r){return {meta:[has(r.status)?'not declared on the '+String(r.status).split(', ').map(hubName).join(' and the '):'']};},
+  flagged_host(r,ctx){
+    const s=((ctx&&ctx.strikes)||[]).filter(x=>String(x.org_id)===String(r.org_id||r.item_id)&&!x.cured_at);
+    return {meta:[s.length?[...new Set(s.map(x=>STRIKE_SOURCE[x.source]||humanise(x.source)))].join(', '):'']};
+  },
+};
+CARD.listing_change=CARD.listing;
+function membershipCard(r,ctx){
+  const inv=((ctx&&ctx.invoices)||[]).find(x=>String(x.id)===String(r.item_id))||{};
+  return {meta:[inv.amount!=null?amount(inv.amount,inv.currency):'',inv.xero_invoice_number?'invoice '+inv.xero_invoice_number:'',
+      inv.invoice_date?'sent '+day(inv.invoice_date):'',r.kind==='listing_hidden'&&inv.hidden_at?'hidden '+day(inv.hidden_at):''],
+    actions:external(inv.xero_online_url,'Open in Xero','open_in_new'),go:{href:companyHref(r),label:'Record payment on its page'}};
+}
+/* The card's words and buttons for the Inbox. A kind with no entry keeps its line. */
+function card(r,ctx){
+  use(ctx||{});
+  const f=CARD[(r||{}).kind], c=f?(f(r,ctx||{})||{}):{};
+  return Object.assign({},c,{meta:(c.meta||[]).filter(has).map(String)});
+}
+/* The buttons a card shows on the Inbox itself (onCard): its panel's own
+   actions and inline choice, with a failed press above them and the queued
+   line in their place, as body() draws them. */
+function cardActions(r,ctx){
+  const c=ctx||{};use(c);
+  const k=KINDS[r.kind];
+  if(!k||!k.panel)return '';
+  const p=k.panel(r,c)||{};
+  const qs=[p.intent].filter(Boolean).map(x=>(c.pending||{})[x]).filter(Boolean);
+  const queued=qs.find(q=>q.status!=='failed');
+  const fails=qs.filter(q=>q.status==='failed').map(failLine).join('');
+  if(queued)return `<div class="actions">${QUEUED}</div>`;
+  return fails+(p.actions?`<div class="actions">${p.actions}</div>`:'')+(p.choice||'');
+}
+/* The panel for an introduction asked for on the Opportunities Board: the
+   details first (Will: "an option to see more details before the
+   introduction is made"), then Live Listings, where it is made. */
+function introToMakePanel(r,ctx){
+  const w=(moreOf(ctx).web||{})[r.item_id]||{}, p=w.payload||{}, o=(moreOf(ctx).opps||{})[String(w.brief_ref||r.ref||'').toLowerCase()]||{};
+  const pub=o.public||{};
+  const rows=[['Who',esc([w.contact_name,w.company].filter(has).join(', ')||'Not given')],['Email',esc(w.email||'Not given')]];
+  if(has(w.phone))rows.push(['Phone',esc(w.phone)]);
+  rows.push(['Opportunity',esc([w.brief_ref,pub.title].filter(has).join(': ')||'Not found')]);
+  const owner=o.owner_company_id!=null&&ctx&&ctx.companies&&ctx.companies[o.owner_company_id]?ctx.companies[o.owner_company_id].name:o.display_name;
+  if(has(owner))rows.push(['Owner',esc(owner)]);
+  if(has(p.notes||p.message))rows.push(['They wrote',esc(p.notes||p.message)]);
+  rows.push(['Asked',esc(day(w.created_at||r.created_at))]);
+  return {body:kv(rows)+para('Nothing is sent from here. The introduction is made on Live Listings, where both sides are named.'),
+    actions:link('listings.html?tab=opportunities','Make the introduction on Live Listings','connect_without_contact','primary')};
+}
+KINDS.introduction_to_make.panel=introToMakePanel;
+
+/* What the cards read beyond the panels' tables, once, for the rows given. */
+async function readMore(sb,rows){
+  const out={threads:{},newestIn:{},web:{},members:{},opps:{},fees:{},statements:{},orgs:{},orgNames:{},problems:[]};
+  const none=Promise.resolve({data:[],error:null});
+  const got=(what,q)=>{if(q&&q.error)out.problems.push(`Could not read ${what}: ${q.error.message}.`);return (q&&q.data)||[];};
+  const of=(...kinds)=>(rows||[]).filter(r=>kinds.includes(r.kind));
+  const ids=(list,num)=>[...new Set(list.map(r=>r.item_id).filter(v=>v!=null&&v!==''))].map(v=>num?Number(v):String(v)).filter(v=>!num||!isNaN(v));
+  const threadIds=ids(of('desk'),true), webIds=ids(of('enquiry','introduction_to_make','opportunity_post'),true);
+  const userIds=ids(of('registration')), feeIds=ids(of('fee_overdue'),true), periods=ids(of('statements'));
+  const orgIds=[...new Set(of('retention').map(r=>r.org_id||r.item_id).filter(Boolean))];
+  const [tq,mq,wq,pq,fq,sq,oq]=await Promise.all([
+    threadIds.length?sb.from('desk_threads').select('id,subject,contact_email,contact_name,company_text,hub').in('id',threadIds):none,
+    threadIds.length?sb.from('desk_messages').select('thread_id,direction,body_text,at').in('thread_id',threadIds).eq('direction','in').order('at',{ascending:false}).limit(500):none,
+    webIds.length?sb.from('web_requests').select('id,created_at,hub,side,company,contact_name,email,phone,brief_ref,payload').in('id',webIds):none,
+    userIds.length?sb.from('member_profiles').select('user_id,name,company,email,created_at').in('user_id',userIds):none,
+    feeIds.length?sb.from('fee_invoices').select('id,amount,currency,due_date,xero_invoice_number,xero_online_url').in('id',feeIds):none,
+    periods.length?sb.from('statements').select('id,org_id,period,quarter,status,totals').eq('status','issued').limit(500):none,
+    orgIds.length?sb.from('organisations').select('id,name,closed_at,deleted_at').in('id',orgIds):none,
+  ]);
+  got('the Desk conversations',tq).forEach(t=>{out.threads[String(t.id)]=t;});
+  got('the Desk messages',mq).forEach(m=>{if(!out.newestIn[String(m.thread_id)])out.newestIn[String(m.thread_id)]=m;});
+  const web=got('the website requests',wq);
+  web.forEach(w=>{out.web[String(w.id)]=w;});
+  got('the sign-ups',pq).forEach(m=>{out.members[String(m.user_id)]=m;});
+  got('the fee invoices',fq).forEach(f=>{out.fees[String(f.id)]=f;});
+  got('the statements',sq).forEach(s=>{const k=s.period||s.quarter;if(periods.includes(String(k)))(out.statements[k]=out.statements[k]||[]).push(s);});
+  got('the closed accounts',oq).forEach(o=>{out.orgs[o.id]=o;});
+  const refs=[...new Set(web.map(w=>String(w.brief_ref||'').trim()).filter(v=>/^NX-\d+$/i.test(v)))];
+  const stOrgs=[...new Set(Object.values(out.statements).flat().map(s=>s.org_id).filter(Boolean))];
+  const [bq,nq]=await Promise.all([
+    refs.length?sb.from('board_opportunities').select('id,ref,public,owner_company_id,owner_org_id,display_name').in('ref',refs):none,
+    stOrgs.length?sb.from('organisations').select('id,name').in('id',stOrgs):none,
+  ]);
+  got('the opportunities',bq).forEach(o=>{out.opps[String(o.ref||'').toLowerCase()]=o;});
+  got('the accounts on the statements',nq).forEach(o=>{out.orgNames[o.id]=o.name;});
+  return out;
+}
+
 /* ── The decisions ────────────────────────────────────────────────────── */
 
 const rowOf=(el,ctx)=>((ctx&&ctx.rows)||[]).find(r=>r.item_key===el.dataset.key)||null;
@@ -1076,6 +1322,20 @@ const ACT={
   jobOpen(el,ctx){ctx.open(`job:${el.dataset.ui}:${el.dataset.key}`);},
   jobClose(el,ctx){ctx.close();},
   jobRetry(el,ctx){if(ctx.retry)return ctx.retry(el.dataset.intent);},
+  /* Will, 18 December 2026: the Inbox's Desk cards. Close is the Desk's own
+     Close (it reopens when they write again); Turn it into a Desk
+     conversation opens one for an old website question. Neither sends. */
+  jobDeskClose(el,ctx){
+    const r=rowOf(el,ctx);if(!r)return;
+    return ctx.raise('desk-close',{thread_id:Number(r.item_id)},r.item_key,'Conversation closed');
+  },
+  jobDeskOpen(el,ctx){
+    const r=rowOf(el,ctx);if(!r)return;
+    return ctx.raise('desk-open-request',{request_id:Number(r.item_id)},r.item_key,'Put on the Desk');
+  },
+  /* A sign-up's confirmation email, sent again on this press only (the website's own Resend). */
+  jobResend(el,ctx){if(ctx.resend)return ctx.resend(el.dataset.email);},
+  jobCopy(el,ctx){if(ctx.copy)return ctx.copy(el.dataset.text);},
   jobAccount(el,ctx){const r=rowOf(el,ctx);if(r&&ctx.account)ctx.account(el.dataset.what,r.org_id||r.item_id);},
   /* Plan 075: the membership jobs' by-hand controls, the literal raises as on Money. */
   jobSubPaid(el,ctx){
@@ -1356,7 +1616,9 @@ const TYPES=['approve-listing','decline-listing','approve-listing-revision','dec
   /* plan 075: the membership jobs' by-hand controls */
   'record-sub-paid','extend-membership-clock',
   /* Will, 12 November 2026: a new host asked for a call, from the listing's card */
-  'ask-listing-call'];
+  'ask-listing-call',
+  /* Will, 18 December 2026: a Desk card closed, an old website question put on the Desk */
+  'desk-close','desk-open-request'];
 /* Will, 3 December 2026: a lab we invited sends its first listing and it goes
    live and is invoiced by itself. The website raises that request, never a
    press here, so it is not in TYPES; the pages read it beside them. Queued, it
@@ -1382,6 +1644,8 @@ function intentKey(i){
   if(i.type==='add-task')return 'add:'+String(p.title||'').trim().toLowerCase();
   if(i.type==='tick-task')return 'tick:'+(p.source||'')+'\u0001'+(p.task||'');
   if(i.type==='rerun-job')return 'rerun:'+p.job;
+  if(i.type==='desk-close')return 'desk:'+p.thread_id;
+  if(i.type==='desk-open-request')return 'web:'+p.request_id;
   return null;
 }
 const DONE_WORDS={
@@ -1400,7 +1664,9 @@ const DONE_WORDS={
   'confirm-order-evidence':['problem',p=>p.answer==='order'?'Order email confirmed as an order':'Order email marked not an order'],
   'answer-missed-declaration':['problem',p=>p.answer==='strike'?'Missed declaration: strike opened':'Missed declaration: let go'],
   'dismiss-inbox-item':[p=>p.kind==='reply'?'waiting':(KINDS[p.kind]||{}).group||null,
-    p=>p.kind==='reply'?(p.reason||'No reply needed'):(p.kind==='flagged_host'?'Kept live: ':'Not now: ')+(p.reason||'no reason given')],
+    p=>p.kind==='reply'?(p.reason||'No reply needed'):/^Dismissed\b/.test(p.reason||'')?p.reason:(p.kind==='flagged_host'?'Kept live: ':'Not now: ')+(p.reason||'no reason given')],
+  'desk-close':['waiting','Desk conversation closed'],
+  'desk-open-request':['waiting','Website question put on the Desk'],
   'tick-task':[null,p=>'Workspace task ticked: '+(p.task||'')],
   'done-task':[null,(p,o)=>{const t=o&&o.taskTitle?o.taskTitle(p.task_id):'';return (p.done?'Task done':'Task put back')+(t?': '+t:'');}],
   'rerun-job':['problem',p=>'Re-run asked for: '+(p.job||'a job')],
@@ -1432,7 +1698,7 @@ async function read(sb,rows,opt){
   const idAfter=(r,prefix)=>Number(String(r.item_id||'').slice(prefix.length));
   const listingIds=uniq(of('listing','listing_change').map(r=>r.item_id));
   const reqIds=uniq(of('seeker_request').map(r=>Number(r.item_id)));
-  const introIds=uniq(of('reroute','introduction').map(r=>Number(r.item_id)));
+  const introIds=uniq(of('reroute','introduction','introduction_unpaid').map(r=>Number(r.item_id)));
   const lineIds=uniq(of('dispute').filter(r=>/^line:/.test(r.item_id)).map(r=>idAfter(r,'line:')));
   const evIds=uniq([...of('dispute').filter(r=>/^evidence:/.test(r.item_id)).map(r=>idAfter(r,'evidence:')),...of('unmatched_email').map(r=>Number(r.item_id))]);
   const runIds=uniq(of('failed_run').map(r=>String(r.item_id)));
@@ -1596,7 +1862,7 @@ function poll(sb,load,hold){
   };
 }
 
-window.NXJOBS={GROUPS,KINDS,TAGS,OFF_INBOX,tagOf,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
+window.NXJOBS={card,cardActions,readMore,GROUPS,KINDS,TAGS,OFF_INBOX,tagOf,TYPES,TASK_TYPES,BY_ITSELF_TYPES,BUCKETS,kindOf,lineOf,ageText,day,sentence,clockHtml,clockDay,boardLabel,runTime,hubName,hrefOf,inPlace,domId,
   read,poll,use,body,item,ACT,intentKey,doneWords,london,todayIn,freeUntil,paidFrom,longDay,dueBucket,dueText,sundayOf,taskRow,taskForm,
   humanise,lab,fmtVal,monthName,revisionDiff,machineDiff,mixesNoReview,diffTable,submittedTable,machineLines,needLines,
   shipsTo,shipsToUnset,capacityOf,successorOf,rerouteControl,partyGuess,
