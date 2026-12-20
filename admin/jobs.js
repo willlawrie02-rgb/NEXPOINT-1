@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=126">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=127">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -1134,8 +1134,25 @@ const CARD={
   },
   /* A registration: who it is and where to write; send the confirmation again on a press. */
   registration(r,ctx){
-    const m=(moreOf(ctx).members||{})[r.item_id]||{};
+    const more=moreOf(ctx), m=(more.members||{})[r.item_id]||{};
     const age=Math.max(1,Math.floor((Number(r.age_hours)||0)/24));
+    /* Will, 20 December 2026: an invited lab's account is made with its
+       invitation (the premade account, 1 December 2026), so until the lab
+       opens the link it looks like a sign-up that never confirmed. It is
+       not one: nobody signed up, and the confirmation email would be the
+       wrong email. Its card says the invitation waits, and where to send
+       it again. */
+    const inv=(more.invites||{})[m.org_id||r.org_id];
+    if(inv){
+      const sent=Math.max(1,Math.floor((Date.now()-Date.parse(inv.sent_at))/864e5));
+      const gone=Date.parse(inv.expires_at)<Date.now();
+      const co=(more.inviteCo||{})[inv.card_id];
+      return {title:`Invited ${plural(sent,'day')} ago and has not opened the invite link`,
+        meta:[m.name,m.email,'invited '+day(inv.sent_at),
+          gone?'the link ran out '+day(inv.expires_at):'the link works until '+day(inv.expires_at)],
+        actions:(co!=null?link('company.html?id='+encodeURIComponent(co),gone?'Send a new invitation from the company page':'Open the company page to send it again','open_in_new',gone?'primary':'quiet'):'')
+          +copyBtn(m.email)};
+    }
     return {title:`Signed up ${plural(age,'day')} ago and has not confirmed its email`,
       meta:[m.name,m.email,m.created_at?'registered '+day(m.created_at):''],
       actions:(has(m.email)?btn('jobOpen','Send the confirmation email again','outgoing_mail',{key:r.item_key,ui:'resend'},'primary'):'')
@@ -1278,7 +1295,7 @@ KINDS.introduction_to_make.panel=introToMakePanel;
 
 /* What the cards read beyond the panels' tables, once, for the rows given. */
 async function readMore(sb,rows){
-  const out={threads:{},newestIn:{},web:{},members:{},opps:{},fees:{},statements:{},orgs:{},orgNames:{},problems:[]};
+  const out={threads:{},newestIn:{},web:{},members:{},opps:{},fees:{},statements:{},orgs:{},orgNames:{},invites:{},inviteCo:{},problems:[]};
   const none=Promise.resolve({data:[],error:null});
   const got=(what,q)=>{if(q&&q.error)out.problems.push(`Could not read ${what}: ${q.error.message}.`);return (q&&q.data)||[];};
   const of=(...kinds)=>(rows||[]).filter(r=>kinds.includes(r.kind));
@@ -1286,14 +1303,18 @@ async function readMore(sb,rows){
   const threadIds=ids(of('desk'),true), webIds=ids(of('enquiry','introduction_to_make','opportunity_post'),true);
   const userIds=ids(of('registration')), feeIds=ids(of('fee_overdue'),true), periods=ids(of('statements'));
   const orgIds=[...new Set(of('retention').map(r=>r.org_id||r.item_id).filter(Boolean))];
-  const [tq,mq,wq,pq,fq,sq,oq]=await Promise.all([
+  const regOrgs=[...new Set(of('registration').map(r=>r.org_id).filter(Boolean))];
+  const [tq,mq,wq,pq,fq,sq,oq,iq]=await Promise.all([
     threadIds.length?sb.from('desk_threads').select('id,subject,contact_email,contact_name,company_text,hub').in('id',threadIds):none,
     threadIds.length?sb.from('desk_messages').select('thread_id,direction,body_text,at').in('thread_id',threadIds).eq('direction','in').order('at',{ascending:false}).limit(500):none,
     webIds.length?sb.from('web_requests').select('id,created_at,hub,side,company,contact_name,email,phone,brief_ref,payload').in('id',webIds):none,
-    userIds.length?sb.from('member_profiles').select('user_id,name,company,email,created_at').in('user_id',userIds):none,
+    userIds.length?sb.from('member_profiles').select('user_id,org_id,name,company,email,created_at').in('user_id',userIds):none,
     feeIds.length?sb.from('fee_invoices').select('id,amount,currency,due_date,xero_invoice_number,xero_online_url').in('id',feeIds):none,
     periods.length?sb.from('statements').select('id,org_id,period,quarter,status,totals').eq('status','issued').limit(500):none,
     orgIds.length?sb.from('organisations').select('id,name,closed_at,deleted_at').in('id',orgIds):none,
+    /* An invited lab's premade account (Will, 20 December 2026): its unopened invitation. */
+    regOrgs.length?sb.from('portal_invites').select('id,card_id,sent_at,expires_at,revoked_at,accepted_at,accepted_org_id')
+      .in('accepted_org_id',regOrgs).is('accepted_at',null).order('sent_at',{ascending:false}).limit(500):none,
   ]);
   got('the Desk conversations',tq).forEach(t=>{out.threads[String(t.id)]=t;});
   got('the Desk messages',mq).forEach(m=>{if(!out.newestIn[String(m.thread_id)])out.newestIn[String(m.thread_id)]=m;});
@@ -1303,12 +1324,18 @@ async function readMore(sb,rows){
   got('the fee invoices',fq).forEach(f=>{out.fees[String(f.id)]=f;});
   got('the statements',sq).forEach(s=>{const k=s.period||s.quarter;if(periods.includes(String(k)))(out.statements[k]=out.statements[k]||[]).push(s);});
   got('the closed accounts',oq).forEach(o=>{out.orgs[o.id]=o;});
+  /* The newest invitation for each premade account; a newer one revokes the one before. */
+  got('the invitations',iq).forEach(v=>{const was=out.invites[v.accepted_org_id];
+    if(!was||(was.revoked_at&&!v.revoked_at))out.invites[v.accepted_org_id]=v;});
+  const cardIds=[...new Set(Object.values(out.invites).map(v=>v.card_id).filter(v=>v!=null))];
   const refs=[...new Set(web.map(w=>String(w.brief_ref||'').trim()).filter(v=>/^NX-\d+$/i.test(v)))];
   const stOrgs=[...new Set(Object.values(out.statements).flat().map(s=>s.org_id).filter(Boolean))];
-  const [bq,nq]=await Promise.all([
+  const [bq,nq,cq]=await Promise.all([
     refs.length?sb.from('board_opportunities').select('id,ref,public,owner_company_id,owner_org_id,display_name').in('ref',refs):none,
     stOrgs.length?sb.from('organisations').select('id,name').in('id',stOrgs):none,
+    cardIds.length?sb.from('crm_pipeline_cards').select('id,company_id').in('id',cardIds):none,
   ]);
+  got('the pipeline cards',cq).forEach(c=>{out.inviteCo[c.id]=c.company_id;});
   got('the opportunities',bq).forEach(o=>{out.opps[String(o.ref||'').toLowerCase()]=o;});
   got('the accounts on the statements',nq).forEach(o=>{out.orgNames[o.id]=o.name;});
   return out;
