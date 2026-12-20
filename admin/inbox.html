@@ -75,6 +75,22 @@
   .ib-q { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-faint); font-size: var(--t-meta); }
   .ib-q > span:last-child { color: var(--fg-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .task-meta .since { color: var(--err-ink); font-weight: 600; }
+  /* Will, 18 December 2026: who and what on every card, the person's own
+     words, the buttons that settle it, and a cross that dismisses it. */
+  .ib-col .qitem { position: relative; padding-right: 40px; }
+  .ib-x { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--fg-2); transition: background 150ms var(--ease), color 150ms var(--ease); }
+  .ib-x:hover { background: var(--bg-alt); color: var(--fg); }
+  .ib-x:focus-visible { box-shadow: var(--ring); }
+  .ib-x .ms { font-size: 18px; }
+  .ib-meta { display: block; font-size: var(--t-label); color: var(--fg-2); overflow-wrap: anywhere; margin-top: 2px; }
+  .ib-msg { display: block; font-size: var(--t-label); color: var(--fg-1); background: var(--bg); border-radius: 8px; padding: 6px 10px; margin-top: 6px; overflow-wrap: anywhere; }
+  .ib-btns { grid-column: 2 / span 2; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ib-btns .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+  .ib-btns .inline-choice { flex-basis: 100%; }
+  .ib-undo { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; display: none; align-items: center; gap: 14px; background: var(--fg); color: var(--surface); border-radius: var(--radius-card); padding: 10px 14px 10px 16px; font-size: var(--t-meta); box-shadow: var(--shadow-lift); max-width: calc(100vw - 32px); }
+  .ib-undo.show { display: flex; }
+  .ib-undo button { all: unset; cursor: pointer; font-weight: 700; color: var(--green); padding: 2px 4px; border-radius: 6px; }
+  .ib-undo button:focus-visible { box-shadow: var(--ring); }
   @media (max-width: 1000px) { .ib-cols, .ib-shelf { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 560px) {
     .ib-col .qitem { grid-template-columns: 36px minmax(0, 1fr); }
@@ -105,6 +121,7 @@
   <main class="main" id="main" tabindex="-1"><div class="page" id="page"></div></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ib-undo" id="undo" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
@@ -112,7 +129,7 @@
 <script src="crm-shell.js?v=7"></script>
 <script src="crm.js?v=110"></script>
 <script src="save.js?v=0794"></script>
-<script src="jobs.js?v=125"></script>
+<script src="jobs.js?v=126"></script>
 <script src="todo.js?v=1"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -266,8 +283,10 @@ async function load(){
   await loadActivity(since14);
 
   /* The jobs decided in place read what their panels need, once. */
-  J=await NXJOBS.read(sb,rows.filter(NXJOBS.inPlace),{});
-  J.problems.forEach(p=>banners.push(['info',p]));
+  /* Every row: the cards say who and what, and a re-route's buttons are on its card (Will, 18 December 2026). */
+  const [jr,more]=await Promise.all([NXJOBS.read(sb,rows,{}),NXJOBS.readMore(sb,rows)]);
+  J=Object.assign(jr,{more});
+  J.problems.concat(more.problems).forEach(p=>banners.push(['info',p]));
   loaded=true;
   render();
   markSeen();
@@ -531,8 +550,13 @@ const tagOf=r=>NXJOBS.tagOf(r);
 const oldest=(a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''));
 /* The list as it is drawn: the tags in their order, the oldest first within each. */
 function listed(){
-  return NXJOBS.TAGS.flatMap(t=>UI.filter!=='all'&&UI.filter!==t.id?[]:rows.filter(r=>tagOf(r)===t.id).sort(oldest));
+  const live=liveRows();
+  return NXJOBS.TAGS.flatMap(t=>UI.filter!=='all'&&UI.filter!==t.id?[]:live.filter(r=>tagOf(r)===t.id).sort(oldest));
 }
+/* A card dismissed with the cross leaves the list at once, before the engine
+   has written it; Undo, or a dismissal the engine refused, brings it back. */
+const dismissing=r=>{const q=pending['nn:'+r.item_key];return !!q&&q.type==='dismiss-inbox-item'&&q.status!=='failed';};
+const liveRows=()=>rows.filter(r=>!dismissing(r));
 const btn=(act,label,icon,data,cls)=>`<button type="button" class="btn sm${cls?' '+cls:''}" data-act="${act}"${Object.entries(data||{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('')}>${icon?ms(icon,'sm'):''}${esc(label)}</button>`;
 const emptyMini=(text,icon)=>`<div class="empty-state">${ms(icon||'inbox')}<span>${esc(text)}</span></div>`;
 const failLine=q=>`<div class="actions"><span class="status-line fail">${ms('error','sm')}Failed: ${esc(NXJOBS.sentence(q.result_note))}</span>${btn('retry','Try again','refresh',{intent:q.id},'quiet')}</div>`;
@@ -542,8 +566,9 @@ const box=(id,cls,summary,body)=>`<details class="archive${cls?' '+cls:''}" data
 /* The filters: All, then each tag that has a row, with how many. */
 function filtersHtml(){
   const f=(id,name,icon,n)=>`<button type="button" class="ib-f" data-act="filter" data-f="${id}" aria-pressed="${UI.filter===id}">${icon?ms(icon):''}${esc(name)} <span class="n num">${n}</span></button>`;
-  return '<div class="ib-filters" role="group" aria-label="Show one kind">'+f('all','All','',rows.length)+NXJOBS.TAGS.map(t=>{
-    const n=rows.filter(r=>tagOf(r)===t.id).length;
+  const live=liveRows();
+  return '<div class="ib-filters" role="group" aria-label="Show one kind">'+f('all','All','',live.length)+NXJOBS.TAGS.map(t=>{
+    const n=live.filter(r=>tagOf(r)===t.id).length;
     return n?f(t.id,t.name,t.icon,n):'';
   }).join('')+'</div>';
 }
@@ -553,7 +578,8 @@ function filtersHtml(){
 function coOf(r){
   const name=String(r.name||'').trim(), b=String(r.board||'');
   /* Only a job whose own sentence names the company shows it: a registration names nobody. */
-  if(!name||String(NXJOBS.lineOf(r)||'').indexOf(name)!==0)return null;
+  const titled=!!NXJOBS.card(r,jobCtx()).title&&!/^\(.*\)$/.test(name);
+  if(!name||(!titled&&String(NXJOBS.lineOf(r)||'').indexOf(name)!==0))return null;
   const m=/^company\.html\?(?:id|org|slug)=[^&]+/.exec(b);
   /* A Desk job's own link goes to the conversation; its company is the one the conversation is matched to. */
   const dc=r.kind==='desk'?deskCo[String(r.item_id)]:null;
@@ -573,22 +599,34 @@ const tagHtml=id=>{const t=NXJOBS.TAGS.find(x=>x.id===id)||NXJOBS.TAGS[NXJOBS.TA
    decided. */
 function qitem(r){
   if(r.kind==='reply')return replyItem(r);
-  const k=NXJOBS.kindOf(r), href=NXJOBS.hrefOf(r), key=r.item_key, co=coOf(r), tag=tagOf(r);
+  const ctx=jobCtx(), k=NXJOBS.kindOf(r), href=NXJOBS.hrefOf(r), key=r.item_key, co=coOf(r), tag=tagOf(r);
+  const c=NXJOBS.card(r,ctx);
   const who=co?(co.href?`<a class="linkish qco" href="${esc(co.href)}">${esc(co.name)}</a>`:`<span class="qco">${NXShell.tileHtml(co.name)}${esc(co.name)}</span>`)
     :`<span class="qco none">${esc(k.label)}</span>`;
-  const what=whatOf(r,co);
-  const inner=`<span class="qicon ${esc(tag)}">${ms(k.icon)}</span><span class="qmain">${who}<span class="ditem-title">${esc(what||k.label)}</span>${co&&what?`<span class="ditem-meta">${esc(k.label)}</span>`:''}</span>`;
+  const what=c.title||whatOf(r,co);
+  const meta=c.meta.length?c.meta.join(' · '):(co&&what?k.label:'');
+  const inner=`<span class="qicon ${esc(tag)}">${ms(k.icon)}</span><span class="qmain">${who}<span class="ditem-title">${esc(what||k.label)}</span>${
+    meta?`<span class="ib-meta">${esc(meta)}</span>`:''}${c.msg?`<span class="ib-msg">“${esc(c.msg)}”</span>`:''}</span>`;
   const side=b=>`<span class="ib-side">${tagHtml(tag)}<span class="ib-foot"><span class="ib-age num">${esc(NXJOBS.ageText(r.age_hours))}</span>${b}</span></span>`;
+  /* The cross (Will, 18 December 2026): one click, no question, Undo for a few seconds; the card is set aside for both of us. */
+  const x=SA.ok?`<button type="button" class="ib-x" data-act="dismiss" data-key="${esc(key)}" aria-label="Dismiss: ${esc(NXJOBS.lineOf(r))}" title="Dismiss">${ms('close')}</button>`:'';
+  /* A press on a card's own button waits here, as its panel's would. */
+  const q=pending[r.kind==='desk'?'desk:'+r.item_id:r.kind==='enquiry'?'web:'+r.item_id:''];
+  const own=q?(q.status==='failed'?failLine(q):'<span class="status-line">Queued, moments away.</span>'):'';
+  const acts=(own&&q.status!=='failed'?own:own+(c.actions||'')+(c.choice||''))+(c.onCard?NXJOBS.cardActions(r,ctx):'');
+  const actsRow=acts?`<div class="ib-btns">${acts}</div>`:'';
   const verb=tag==='approve'?'Review':'Open';
   /* The row reads aloud as the job's whole sentence, as the queue line always has. */
   const label=esc(NXJOBS.lineOf(r));
-  if(NXJOBS.inPlace(r)){
+  /* A card with its own buttons needs no Open beside them: they are the next step. */
+  if(c.open||(NXJOBS.inPlace(r)&&!c.onCard&&!c.actions)){
     const open=UI.rows.has(key);
-    return `<div class="qitem${open?' open':''}" role="group" aria-label="${label}">${inner}${side(`<button type="button" class="btn sm" data-act="toggleRow" data-key="${esc(key)}" aria-expanded="${open}">${open?'Close':verb}${ms(open?'expand_less':'expand_more')}</button>`)}</div>`
-      +(open?`<div class="ditem inplace" id="job-${esc(NXJOBS.domId(key))}">${NXJOBS.body(r,jobCtx())}</div>`:'');
+    return `<div class="qitem${open?' open':''}" role="group" aria-label="${label}">${x}${inner}${side(`<button type="button" class="btn sm" data-act="toggleRow" data-key="${esc(key)}" aria-expanded="${open}">${open?'Close':esc(c.open||verb)}${ms(open?'expand_less':'expand_more')}</button>`)}${actsRow}</div>`
+      +(open?`<div class="ditem inplace" id="job-${esc(NXJOBS.domId(key))}">${NXJOBS.body(r,ctx)}</div>`:'');
   }
-  if(href)return `<div class="qitem" role="group" aria-label="${label}">${inner}${side(`<a class="btn sm" href="${esc(href)}">${verb}${ms('chevron_right')}</a>`)}</div>`;
-  return `<div class="qitem" role="group" aria-label="${label}">${inner}${side('')}</div>`;
+  const go=c.go||(href&&!c.onCard&&!c.actions?{href,label:verb}:null);
+  const goBtn=go?`<a class="btn sm" href="${esc(go.href)}">${esc(go.label)}${ms('chevron_right')}</a>`:'';
+  return `<div class="qitem" role="group" aria-label="${label}">${x}${inner}${side(goBtn)}${actsRow}</div>`;
 }
 const daysText=h=>{const d=Math.floor((Number(h)||0)/24);return d<1?'Today':d===1?'1 day':`${d} days`;};
 function replyItem(r){
@@ -601,12 +639,12 @@ function replyItem(r){
 }
 
 function queueHtml(){
-  let h=`<section class="ib-col" aria-labelledby="queue-h"><h2 id="queue-h"><span class="gdot problem"></span>Waiting on us<span class="cnt num">${queueError?'':rows.length}</span></h2>`+
-    '<p>Most urgent first. Each line opens the page where it is decided.</p>';
+  let h=`<section class="ib-col" aria-labelledby="queue-h"><h2 id="queue-h"><span class="gdot problem"></span>Waiting on us<span class="cnt num">${queueError?'':liveRows().length}</span></h2>`+
+    '<p>Most urgent first. Each card says what to do; the cross clears one that is not waiting on us.</p>';
   /* A queue that could not be read shows its banner and nothing that reads as an empty queue. */
   if(queueError)return h+'</section>';
   const items=listed();
-  h+=filtersHtml()+'<div class="ib-list">'+(items.length?items.map(qitem).join(''):emptyMini(rows.length?'Nothing with this tag.':'Nothing needs us.','task_alt'))+'</div>';
+  h+=filtersHtml()+'<div class="ib-list">'+(items.length?items.map(qitem).join(''):emptyMini(liveRows().length?'Nothing with this tag.':'Nothing needs us.','task_alt'))+'</div>';
   return h+'</section>';
 }
 
@@ -921,14 +959,14 @@ function render(){
 /* ---------- raising ---------- */
 /* A press marks its job queued at once (a provisional intent under the
    job's key) and refuses a second press while the first is on its way. */
-async function raise(type,payload,spot,verb,toastText){
+async function raise(type,payload,spot,verb,toastText,force){
   if(NXSAVE.direct(type)){
     const saved=await NXSAVE.press(sb,type,payload,()=>{UI.open=null;render();return load();});
     if(saved!==null)return saved;
   }
   const temp={id:1e15+(++sendSeq),type,payload_json:payload,status:'pending',requested_at:new Date().toISOString(),requested_by:me.email};
   const k=NXJOBS.intentKey(temp);
-  if(k!=null&&pending[k]&&pending[k].status!=='failed')return false;
+  if(!force&&k!=null&&pending[k]&&pending[k].status!=='failed')return false;
   sending.push(temp);reduce(base.concat(sending));
   UI.open=null;render();
   const {error}=await sb.from('engine_intents').insert({type,payload_json:payload,requested_by:me.email});
@@ -936,7 +974,7 @@ async function raise(type,payload,spot,verb,toastText){
     sending=sending.filter(x=>x!==temp);reduce(base.concat(sending));render();
     NXShell.toast(`Could not queue it: ${error.message}`);return false;
   }
-  NXShell.toast(toastText||`${verb}, queued. This page updates by itself.`);
+  if(toastText!==false)NXShell.toast(toastText||`${verb}, queued. This page updates by itself.`);
   checkBack.pressed();
   checkBack.soon();
   return true;
@@ -947,9 +985,37 @@ const retryIntent=id=>{const i=intentById[id];if(i)return raise(i.type,i.payload
 /* What jobs.js's panels and decisions are given (see its header). */
 function jobCtx(){
   return Object.assign({},J,{rows,pending,ui:UI,me:me&&me.email,tasks:T.open.concat(T.done),companies,companyList,today:NXJOBS.todayIn(),
-    raise,val,need,toast:NXShell.toast,retry:retryIntent,
+    raise,val,need,toast:NXShell.toast,retry:retryIntent,resend:resendConfirmation,copy:copyText,
     open:k=>{UI.open=k;render();const f=document.querySelector('.inline-choice .input');if(f&&f.focus)f.focus();},
     close:()=>{UI.open=null;render();}});
+}
+
+/* The bar that offers Undo after the cross, for eight seconds. */
+let undoTimer=null;
+function showUndo(item_key,name){
+  const el=$('undo');
+  if(!el)return;
+  el.innerHTML=`<span>Dismissed: ${esc(name)}. It is in Set aside.</span><button type="button" data-act="undo" data-key="${esc(item_key)}">Undo</button>`;
+  el.classList.add('show');
+  clearTimeout(undoTimer);
+  undoTimer=setTimeout(hideUndo,8000);
+}
+function hideUndo(){const el=$('undo');if(el)el.classList.remove('show');clearTimeout(undoTimer);}
+/* The sign-up's confirmation email, again, on a press (Will, 18 December 2026):
+   the website's own Resend, which answers the same whatever it finds and
+   sends nothing twice within two minutes. Nothing else is sent from here. */
+const WORKER=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'http://localhost:8787':'https://api.nexpoint.co.uk';
+async function resendConfirmation(email){
+  UI.open=null;render();
+  try{
+    const r=await fetch(WORKER+'/auth/resend-confirmation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    if(!r.ok)throw new Error(String(r.status));
+    NXShell.toast(`Sent again to ${email}, unless one went in the last two minutes.`);
+  }catch(e){NXShell.toast(`Could not send it again: the website did not answer (${e.message}). Try again in a minute.`);}
+}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);NXShell.toast(`Copied ${text}.`);}
+  catch(e){NXShell.toast(`Could not copy it; the address is ${text}.`);}
 }
 
 const ACT={
@@ -964,6 +1030,22 @@ const ACT={
     const item_key=el.dataset.key||(i&&(i.payload_json||{}).item_key);
     if(!item_key)return;
     return raise('restore-inbox-item',{item_key},'done','Put back');
+  },
+  /* The cross (Will, 18 December 2026): the card is set aside for both of us
+     with no question, and comes back by itself when something new happens on
+     it (its key carries its state). Undo shows for a few seconds. */
+  async dismiss(el){
+    const r=rows.find(x=>x.item_key===el.dataset.key);
+    if(!r)return;
+    const name=String(r.name||'').trim()&&!/^\(.*\)$/.test(String(r.name))?r.name:NXJOBS.kindOf(r).label;
+    const ok=await raise('dismiss-inbox-item',{item_key:r.item_key,kind:r.kind,reason:`Dismissed: ${NXJOBS.lineOf(r)}`.slice(0,500)},'done','Dismissed',false);
+    if(ok)showUndo(r.item_key,name);
+  },
+  undo(el){
+    const item_key=el.dataset.key;
+    hideUndo();
+    if(!item_key)return;
+    return raise('restore-inbox-item',{item_key},'done','Put back','Put back in the list.',true);
   },
   /* No reply needed: the company's row is set aside for both of us, and comes back if it writes again. */
   noReply(el){
