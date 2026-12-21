@@ -6,9 +6,8 @@
    Moving (.logos--moving, set by the script unless motion is reduced): one line sliding
    left by one copy and starting again; the edges fade, and it pauses under the pointer.
    Still: the list once, wrapping and centred. */
-.logos { border-bottom: 1px solid #E3E7ED; }
-.logos__inner { max-width: 1360px; margin: 0 auto; padding: clamp(32px, 4.5vh, 52px) clamp(16px, 4.5vw, 64px); }
-.logos__label { margin: 0 0 clamp(20px, 2.8vh, 32px); font: 600 12px/1 'Inter', system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #005CC8; text-align: center; }
+.logos__inner { max-width: 1360px; margin: 0 auto; padding: clamp(14px, 2vh, 24px) clamp(16px, 4.5vw, 64px) clamp(22px, 3vh, 34px); }
+.logos__label { margin: 0 0 clamp(14px, 2vh, 22px); font: 600 12px/1 'Inter', system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #005CC8; text-align: center; }
 .logos__box { overflow: hidden; min-height: 76px; }
 .logos__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px 84px; margin: 0; padding: 0; list-style: none; }
 .logos__row li { flex: none; display: flex; align-items: center; height: 76px; }
@@ -25,6 +24,17 @@
 .logos--moving .logos__row { flex-wrap: nowrap; justify-content: flex-start; padding-right: 84px; }
 .logos--moving .logos__box:hover .logos__track { animation-play-state: paused; }
 @keyframes logos-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* Side by side with the hero the row is slimmer, so it fits the gap between the hero and the
+   numbers on more screens. */
+@media (min-width: 1101px) {
+  .logos__inner { padding-top: 8px; padding-bottom: 18px; }
+  .logos__label { margin-bottom: 10px; }
+  .logos__box { min-height: 60px; }
+  .logos__row li { height: 60px; }
+  .logos__row img { height: 42px; }
+  .logos__row .logos__tall img { height: 60px; }
+  .logos__name { font-size: 21px; }
+}
 @media (max-width: 640px) {
   .logos__row { column-gap: 52px; }
   .logos--moving .logos__row { padding-right: 52px; }

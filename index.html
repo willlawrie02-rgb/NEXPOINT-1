@@ -1059,7 +1059,12 @@
        so the two leave together and everything after follows straight on. The script sets
        html.js-proof-up and --proof-h only when both fit with room to spare. */
     html.js-hero-pin.js-proof-up .hero { height: calc(100vh - var(--proof-h, 0px)); height: calc(100svh - var(--proof-h, 0px)); }
-    html.js-hero-pin.js-proof-up .proof { position: sticky; bottom: 0; z-index: 2; }
+    html.js-hero-pin.js-proof-up .proof { position: sticky; bottom: 0; z-index: 2; background: var(--bg); }
+    /* The logo row sits between the two (Will, 21 December 2026: "into the blank space above"
+       the numbers). Where all three fit, it waits on the first screen too, straight above the
+       band (html.js-logos-up; --proof-h is then both heights, --band-h the band's own). Where
+       only the band fits, the row comes out from above it as the hero lets go. */
+    html.js-hero-pin.js-logos-up .logos { position: sticky; bottom: var(--band-h, 0px); z-index: 2; background: var(--bg); }
   }
   .hero__sub { font: 400 clamp(16px, 1.35vw, 19px)/1.5 var(--font-body); max-width: 520px; }
   .hero__hint { font-size: 14px; }
@@ -1281,6 +1286,16 @@
 </section>
 </div>
 
+<!-- ───── The logo row (plan 088): drawn by assets/logo-banner.js from its list ───── -->
+<section class="logos" id="logoBanner" aria-label="Labs working with NexPoint">
+  <link rel="stylesheet" href="assets/logo-banner.css?v=4">
+  <div class="logos__inner">
+    <p class="logos__label">Working with NexPoint</p>
+    <div class="logos__box"><div class="logos__track"><ul class="logos__row" id="logoBannerRow"></ul></div></div>
+  </div>
+</section>
+<script src="assets/logo-banner.js?v=4" defer></script>
+
 <!-- ───── Proof strip (stats) ───── -->
 <section class="proof" aria-label="NexPoint by the numbers">
   <div class="proof__inner">
@@ -1302,16 +1317,6 @@
     </div>
   </div>
 </section>
-
-<!-- ───── The logo row (plan 088): drawn by assets/logo-banner.js from its list ───── -->
-<section class="logos" id="logoBanner" aria-label="Labs working with NexPoint">
-  <link rel="stylesheet" href="assets/logo-banner.css?v=3">
-  <div class="logos__inner">
-    <p class="logos__label">Working with NexPoint</p>
-    <div class="logos__box"><div class="logos__track"><ul class="logos__row" id="logoBannerRow"></ul></div></div>
-  </div>
-</section>
-<script src="assets/logo-banner.js?v=3" defer></script>
 
 <!-- ───── The four areas: four doors ───── -->
 <section id="areas" class="section">
@@ -2079,6 +2084,9 @@
     const sideBySide = window.matchMedia('(min-width: 1101px)');
     const PROOF_ROOM = 32;               // at least this much between the foot of the hero and the band
     let proofUp = false;
+    let logosUp = false;
+    const LOGOS_ROOM = 0;                // the row carries its own air above its label
+    const logos = document.getElementById('logoBanner');
     // the foot of what the hero shows, from its top: the words, the film's box and the globe
     // standing over it (centred on the box, and taller than it), read from layout, not from
     // the reveal's moving transforms
@@ -2149,7 +2157,11 @@
       if (want !== pinned) { pinned = want; root.classList.toggle('js-hero-pin', pinned); }
       const ph = proof ? proof.offsetHeight : 0;
       const up = pinned && sideBySide.matches && !!proof && heroFoot() + PROOF_ROOM + ph <= window.innerHeight;
-      if (up) root.style.setProperty('--proof-h', ph + 'px');
+      const lh = logos ? logos.offsetHeight : 0;
+      const withLogos = up && lh > 0 && heroFoot() + LOGOS_ROOM + lh + ph <= window.innerHeight;
+      if (up) root.style.setProperty('--proof-h', (withLogos ? ph + lh : ph) + 'px');
+      if (up) root.style.setProperty('--band-h', ph + 'px');
+      if (withLogos !== logosUp) { logosUp = withLogos; root.classList.toggle('js-logos-up', withLogos); }
       if (up !== proofUp) { proofUp = up; root.classList.toggle('js-proof-up', up); }
       readTarget();
       cur = -1;   // a layout change is not a scroll: land on the new number, do not glide to it

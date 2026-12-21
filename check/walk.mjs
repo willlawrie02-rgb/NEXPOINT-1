@@ -7464,7 +7464,7 @@ async function walkLogoRow() {
     const track = section.querySelector(".logos__track"), box = section.querySelector(".logos__box");
     const spoken = [...row.children].filter((li) => !li.closest("[aria-hidden]"));
     return {
-      under: section.previousElementSibling.className, height: section.offsetHeight,
+      above: section.nextElementSibling.nextElementSibling.className, height: section.offsetHeight,
       names: spoken.map((li) => (li.querySelector("img") ? li.querySelector("img").alt : li.textContent.trim())),
       copies: track.children.length, one: row.offsetWidth > box.clientWidth, running: track.getAnimations().filter((a) => a.playState === "running").length,
       paused: getComputedStyle(track).animationPlayState, broken: [...section.querySelectorAll("img")].filter((i) => !i.naturalWidth).length,
@@ -7481,10 +7481,10 @@ async function walkLogoRow() {
     await page.locator("#logoBanner").scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     const at = `at ${size.width}${reduced ? ", motion reduced" : ""}`;
-    await step(`${at}: every company on the list is under the numbers, named once, with no broken logo and no sideways scroll`, async () => {
+    await step(`${at}: every company on the list is above the numbers, named once, with no broken logo and no sideways scroll`, async () => {
       const list = await page.evaluate(() => window.NP_LOGO_BANNER.map((c) => c.name));
       const got = await read(page);
-      eq({ under: got.under, names: got.names, broken: got.broken, wide: got.wide }, { under: "proof", names: list, broken: 0, wide: 0 }, "the row");
+      eq({ above: got.above, names: got.names, broken: got.broken, wide: got.wide }, { above: "proof", names: list, broken: 0, wide: 0 }, "the row");
     });
     await step(`${at}: it ${reduced ? "stands still, once" : "moves with no gap, and pauses under the pointer"}`, async () => {
       const got = await read(page);

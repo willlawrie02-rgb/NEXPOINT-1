@@ -1,4 +1,4 @@
-/* The logo row (plan 088): the labs with a listing on the hub, on the home page.
+/* The logo row (plan 088): the labs on the hub, on the home page.
    Will, 21 December 2026: every company that has signed up on the hub is happy
    to have its logo shown. Removed on request.
 
@@ -18,6 +18,7 @@ window.NP_LOGO_BANNER = [
   { name: 'Edser Labs', logo: 'assets/img/logos/edser-labs.png', confirmed: '2026-12-21' },
   { name: 'Proto3000', logo: 'assets/img/logos/proto3000.svg', confirmed: '2026-12-21' },
   { name: 'Queensland Orthotic Lab', confirmed: '2026-12-21' },
+  { name: 'MAG Orthotics', logo: 'assets/img/logos/mag-orthotics.png', tall: true, confirmed: '2026-12-21' },
 ];
 
 (function initLogoBanner() {
