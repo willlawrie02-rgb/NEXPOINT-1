@@ -5755,20 +5755,20 @@ async function walkOrderQuestion() {
       await page.waitForSelector(box(42));
       return eq((await page.textContent("#waiting")).includes("Nothing waiting on you"), false, "the quiet line");
     });
-    await step("the first Not yet says we may ask once more in two months, and the rail's dot goes", async () => {
+    await step("the first Not yet says we may ask once more, and the rail's dot goes", async () => {
       await page.click(button(42, "not_yet"));
       await done(page, 42);
       eq(apiCalls(world, SENT).map((c) => c.body), [{ introduction_id: 42, answer: "not_yet" }], "what was sent");
-      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "the box");
+      eq(await said(page, 42), "Thank you. We may ask once more.", "the box");
       return eq(await dot(page), 0, "dots");
     });
     await step("the page drawn again keeps the thank-you, and does not bring the question back even when the read is behind the answer", async () => {
       await readAgain(page, world);
-      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "after a read without the question");
+      eq(await said(page, 42), "Thank you. We may ask once more.", "after a read without the question");
       eq(await dot(page), 0, "dots");
       world.summary = clinic([question(42)]);
       await readAgain(page, world);
-      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "after a read that still has it");
+      eq(await said(page, 42), "Thank you. We may ask once more.", "after a read that still has it");
       return eq([await page.locator("#waiting .acct-ask").count(), await page.locator(`${box(42)} button`).count(), await dot(page)], [1, 0, 0], "boxes, buttons, dots");
     });
     await step("the next visit has neither the question nor the thank-you", async () => {
@@ -6028,6 +6028,44 @@ async function walkOrderQuestion() {
     await context.close();
   }
 
+  /* Some browsers hold the reader's place by themselves and some do not. These
+     steps are walked as one that does not, so the page has to. */
+  const noAnchor = (page) => page.addStyleTag({ content: "html,body{overflow-anchor:none}" });
+  /* Where a reader who has not moved sees it: how far the page is scrolled, and the top of the section and of the box. */
+  const rests = async (page) => {
+    await page.waitForTimeout(700);
+    return page.evaluate(() => [Math.round(window.scrollY), ...["waiting", "ask-42"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top))]);
+  };
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await visit(world);
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto(`${APEX}/hub/account/#waiting`);
+    await noAnchor(page);
+    await inView(page);
+    const place = await rests(page);
+    await step("a reader who stays on the box finds it in the same place when the page is drawn again", async () => {
+      await readAgain(page, world);
+      eq(await rests(page), place, "scrolled, the section and the box");
+      await readAgain(page, world);
+      return eq(await rests(page), place, "scrolled, the section and the box, a second time");
+    });
+    await step("and in the same place after signing in again to answer it", async () => {
+      world.user = null;
+      world.api[SENT] = (w, req) => (w.user ? API[SENT](w, req) : [401, { error: "sign in required" }]);
+      await page.click(button(42, "ordered"));
+      await page.waitForSelector(`${box(42)} .is-bad`);
+      await page.click(button(42, "ordered"));
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      await page.fill("#sEmail", USER.email); await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await done(page, 42);
+      return eq(await rests(page), place, "scrolled, the section and the box");
+    });
+    clean(world, errors, "a reader who stays on the box");
+    await context.close();
+  }
+
   {
     /* Complete your profile is drawn above it, once three reads of its own are in. */
     const world = newWorld({ user: USER, summary: both([question(42)]) });
@@ -6038,8 +6076,7 @@ async function walkOrderQuestion() {
     await page.setViewportSize({ width: 390, height: 700 });
     await step("a panel that is drawn above the box a moment later does not push it off the screen", async () => {
       await page.goto(`${APEX}/hub/account/#waiting`);
-      /* some browsers hold the reader's place by themselves and some do not: this one must not */
-      await page.addStyleTag({ content: "html,body{overflow-anchor:none}" });
+      await noAnchor(page);
       await inView(page);
       eq(await page.locator("#acctSetup").isHidden(), true, "Complete your profile still to come");
       setUp();
@@ -6048,6 +6085,12 @@ async function walkOrderQuestion() {
       const [box, head, tall] = await page.evaluate(() => [document.getElementById("ask-42").getBoundingClientRect().top,
         document.querySelector("header").getBoundingClientRect().bottom, innerHeight]);
       return eq([box >= head, box < tall / 2], [true, true], `the box at ${Math.round(box)} on a screen ${tall} tall`);
+    });
+    await step("nor does it when the page is drawn again under a reader who has not moved", async () => {
+      const place = await rests(page);
+      await readAgain(page, world);
+      await page.waitForSelector("#acctSetup:not([hidden])");
+      return eq(await rests(page), place, "scrolled, the section and the box");
     });
     await step("and it does not fetch a reader back who has moved on", async () => {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -6072,7 +6115,7 @@ async function walkOrderQuestion() {
       return got;
     };
     const without = (s) => { const t = Object.assign({}, s); delete t.order_questions; return t; };
-    await step("a host with no question sees Waiting on you as before, whether the worker sends an empty list or no field at all", async () => {
+    await step("with no question there is no box, and Waiting on you is the same whether the worker sends an empty list or no field at all", async () => {
       for (const s of [both([]), clinic([], { introductions: [introduced(question(42))] }), Object.assign({}, EMPTY_SUMMARY, account("approved"))]) {
         const old = await seen(without(s)), now = await seen(Object.assign({}, s, { order_questions: [] }));
         eq(now, old, "the section");

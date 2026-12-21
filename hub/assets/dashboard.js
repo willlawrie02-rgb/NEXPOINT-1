@@ -1233,9 +1233,11 @@
   }
   /* What waits for a read of its own and is drawn above that section (the
      locations, Complete your profile) would push it down the screen: it stays
-     where it is for a reader who has not moved since the page went to it. */
+     where it is for a reader who has not moved since the page went to it. Not
+     while the page is being read again: the loading line above pushes it down
+     only until the page is drawn, and nothing would bring it back up. */
   function drawAbove(draw) {
-    var still = leftAt !== null && window.scrollY === leftAt;
+    var still = leftAt !== null && window.scrollY === leftAt && el('acctLoading').hidden;
     draw();
     if (still && !el('waiting').hidden) showWaiting();
   }
@@ -1567,7 +1569,7 @@
       ask.state = (d && d.ok) || late ? 'done' : 'failed';
       ask.words = ask.state === 'failed' ? 'That did not save. Try again, or email hello@nexpoint.co.uk.'
         : late ? 'This has been answered already. Thank you.'
-        : d.ask_again ? 'Thank you. We may ask once more in two months.' : 'Thank you. That is all we need.';
+        : d.ask_again ? 'Thank you. We may ask once more.' : 'Thank you. That is all we need.';
       box = el('ask-' + id);
       if (!box) return;   /* another location's page by now */
       /* The buttons have stopped or gone, and the keyboard with them: it goes

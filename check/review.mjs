@@ -967,6 +967,8 @@ returnCheck("hub/index.html", "safe", "safe(ret)");
       const want = "Have you ordered from Bright &lt;Labs&gt;? Introduced on 20 January, ref INTRO-0042 Yes, we ordered Not yet No " +
         "We never ask what you paid. We may tell Bright &lt;Labs&gt; what you answered.";
       if (said !== want) fail(`dashboard.js: askBox reads "${said}"`);
+      // The second ask is counted from the first ask, not from the answer, so the page promises no date for it.
+      if (!dash.includes("'Thank you. We may ask once more.'")) fail(`dashboard.js: the first Not yet does not say "Thank you. We may ask once more."`);
     }
   }
   // Monthly is paid by card (Will, 4 December 2026). The pages say "card";
