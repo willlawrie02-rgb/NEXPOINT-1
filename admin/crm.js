@@ -1,6 +1,6 @@
 /* Plan 071 PR 3: what the Contacts page and the company page share.
 
-   Loaded after crm-shell.js as <script src="crm.js?v=110">: shared admin
+   Loaded after crm-shell.js as <script src="crm.js?v=114">: shared admin
    files are cached in browsers for up to four hours, so bump ?v= on every
    later change.
 
@@ -16,7 +16,7 @@
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const KEYS = {
-    'edit-company': ['company_id', 'name', 'website', 'type', 'quality', 'sectors', 'company_types', 'add_domains', 'remove_domains', 'archive', 'restore'],
+    'edit-company': ['company_id', 'name', 'website', 'type', 'quality', 'sectors', 'company_types', 'add_domains', 'remove_domains', 'archive', 'restore', 'campaign_fit'],
     'tag-company': ['company_id', 'on', 'tag_id', 'label'],
     'add-person': ['company_id', 'name', 'site_id', 'role', 'emails', 'phones', 'notes', 'kind'],
     'edit-person': ['person_id', 'name', 'role', 'notes', 'kind', 'phones', 'add_emails', 'remove_emails', 'company_id', 'site_id', 'archive', 'restore'],
@@ -106,6 +106,17 @@
     return '<span class="tag fit">' + (icon ? '<span class="ms sm" aria-hidden="true">' + icon + '</span>' : '') + esc(label) + '</span>';
   }
 
+  /* Plan 114: how likely a company is to join a campaign (crm_campaign_fit.fit), the best first,
+     and the words both pages show for it. Not suggested is not a rank: it sorts with the companies
+     that have none. */
+  const RANK={
+    very_likely: 'Very likely', likely: 'Likely', maybe: 'May be a fit', not_suggested: 'Not suggested',
+  };
+  const RANK_LOOK = { very_likely: ' ok', likely: ' info' };
+  const isRank = (fit) => !!RANK[fit] && fit !== 'not_suggested';
+  const rankOrder = (fit) => (isRank(fit) ? Object.keys(RANK).indexOf(fit) : 3);
+  const rankTag = (fit) => (RANK[fit] ? '<span class="st' + (RANK_LOOK[fit] || '') + '">' + RANK[fit] + '</span>' : '');
+
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   /* 12 Oct 2026; this year's dates drop the year. */
   function fmtDate(v, now) {
@@ -172,5 +183,5 @@
   }
 
   window.NXCRM = { esc, KEYS, pick, kindLabel, outlookLink, readAll, ORG_STATE, orgState, offHub, isHost, accountPill,
-    fitTag, FIT_ICON, fmtDate, initials, splitList, personForm, personChanges };
+    fitTag, FIT_ICON, RANK, isRank, rankOrder, rankTag, fmtDate, initials, splitList, personForm, personChanges };
 })();
