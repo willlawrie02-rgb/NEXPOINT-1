@@ -14,6 +14,7 @@
 window.NP_LOGO_BANNER = [
   { name: 'GOS Labs', logo: 'assets/img/logos/gos-labs.png', tall: true, confirmed: '2026-12-21' },
   { name: 'Kintec', logo: 'assets/img/logos/kintec.png', confirmed: '2026-12-21' },
+  { name: 'iOrthotics', logo: 'assets/img/logos/iorthotics.png', confirmed: '2026-12-21' },
   { name: 'Crux Laboratory', confirmed: '2026-12-21' },
   { name: 'Edser Labs', logo: 'assets/img/logos/edser-labs.png', confirmed: '2026-12-21' },
   { name: 'Proto3000', logo: 'assets/img/logos/proto3000.svg', confirmed: '2026-12-21' },
