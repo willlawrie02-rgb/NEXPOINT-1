@@ -22,6 +22,7 @@ window.NP_LOGO_BANNER = [
   { name: 'Proto3000', logo: 'assets/img/logos/proto3000.svg', confirmed: '2026-12-21' },
   { name: 'Queensland Orthotic Lab', logo: 'assets/img/logos/queensland-orthotic-lab.png', tall: true, confirmed: '2026-12-21' },
   { name: 'MAG Orthotics', logo: 'assets/img/logos/mag-orthotics.png', tall: true, confirmed: '2026-12-21' },
+  { name: 'Design Fusion', logo: 'assets/img/logos/design-fusion.png', confirmed: '2026-12-21' },
 ];
 
 (function initLogoBanner() {
