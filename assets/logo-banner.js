@@ -5,7 +5,9 @@
    To add a company, put its logo in assets/img/logos/ and add a line:
      { name: 'The company', logo: 'assets/img/logos/the-company.svg', confirmed: 'YYYY-MM-DD' },
    The logo is a transparent SVG or PNG, as the company drew it, and it sits
-   straight on the canvas: never in a box, card or tile, and never redrawn. A
+   straight on the canvas: never in a box, card or tile, and never redrawn.
+   Queensland Orthotic Lab is the one exception (Will, 21 December 2026): its
+   white logo stands on the navy of its own website. A
    line with no logo shows the name in type: use that when the only file a
    company has is white, or sits in a block. `tall: true` gives a round or
    square mark a little more height, so it reads the same size as a wide one.
