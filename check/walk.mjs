@@ -7493,7 +7493,7 @@ async function walkLogoRow() {
       await page.hover("#logoBanner .logos__box");
       eq((await read(page)).paused, "paused", "under the pointer");
     });
-    await step(`${at}: no logo stands in a box`, async () => {
+    await step(`${at}: no logo stands in a box, but for the one Will asked for`, async () => {
       const filled = await page.evaluate(async () => {
         const out = [];
         for (const shown of document.querySelectorAll("#logoBannerRow li:not([aria-hidden]) img")) {
@@ -7504,7 +7504,8 @@ async function walkLogoRow() {
         }
         return out;
       });
-      eq(filled, [], "logos with filled corners");
+      // the one exception, asked for by Will on 21 December 2026: a white logo on its own site's navy
+      eq(filled, ["Queensland Orthotic Lab"], "logos with filled corners");
     });
     clean(world, errors, `the logo row ${at}`);
     await context.close();

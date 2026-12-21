@@ -5,7 +5,9 @@
    To add a company, put its logo in assets/img/logos/ and add a line:
      { name: 'The company', logo: 'assets/img/logos/the-company.svg', confirmed: 'YYYY-MM-DD' },
    The logo is a transparent SVG or PNG, as the company drew it, and it sits
-   straight on the canvas: never in a box, card or tile, and never redrawn. A
+   straight on the canvas: never in a box, card or tile, and never redrawn.
+   Queensland Orthotic Lab is the one exception (Will, 21 December 2026): its
+   white logo stands on the navy of its own website. A
    line with no logo shows the name in type: use that when the only file a
    company has is white, or sits in a block. `tall: true` gives a round or
    square mark a little more height, so it reads the same size as a wide one.
@@ -15,10 +17,10 @@ window.NP_LOGO_BANNER = [
   { name: 'GOS Labs', logo: 'assets/img/logos/gos-labs.png', tall: true, confirmed: '2026-12-21' },
   { name: 'Kintec', logo: 'assets/img/logos/kintec.png', confirmed: '2026-12-21' },
   { name: 'iOrthotics', logo: 'assets/img/logos/iorthotics.png', confirmed: '2026-12-21' },
-  { name: 'Crux Laboratory', confirmed: '2026-12-21' },
+  { name: 'Crux Laboratory', logo: 'assets/img/logos/crux-laboratory.png', confirmed: '2026-12-21' },
   { name: 'Edser Labs', logo: 'assets/img/logos/edser-labs.png', confirmed: '2026-12-21' },
   { name: 'Proto3000', logo: 'assets/img/logos/proto3000.svg', confirmed: '2026-12-21' },
-  { name: 'Queensland Orthotic Lab', confirmed: '2026-12-21' },
+  { name: 'Queensland Orthotic Lab', logo: 'assets/img/logos/queensland-orthotic-lab.png', tall: true, confirmed: '2026-12-21' },
   { name: 'MAG Orthotics', logo: 'assets/img/logos/mag-orthotics.png', tall: true, confirmed: '2026-12-21' },
 ];
 
