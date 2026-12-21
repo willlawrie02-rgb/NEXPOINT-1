@@ -1058,12 +1058,14 @@
        the bottom) all through the reveal; when the hero lets go the band is exactly under it,
        so the two leave together and everything after follows straight on. The script sets
        html.js-proof-up and --proof-h only when both fit with room to spare. */
-    html.js-hero-pin.js-proof-up .hero { height: calc(100vh - var(--proof-h, 0px)); height: calc(100svh - var(--proof-h, 0px)); }
+    html.js-hero-pin.js-proof-up .hero,
+    html.js-hero-pin.js-logos-up .hero { height: calc(100vh - var(--proof-h, 0px)); height: calc(100svh - var(--proof-h, 0px)); }
     html.js-hero-pin.js-proof-up .proof { position: sticky; bottom: 0; z-index: 2; background: var(--bg); }
     /* The logo row sits between the two (Will, 21 December 2026: "into the blank space above"
-       the numbers). Where all three fit, it waits on the first screen too, straight above the
-       band (html.js-logos-up; --proof-h is then both heights, --band-h the band's own). Where
-       only the band fits, the row comes out from above it as the hero lets go. */
+       the numbers). It waits on the first screen wherever there is room for it: with the band
+       under it where both fit, and alone where only the row does (html.js-logos-up without
+       js-proof-up), the band then coming straight after it. --proof-h is what the hero gives up,
+       --band-h the band's own height where the band is up. */
     html.js-hero-pin.js-logos-up .logos { position: sticky; bottom: var(--band-h, 0px); z-index: 2; background: var(--bg); }
   }
   .hero__sub { font: 400 clamp(16px, 1.35vw, 19px)/1.5 var(--font-body); max-width: 520px; }
@@ -2158,9 +2160,14 @@
       const ph = proof ? proof.offsetHeight : 0;
       const up = pinned && sideBySide.matches && !!proof && heroFoot() + PROOF_ROOM + ph <= window.innerHeight;
       const lh = logos ? logos.offsetHeight : 0;
-      const withLogos = up && lh > 0 && heroFoot() + LOGOS_ROOM + lh + ph <= window.innerHeight;
-      if (up) root.style.setProperty('--proof-h', (withLogos ? ph + lh : ph) + 'px');
-      if (up) root.style.setProperty('--band-h', ph + 'px');
+      const room = heroFoot() + LOGOS_ROOM + lh;
+      const canPin = pinned && sideBySide.matches && lh > 0;
+      // with the band where both fit; alone where the band does not fit and the row does
+      const withLogos = canPin && room + (up ? ph : 0) <= window.innerHeight;
+      if (up || withLogos) {
+        root.style.setProperty('--proof-h', (up ? ph : 0) + (withLogos ? lh : 0) + 'px');
+        root.style.setProperty('--band-h', (up ? ph : 0) + 'px');
+      }
       if (withLogos !== logosUp) { logosUp = withLogos; root.classList.toggle('js-logos-up', withLogos); }
       if (up !== proofUp) { proofUp = up; root.classList.toggle('js-proof-up', up); }
       readTarget();
