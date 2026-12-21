@@ -7456,6 +7456,61 @@ async function walkSteady() {
   }
 }
 
+// ================================================================ the logo row (plan 088)
+async function walkLogoRow() {
+  area = "The logo row (plan 088)";
+  const read = (page) => page.evaluate(() => {
+    const section = document.getElementById("logoBanner"), row = document.getElementById("logoBannerRow");
+    const track = section.querySelector(".logos__track"), box = section.querySelector(".logos__box");
+    const spoken = [...row.children].filter((li) => !li.closest("[aria-hidden]"));
+    return {
+      above: section.nextElementSibling.nextElementSibling.className, height: section.offsetHeight,
+      names: spoken.map((li) => (li.querySelector("img") ? li.querySelector("img").alt : li.textContent.trim())),
+      copies: track.children.length, one: row.offsetWidth > box.clientWidth, running: track.getAnimations().filter((a) => a.playState === "running").length,
+      paused: getComputedStyle(track).animationPlayState, broken: [...section.querySelectorAll("img")].filter((i) => !i.naturalWidth).length,
+      wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  for (const [size, reduced] of [[{ width: 1280, height: 800 }, false], [{ width: 375, height: 812 }, false], [{ width: 1280, height: 800 }, true]]) {
+    const world = newWorld();
+    const { context, page, errors } = await visit(world);
+    await page.setViewportSize(size);
+    if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${APEX}/`);
+    await settled(page);
+    await page.locator("#logoBanner").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const at = `at ${size.width}${reduced ? ", motion reduced" : ""}`;
+    await step(`${at}: every company on the list is above the numbers, named once, with no broken logo and no sideways scroll`, async () => {
+      const list = await page.evaluate(() => window.NP_LOGO_BANNER.map((c) => c.name));
+      const got = await read(page);
+      eq({ above: got.above, names: got.names, broken: got.broken, wide: got.wide }, { above: "proof", names: list, broken: 0, wide: 0 }, "the row");
+    });
+    await step(`${at}: it ${reduced ? "stands still, once" : "moves with no gap, and pauses under the pointer"}`, async () => {
+      const got = await read(page);
+      if (reduced) return eq({ copies: got.copies, running: got.running }, { copies: 1, running: 0 }, "the row");
+      eq({ copies: got.copies, one: got.one, running: got.running }, { copies: 2, one: true, running: 1 }, "the row");
+      await page.hover("#logoBanner .logos__box");
+      eq((await read(page)).paused, "paused", "under the pointer");
+    });
+    await step(`${at}: no logo stands in a box`, async () => {
+      const filled = await page.evaluate(async () => {
+        const out = [];
+        for (const shown of document.querySelectorAll("#logoBannerRow li:not([aria-hidden]) img")) {
+          const img = new Image(); img.src = shown.src; await img.decode();
+          const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+          const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+          if ([[0, 0], [c.width - 1, 0], [0, c.height - 1], [c.width - 1, c.height - 1]].some(([a, b]) => x.getImageData(a, b, 1, 1).data[3])) out.push(shown.alt);
+        }
+        return out;
+      });
+      eq(filled, [], "logos with filled corners");
+    });
+    clean(world, errors, `the logo row ${at}`);
+    await context.close();
+  }
+}
+
 async function walkLandings() {
   area = "Link landings and the legal pages";
   {
@@ -10599,6 +10654,7 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkProfileSetup) + 1, 0, walk
 /* Closing and reopening the account (plan 069) walks straight after the settings page. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkPeople) + 1, 0, walkClose);
 /* The listing form's ship picker (plan 055) walks straight after the find map. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkHomepage) + 1, 0, walkLogoRow);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkOfferMap);
 /* The two picture boxes (plan 080) walk straight after the find map, and what
    they ask for on the account page straight after the hub answers. */
