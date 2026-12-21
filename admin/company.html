@@ -70,6 +70,9 @@
   .suggest.done { box-shadow: var(--shadow-card), inset 5px 0 0 var(--green); }
   .suggest.off { box-shadow: var(--shadow-card), inset 5px 0 0 var(--stale); }
   .btn.big { padding: 11px 18px; font-size: var(--t-body); }
+  /* Plan 114: a campaign not suggested, with its reason; the word and its Change sit at the right, one above the other. */
+  .mini.unsuited { align-items: flex-start; }
+  .mini.unsuited > .actions { flex: none; flex-direction: column; align-items: flex-end; gap: 6px; }
   /* The live-conversation warning. The shell carries no amber, so it is drawn in the tokens it has. */
   .inline-choice.talking { background: var(--err-wash); box-shadow: inset 0 0 0 1px var(--err-line); color: var(--fg); align-items: flex-start; }
   .inline-choice.talking > .ms { color: var(--err-ink); flex: 0 0 auto; }
@@ -105,7 +108,7 @@
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="admin-auth.js"></script>
 <script src="crm-shell.js?v=7"></script>
-<script src="crm.js?v=110"></script>
+<script src="crm.js?v=114"></script>
 <script src="save.js?v=0794"></script>
 <script src="jobs.js?v=127"></script>
 <script src="todo.js?v=1"></script>
@@ -186,7 +189,15 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
    Research panel (Task 3.5) shows the company's research with its date
    and Research again, once a day. Four intents, nothing else written:
    add-campaign-member, remove-campaign-member, dismiss-suggestion and
-   research-company. */
+   research-company.
+
+   Plan 114: a company can be suggested for several campaigns at once, one
+   card each, the best rank first, and each card has its own Add and Not
+   this one. A card shows how likely the company is to join
+   (crm_campaign_fit) and Change sets it in place, saved like the page's
+   other company fields (edit-company, with campaign_fit). A campaign the
+   company is not suggested for says so and why in the Campaigns panel,
+   where it can be changed too. Before migration 0132 none of it is drawn. */
 const esc=NXCRM.esc, ms=NXShell.ms, plural=(n,a,b)=>`${n} ${n===1?a:(b||a+'s')}`;
 const PIPE_INTENTS=['add-card','edit-card','move-card','set-card-next','mark-card-dead','revive-card','link-card-site','invite-to-portal','move-introduction'];
 const ORG_INTENTS=['delete-account','erase-account','pause-org','resume-org','remove-org','restore-org','open-audit-strike','cure-strike','delete-user',
@@ -218,7 +229,7 @@ const none=Promise.resolve({data:[],error:null});
 const todayIso=()=>new Date().toISOString().slice(0,10);
 const fmt=v=>NXCRM.fmtDate(v);
 
-const UI={sgCamp:null,cpCamp:null,open:null,draft:null,edit:null,tl:'all',tlMax:50,job:null,flashDone:false,card:null,cardDone:false,mail:null,mailSet:false,mailDone:false,reason:null,composer:'note'};
+const UI={sgCamp:{},cpCamp:null,rankWhy:'',open:null,draft:null,edit:null,tl:'all',tlMax:50,job:null,flashDone:false,card:null,cardDone:false,mail:null,mailSet:false,mailDone:false,reason:null,composer:'note'};
 /* A half-typed note or task in the composer is on no form UI knows of. */
 const checkBack=NXJOBS.poll(sb,load,()=>!!(UI.open||UI.edit||val('cp-note')||val('cp-title')));
 let state='loading', problem='', banners=[];
@@ -247,6 +258,8 @@ let CM={missing:false,error:'',rows:[],names:{}};
    "Research again" presses. */
 const JOIN_INTENTS=['add-campaign-member','remove-campaign-member','dismiss-suggestion','research-company'];
 let SG={missing:false,error:'',rows:[],campaigns:[],talking:null};
+/* Plan 114: how likely the company is to join each campaign (crm_campaign_fit), one row a campaign. */
+let RK={off:true,rows:[]};
 let RS={missing:false,error:'',row:null,requests:[],noRequests:false};
 let joinOpen={};
 
@@ -502,7 +515,7 @@ const joinKey=(i,p)=>i.type==='add-campaign-member'?`add:${p.company_id!=null?p.
   :i.type==='remove-campaign-member'?`off:${p.member_id}`
   :i.type==='dismiss-suggestion'?`no:${p.suggestion_id}`
   :i.type==='research-company'?`research:${p.company_id}`:null;
-const crmKey=(i,p)=>i.type==='edit-company'?`co:${p.company_id}`
+const crmKey=(i,p)=>i.type==='edit-company'?`co:${p.company_id}${p.campaign_fit?':rank:'+p.campaign_fit.campaign_id:''}`
   :i.type==='tag-company'?`tag:${p.company_id}:${p.tag_id!=null?p.tag_id:String(p.label||'').toLowerCase()}`
   :i.type==='add-person'||i.type==='add-site'?`${i.type}:${p.company_id}:${String(p.name||'').toLowerCase()}`:null;
 function watch(rows){
@@ -1024,7 +1037,8 @@ function optionWords(i){
 function queuedWords(i){
   const p=i.payload_json||{}, tag=p.tag_id!=null?(C.tags[p.tag_id]||{}).label:p.label;
   const what=i.type==='tag-company'?(p.on?`tag it ${tag}`:`take off the tag ${tag}`)
-    :i.type==='add-person'?`add ${p.name}`:i.type==='add-site'?`add the site ${p.name}`:'change the company';
+    :i.type==='add-person'?`add ${p.name}`:i.type==='add-site'?`add the site ${p.name}`
+    :p.campaign_fit?`change how likely it is to join ${campaignName(p.campaign_fit.campaign_id)}`:'change the company';
   return i.status==='failed'?`Could not ${esc(what)}: ${esc(NXJOBS.sentence(i.result_note||'no reason recorded'))}`:`Queued for the engine: ${esc(what)}.`;
 }
 function aboutPanel(){
@@ -1281,12 +1295,15 @@ async function loadCampaigns(){
 /* Plan 109, Part 4. Before migration 0121 there is no suggestions table and no view: the card is not
    drawn, nothing warns, and the picker still adds (the engine needs neither for a plain join). */
 async function loadSuggestions(cid){
-  SG={missing:false,error:'',rows:[],campaigns:[],talking:null};
-  const [sq,cq,tq]=await Promise.all([
+  SG={missing:false,error:'',rows:[],campaigns:[],talking:null};RK={off:true,rows:[]};
+  const [sq,cq,tq,hq]=await Promise.all([
     sb.from('crm_campaign_suggestions').select('id,company_id,campaign_id,why,suggested_at,status,decided_by,decided_at,decided_reason').eq('company_id',cid).order('id',{ascending:false}).limit(200),
     sb.from('nx_campaigns').select('id,name,active').order('name',{ascending:true}),
     sb.from('crm_company_talking').select('*').eq('company_id',cid).maybeSingle(),
+    sb.from('crm_campaign_fit').select('company_id,campaign_id,fit,why,set_by,set_at').eq('company_id',cid),
   ]);
+  if(!hq.error)RK={off:false,rows:hq.data||[]};
+  else if(!isMissing(hq.error))banners.push(`Could not read how likely this company is to join each campaign, so none shows: ${hq.error.message}.`);
   if(sq.error){if(isMissing(sq.error))SG.missing=true;else SG.error=sq.error.message;}
   else SG.rows=sq.data||[];
   if(cq.error)banners.push(`Could not read the campaigns, so none can be picked here: ${cq.error.message}.`);
@@ -1353,12 +1370,19 @@ const addQ=id=>joinOpen[`add:${C.id}:${id}`]||C.folders.map(f=>joinOpen[`add:${f
 const joinLine=(q,what)=>!q?'':q.status==='failed'?`<div class="fail-line"><span>${esc(what)} failed: ${esc(NXJOBS.sentence(q.result_note||'no reason recorded'))}</span></div>`
   :`<span class="status-line">${ms('schedule','sm')}${esc(what)} queued, moments away.</span>`;
 const isQueued=q=>!!q&&q.status!=='failed';
-/* The suggestion the card shows: the one waiting; if none, the newest decision, an added one only
-   while the company is still on that campaign. A replaced one is never shown. */
-function suggestionShown(){
-  const rows=SG.rows.filter(s=>s.status!=='replaced');
-  const waiting=rows.find(s=>s.status==='waiting');
-  if(waiting)return waiting;
+const rankRow=id=>RK.rows.find(r=>r.campaign_id===id)||null;
+/* The suggestions waiting, a card each, the best rank first. */
+const waitingList=()=>SG.rows.filter(s=>s.status==='waiting')
+  .sort((a,b)=>NXCRM.rankOrder((rankRow(a.campaign_id)||{}).fit)-NXCRM.rankOrder((rankRow(b.campaign_id)||{}).fit)||a.id-b.id);
+/* The one a press is on: its button names it. */
+function suggestionOf(id){
+  const list=waitingList();
+  return (id?list.find(s=>String(s.id)===String(id)):list[0])||null;
+}
+/* With none waiting, the card shows the newest decision a person made, an added one only while the
+   company is still on that campaign. One replaced or withdrawn is never shown. */
+function lastDecision(){
+  const rows=SG.rows.filter(s=>s.status==='added'||s.status==='dismissed');
   const last=rows.slice().sort((a,b)=>String(b.decided_at||'').localeCompare(String(a.decided_at||''))||b.id-a.id)[0];
   if(!last||(last.status==='added'&&!liveOn(last.campaign_id)))return null;
   return last;
@@ -1376,16 +1400,91 @@ function talkingWords(t,name){
 const talking=()=>!!(SG.talking&&SG.talking.talking);
 const warnChoice=(act,campaignId)=>`<div class="inline-choice talking">${ms('warning')}<span>${talkingWords(SG.talking||{},C.company.name)}</span>`+
   `${btn(act,'Add it anyway','',{campaign:campaignId},'primary')}${cancel()}</div>`;
-const campaignOptions=(chosen,blank)=>(blank?'<option value="">Choose a campaign</option>':'')+
-  running().filter(c=>!liveOn(c.id)||String(c.id)===String(chosen)).map(c=>`<option value="${esc(c.id)}"${String(c.id)===String(chosen)?' selected':''}>${esc(c.name)}</option>`).join('');
+const campaignOptions=(chosen,blank,leave)=>(blank?'<option value="">Choose a campaign</option>':'')+
+  running().filter(c=>(!liveOn(c.id)&&!(leave||[]).includes(c.id))||String(c.id)===String(chosen)).map(c=>`<option value="${esc(c.id)}"${String(c.id)===String(chosen)?' selected':''}>${esc(c.name)}</option>`).join('');
+/* ---------- plan 114: how likely the company is to join a campaign ---------- */
+/* What the engine writes for a person who gave no reason. */
+const NO_REASON='Chosen on the company page';
+const asSentence=v=>{const t=String(v||'').trim().replace(/[.\s]+$/,'');return t?t.charAt(0).toUpperCase()+t.slice(1)+'.':'';};
+const byPerson=r=>!!r&&r.set_by!=='engine';
+const setBy=r=>`Set by ${NXShell.personOf(r.set_by)||'a person'}, ${fmt(r.set_at)}.`;
+const rankQ=id=>crmOpen.find(i=>{const p=i.payload_json||{};return p.company_id===C.id&&p.campaign_fit&&p.campaign_fit.campaign_id===id;})||null;
+/* Change, or a change on its way; a press that failed says why and can be pressed again. */
+function rankChange(id){
+  const q=rankQ(id);
+  if(isQueued(q))return joinLine(q,'Change');
+  return `<button type="button" class="tag empty" data-act="rankPick" data-campaign="${esc(id)}" aria-expanded="${UI.open==='rank:'+id}" aria-label="Change how likely for ${esc(campaignName(id))}">${rankRow(id)?'Change':'Set'}</button>`;
+}
+/* On a card: the rank, who chose it when a person did, and Change. */
+function rankLine(id){
+  if(RK.off)return '';
+  const r=rankRow(id), q=rankQ(id);
+  return `<div class="tg"><span class="tg-label">How likely</span><span class="tg-vals">${r?NXCRM.rankTag(r.fit):'<span class="tag ro">Not ranked</span>'}${rankChange(id)}</span>`+
+    (byPerson(r)?`<span class="picker-note">${esc(setBy(r)+(r.why&&r.why!==NO_REASON?' '+asSentence(r.why):''))}</span>`:'')+
+    (q&&!isQueued(q)?joinLine(q,'Change'):'')+'</div>'+rankPicker(id);
+}
+/* What a Save will do, said before it is pressed: the engine's own rules for the suggestion that follows. */
+function rankNote(id){
+  const r=rankRow(id), was=r&&r.fit, now=UI.draft, kept='Your choice is kept: research never changes it.';
+  if(now==='not_suggested')return `This campaign will not be suggested for this company. ${kept}`;
+  if(was!=='not_suggested'||now==null)return kept;
+  const never=SG.rows.some(s=>s.campaign_id===id&&s.status==='dismissed')?'you said no to it before'
+    :CM.rows.some(m=>m.campaign_id===id)?'the company has been on it already'
+    :C.company.trading==='closed'||C.company.trading==='acquired'?'the company is no longer trading':'';
+  return never?`Only the rank changes. The campaign is not suggested again: ${never}.`:`This campaign will be suggested for this company again. ${kept}`;
+}
+function rankPicker(id){
+  if(UI.open!=='rank:'+id)return '';
+  return `<div class="picker" role="group" aria-label="How likely for ${esc(campaignName(id))}"><span class="tg-label">How likely, pick one</span><div class="picker-opts">`+
+    Object.entries(NXCRM.RANK).map(([v,label])=>`<button type="button" class="opt" data-act="rankOpt" data-v="${v}" aria-pressed="${UI.draft===v}">${label}</button>`).join('')+'</div>'+
+    `<div class="field"><label for="rk-why">Why, in a few words, if you like</label><input class="input" id="rk-why" maxlength="200" value="${esc(UI.rankWhy)}"></div>`+
+    `<div class="composer-row"><span class="picker-note">${esc(rankNote(id))}</span><span class="actions">${btn('rankSave','Save','',{campaign:id},'primary')}${cancel()}</span></div></div>`;
+}
+/* The campaigns the company is not suggested for, each with its reason and Change. One it is on, or
+   has a card for, is shown there instead. */
+function notSuggestedRows(){
+  const waiting=waitingList().map(s=>s.campaign_id);
+  return running().map(c=>rankRow(c.id)).filter(r=>r&&r.fit==='not_suggested'&&!waiting.includes(r.campaign_id)&&!liveOn(r.campaign_id)).map(r=>{
+    const id=r.campaign_id, q=rankQ(id), why=byPerson(r)?[r.why===NO_REASON?'':asSentence(r.why),setBy(r)].filter(Boolean).join(' '):asSentence(r.why);
+    return `<div class="mini unsuited"><span><span class="strong">${esc(campaignName(id))}</span><span class="item-sub wrap">${esc(why)}</span></span>`+
+      `<span class="actions">${NXCRM.rankTag(r.fit)}${C.company.archived_at?'':rankChange(id)}</span></div>${q&&!isQueued(q)?joinLine(q,'Change'):''}${rankPicker(id)}`;
+  }).join('');
+}
+
+/* An add on its way, or one that failed, for this suggestion: raised from it, or for its campaign. */
+const addFor=s=>running().map(c=>addQ(c.id)).filter(i=>i&&((i.payload_json||{}).suggestion_id===s.id||(i.payload_json||{}).campaign_id===s.campaign_id));
+/* One suggestion waiting, with its rank, its reason and its own two answers. */
+function waitingCard(s,first,others){
+  const id=s.id, name=campaignName(s.campaign_id), chosen=UI.sgCamp[id]!=null?UI.sgCamp[id]:s.campaign_id, person=joinPerson(), noQ=joinOpen[`no:${id}`];
+  const adding=addFor(s).find(isQueued), failed=addQ(chosen), r=rankRow(s.campaign_id);
+  /* The engine's rank and its reason are written together, so the rank's reason is the newer of the two.
+     A suggestion a person brought about by changing the rank came from no research, and their reason is above. */
+  const theirs=byPerson(r)&&(s.why===NO_REASON||s.why===r.why), why=theirs?'':r&&!byPerson(r)?r.why:s.why;
+  let h=`<section class="suggest"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span><span class="st info">Waiting for you</span></div>`+
+    `<h3>${esc(name)}</h3>${rankLine(s.campaign_id)}<p class="suggest-why">${why?`Why: ${esc(String(why).replace(/[.\s]+$/,''))}. `:''}Suggested ${esc(fmt(s.suggested_at))}${RS.row&&!theirs?`, from the research of ${esc(fmt(RS.row.researched_at))}`:''}.</p>`;
+  if(adding||isQueued(noQ))return h+`<div class="suggest-row">${adding?joinLine(adding,'Add to campaign'):joinLine(noQ,'Dismiss the suggestion')}</div></section>`;
+  h+=`<div class="suggest-row"><label class="sr" for="sg-camp-${id}">Campaign</label><select class="input" id="sg-camp-${id}">${campaignOptions(chosen,false,others)}</select>`+
+    `<button type="button" class="btn${first?' primary':''} big" data-act="sgAdd"${person?'':' disabled'} data-suggestion="${id}">${ms('add','sm')}Add to campaign</button>`+
+    `<button type="button" class="btn quiet" data-act="sgAskNo" data-suggestion="${id}">Not this one</button></div>`+
+    `<p class="picker-note">${person?`The email goes to ${esc(person.name)}, ${esc((C.emails[person.id]||[])[0])}.`:esc(noPersonWords())}</p>`;
+  if(failed&&!isQueued(failed))h+=joinLine(failed,'Add to campaign');
+  if(noQ&&!isQueued(noQ))h+=joinLine(noQ,'Dismiss the suggestion');
+  if(UI.open==='sg-warn:'+id)h+=warnChoice('sgAddAnyway',chosen);
+  if(UI.open==='sg-no:'+id)h+=`<div class="inline-choice">${input('sg-why-'+id,'Why not, in a few words')}${btn('sgDismiss','Dismiss the suggestion','',{suggestion:id},'primary')}${cancel()}</div>`;
+  return h+'</section>';
+}
+/* What stands at the top of the work column: a card for each suggestion waiting; with none, the
+   last decision, or that no campaign fits. */
 function suggestCard(){
   if(SG.missing||C.company.archived_at)return '';
   if(SG.error)return `<section class="suggest off"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span></div><p class="suggest-why">Could not read the suggested campaign: ${esc(SG.error)}</p></section>`;
-  const s=suggestionShown();
+  const waiting=waitingList();
+  if(waiting.length)return waiting.map((s,i)=>waitingCard(s,i===0,waiting.map(x=>x.campaign_id))).join('');
+  const s=lastDecision();
   if(!s){
     if(CM.rows.some(m=>CAMPAIGN_LIVE.includes(m.status)))return '';
     return `<section class="suggest off"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span></div>`+
-      `<h3>No campaign fits</h3><p class="suggest-why">Nothing is waiting for you here. Any running campaign can still be added in the Campaigns panel.</p></section>`;
+      `<h3>No campaign fits</h3><p class="suggest-why">Nothing is waiting for you here. Any running campaign can still be added in the Campaigns panel.${notSuggestedRows()?' It says there why one was not suggested.':''}</p></section>`;
   }
   const name=campaignName(s.campaign_id);
   if(s.status==='added'){
@@ -1396,26 +1495,10 @@ function suggestCard(){
       `<h3>On ${esc(name)}</h3><p class="suggest-why">${esc(state)}</p>`+
       `<div class="suggest-row">${isQueued(q)?joinLine(q,'Take it off'):`${btn('sgTakeOff','Take it off','undo',{member:m.id})}`}</div>${q&&!isQueued(q)?joinLine(q,'Take it off'):''}</section>`;
   }
-  if(s.status==='dismissed'){
-    const q=joinOpen[`no:${s.id}`];
-    return `<section class="suggest off"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span><span class="st">Dismissed</span></div>`+
-      `<p class="suggest-why">${esc(NXShell.personOf(s.decided_by)||'Someone')} said no to ${esc(name)}${s.decided_reason?': '+esc(s.decided_reason):''}. It will not be suggested for this company again. A different campaign may still be suggested after the next research.</p>`+
-      `<div class="suggest-row">${isQueued(q)?joinLine(q,'Bring it back'):btn('sgBringBack','Bring it back','undo',{suggestion:s.id})}</div>${q&&!isQueued(q)?joinLine(q,'Bring it back'):''}</section>`;
-  }
-  const chosen=UI.sgCamp!=null?UI.sgCamp:s.campaign_id, person=joinPerson(), noQ=joinOpen[`no:${s.id}`];
-  const adding=running().map(c=>addQ(c.id)).find(isQueued), failed=addQ(chosen);
-  let h=`<section class="suggest"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span><span class="st info">Waiting for you</span></div>`+
-    `<h3>${esc(name)}</h3><p class="suggest-why">${s.why?`Why: ${esc(String(s.why).replace(/[.\s]+$/,''))}. `:''}Suggested ${esc(fmt(s.suggested_at))}${RS.row?`, from the research of ${esc(fmt(RS.row.researched_at))}`:''}.</p>`;
-  if(adding||isQueued(noQ))return h+`<div class="suggest-row">${adding?joinLine(adding,'Add to campaign'):joinLine(noQ,'Dismiss the suggestion')}</div></section>`;
-  h+=`<div class="suggest-row"><label class="sr" for="sg-camp">Campaign</label><select class="input" id="sg-camp">${campaignOptions(chosen,false)}</select>`+
-    `<button type="button" class="btn primary big" data-act="sgAdd"${person?'':' disabled'}>${ms('add','sm')}Add to campaign</button>`+
-    `<button type="button" class="btn quiet" data-act="sgAskNo">Not this one</button></div>`+
-    `<p class="picker-note">${person?`The email goes to ${esc(person.name)}, ${esc((C.emails[person.id]||[])[0])}.`:esc(noPersonWords())}</p>`;
-  if(failed&&!isQueued(failed))h+=joinLine(failed,'Add to campaign');
-  if(noQ&&!isQueued(noQ))h+=joinLine(noQ,'Dismiss the suggestion');
-  if(UI.open==='sg-warn')h+=warnChoice('sgAddAnyway',chosen);
-  if(UI.open==='sg-no')h+=`<div class="inline-choice">${input('sg-why','Why not, in a few words')}${btn('sgDismiss','Dismiss the suggestion','',{suggestion:s.id},'primary')}${cancel()}</div>`;
-  return h+'</section>';
+  const q=joinOpen[`no:${s.id}`];
+  return `<section class="suggest off"><div class="suggest-top"><span class="suggest-kicker">${ms('campaign')}Suggested campaign</span><span class="st">Dismissed</span></div>`+
+    `<p class="suggest-why">${esc(NXShell.personOf(s.decided_by)||'Someone')} said no to ${esc(name)}${s.decided_reason?': '+esc(s.decided_reason):''}. It will not be suggested for this company again. A different campaign may still be suggested after the next research.</p>`+
+    `<div class="suggest-row">${isQueued(q)?joinLine(q,'Bring it back'):btn('sgBringBack','Bring it back','undo',{suggestion:s.id})}</div>${q&&!isQueued(q)?joinLine(q,'Bring it back'):''}</section>`;
 }
 /* The company's research: the four short lines with their date, the full text folded, and Research
    again. A press is read by the weekend's research, so the panel says it is queued until then. */
@@ -1459,9 +1542,11 @@ function campaignsPanel(){
   };
   const arch=off.length?`<details class="archive inpanel"><summary>Removed from campaigns (${off.length})</summary><div class="arch-body">${off.map(m=>
     `<div class="arch-row"><span style="font-weight:600;color:var(--fg)">${esc(nameOf(m))}</span><span class="arch-note">${esc(offWhy(m))}</span></div>`).join('')}</div></details>`:'';
-  const said=SG.rows.filter(s=>s.status==='dismissed');
+  const said=SG.rows.filter(s=>s.status==='dismissed'), onCard=waitingList().length?null:lastDecision();
+  /* Plan 114: with another suggestion still waiting there is no Dismissed card, so its way back is here. */
+  const back=s=>{const q=joinOpen[`no:${s.id}`];return RK.off||C.company.archived_at||s===onCard?'':isQueued(q)?joinLine(q,'Bring it back'):btn('sgBringBack','Bring it back','undo',{suggestion:s.id},'quiet');};
   const no=said.length?`<details class="archive inpanel"><summary>Dismissed suggestions (${said.length})</summary><div class="arch-body">${said.map(s=>
-    `<div class="arch-row"><span style="font-weight:600;color:var(--fg)">${esc(campaignName(s.campaign_id))}</span><span class="arch-note">${esc([s.decided_reason||'No reason given','by '+(NXShell.personOf(s.decided_by)||'someone'),fmt(s.decided_at)].join(', '))}</span></div>`).join('')}</div></details>`:'';
+    `<div class="arch-row"><span style="font-weight:600;color:var(--fg)">${esc(campaignName(s.campaign_id))}</span><span class="arch-note">${esc([s.decided_reason||'No reason given','by '+(NXShell.personOf(s.decided_by)||'someone'),fmt(s.decided_at)].join(', '))}</span>${back(s)}</div>`).join('')}</div></details>`:'';
   let pick='';
   if(!C.company.archived_at){
     const person=joinPerson(), chosen=UI.cpCamp!=null?UI.cpCamp:'', adding=running().map(c=>addQ(c.id)).find(isQueued), failed=running().map(c=>addQ(c.id)).find(q=>q&&!isQueued(q));
@@ -1474,7 +1559,7 @@ function campaignsPanel(){
         (person?'':`<p class="picker-note">${esc(noPersonWords())}</p>`)+(failed?joinLine(failed,'Add to campaign'):'')+
         (UI.open==='cp-warn'?warnChoice('cpAddAnyway',chosen):'');
   }
-  return `<section class="panel"><h2>Campaigns <span class="n num">${live.length}</span></h2><div>${live.length?live.map(row).join(''):'<p class="fact muted">Not on any campaign.</p>'}</div>${arch}${no}${pick}`+
+  return `<section class="panel"><h2>Campaigns <span class="n num">${live.length}</span></h2><div>${live.length?live.map(row).join(''):'<p class="fact muted">Not on any campaign.</p>'}${notSuggestedRows()}</div>${arch}${no}${pick}`+
     (SG.missing?'<p class="picker-note">Suggested campaigns show on this page once migration 0121 has been applied.</p>':'')+
     `<div class="panel-actions"><a class="btn sm" href="marketing-campaigns.html">${ms('campaign','sm')}Open Campaigns</a></div></section>`;
 }
@@ -1559,6 +1644,8 @@ function timelineItems(){
       else if(d.carried_from&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from its Prospects row';body=`${editedWord(d.field,d.after)}.`;}
       else if(d.field==='domain'){title=d.after?`Domain added: ${d.after}`:`Domain taken off: ${d.before}`;}
       else if(d.field==='archived'){title=d.after?'Archived':'Restored';body=d.after||'';}
+      else if(d.field==='campaign_fit'){title='How likely changed';
+        body=`${d.campaign||campaignName(d.campaign_id)}: ${NXCRM.RANK[d.before]?NXCRM.RANK[d.before]+' to ':''}${NXCRM.RANK[d.after]||'not ranked'}.${d.why&&d.why!==NO_REASON?' '+asSentence(d.why):''}`;}
       else if(d.field==='trading'){title=TRADING_WORD[d.after]||FIELD_WORD.trading;body=d.note||'';}
       else if(d.source==='fit360'&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from the Fit360 database';body=`${editedWord(d.field,d.after)}.`;}
       else{title=FIELD_WORD[d.field]||'Company changed';body=`${editedWord(d.field,d.before)||'nothing'} to ${editedWord(d.field,d.after)||'nothing'}.`;}
@@ -1724,12 +1811,23 @@ const val=id=>String(($(id)||{}).value||'').trim();
 const need=(id,msg)=>{const f=$(id);if(f&&f.focus)f.focus();NXShell.toast(msg);return false;};
 const open=(el,ui)=>{UI.open=ui;render();};
 const orgOf=el=>orgById(el.dataset.orgId)||{};
+/* A redraw replaces the control that was pressed; the keyboard goes back to its replacement. */
+function refocus(find){
+  const el=document.querySelector(find);
+  if(el&&el.focus)el.focus();
+}
+/* The button that opened one of the campaign forms, once the form is shut. */
+function backTo(was){
+  const [what,id]=String(was||'').split(':');
+  const act={rank:'rankPick','sg-no':'sgAskNo','sg-warn':'sgAdd'}[what];
+  if(act)refocus(`[data-act="${act}"][data-${what==='rank'?'campaign':'suggestion'}="${id}"]`);
+}
 
 const ACT={
   /* The workspace tick: the engine flips that checkbox in the file it came from and commits. */
   tick(el){return raise('tick-task',{source:el.dataset.s,task:el.dataset.t},'Ticked');},
   openUi(el){open(el,el.dataset.ui);},
-  closeUi(){UI.open=null;UI.edit=null;UI.reason=null;render();},
+  closeUi(){const was=UI.open;UI.open=null;UI.edit=null;UI.reason=null;render();backTo(was);},
   /* Plan 109, Part 4: joining a campaign from the company. The company goes by its id in Contacts, so one
      with no folder can join (the engine makes its leads/ folder first), with the person the card names. */
   joinCampaign(campaignId,over,suggestion){
@@ -1741,22 +1839,29 @@ const ACT={
     const payload={company_id:C.id,campaign_id:id,person_id:person.id};
     if(over)payload.over_warning=true;
     if(suggestion!=null)payload.suggestion_id=suggestion;
-    UI.sgCamp=null;UI.cpCamp=null;
+    if(suggestion!=null)delete UI.sgCamp[suggestion];
+    UI.cpCamp=null;
     return raise('add-campaign-member',payload,`Added to ${campaignName(id)}`);
   },
-  sgAdd(){
-    const s=suggestionShown();
-    UI.sgCamp=val('sg-camp')||(s&&s.campaign_id);
-    if(talking()){UI.open='sg-warn';render();return;}
-    return ACT.joinCampaign(UI.sgCamp,false,s&&s.status==='waiting'?s.id:null);
+  /* Each card's buttons name its own suggestion (plan 114). */
+  sgAdd(el){
+    const s=suggestionOf(el&&el.dataset.suggestion);
+    if(!s)return false;
+    const campaign=val('sg-camp-'+s.id)||s.campaign_id;
+    if(talking()){UI.sgCamp[s.id]=campaign;UI.open='sg-warn:'+s.id;render();backTo(UI.open);return;}
+    return ACT.joinCampaign(campaign,false,s.id);
   },
-  sgAddAnyway(el){const s=suggestionShown();return ACT.joinCampaign(el.dataset.campaign,true,s&&s.status==='waiting'?s.id:null);},
-  sgAskNo(){UI.sgCamp=val('sg-camp')||null;UI.open='sg-no';render();const f=$('sg-why');if(f&&f.focus)f.focus();},
+  sgAddAnyway(el){const s=suggestionOf((/^sg-warn:(\d+)$/.exec(UI.open||'')||[])[1]);return ACT.joinCampaign(el.dataset.campaign,true,s?s.id:null);},
+  sgAskNo(el){
+    const s=suggestionOf(el&&el.dataset.suggestion);
+    if(!s)return;
+    UI.sgCamp[s.id]=val('sg-camp-'+s.id)||null;UI.open='sg-no:'+s.id;render();const f=$('sg-why-'+s.id);if(f&&f.focus)f.focus();
+  },
   sgDismiss(el){
-    const reason=val('sg-why');
-    if(!reason)return need('sg-why','Say why not, in a few words.');
-    UI.sgCamp=null;
-    return raise('dismiss-suggestion',{suggestion_id:Number(el.dataset.suggestion),reason},'Suggestion dismissed','Suggestion dismissed. It will not come back for this company.');
+    const id=Number(el.dataset.suggestion), reason=val('sg-why-'+id);
+    if(!reason)return need('sg-why-'+id,'Say why not, in a few words.');
+    delete UI.sgCamp[id];
+    return raise('dismiss-suggestion',{suggestion_id:id,reason},'Suggestion dismissed','Suggestion dismissed. It will not come back for this company.');
   },
   sgBringBack(el){return raise('dismiss-suggestion',{suggestion_id:Number(el.dataset.suggestion),undo:true},'Suggestion brought back');},
   sgTakeOff(el){return raise('remove-campaign-member',{member_id:Number(el.dataset.member),reason:'Taken off on the company page, from the suggestion card'},'Taken off the campaign');},
@@ -1836,6 +1941,25 @@ const ACT={
     if(!(await raise('add-prospect-option',{field:f.option,value},'Option added')))return;
     if(C&&!C.options[f.option].includes(value))C.options[f.option].push(value);
     UI.open='f:'+key;UI.draft=draft.includes(value)?draft:draft.concat([value]);render();
+  },
+  /* Plan 114: how likely, changed in place on a card or in the Campaigns panel. */
+  rankPick(el){
+    const id=Number(el.dataset.campaign), r=rankRow(id);
+    if(UI.open==='rank:'+id)return ACT.closeUi();
+    UI.open='rank:'+id;UI.draft=r?r.fit:null;UI.rankWhy='';render();
+    refocus(UI.draft?`[data-act="rankOpt"][data-v="${UI.draft}"]`:'[data-act="rankOpt"]');
+  },
+  rankOpt(el){UI.rankWhy=val('rk-why');UI.draft=el.dataset.v;render();refocus(`[data-act="rankOpt"][data-v="${UI.draft}"]`);},
+  async rankSave(el){
+    const id=Number(el.dataset.campaign), r=rankRow(id), why=val('rk-why'), fit=UI.draft;
+    if(!NXCRM.RANK[fit]){NXShell.toast('Choose how likely first.');return false;}
+    if(r&&r.fit===fit&&(!why||why===r.why)){ACT.closeUi();NXShell.toast('Nothing changed.');return false;}
+    UI.rankWhy=why;
+    const campaign_fit={campaign_id:id,fit};
+    if(why)campaign_fit.why=why;
+    const saved=await raiseCrm('edit-company',{company_id:C.id,campaign_fit},'How likely saved');
+    if(saved)backTo('rank:'+id);
+    return saved;
   },
   async restoreCompany(){if(await raiseCrm('edit-company',{company_id:C.id,restore:true},`${C.company.name} restored`))render();},
   async toggleFit(el){
@@ -2039,9 +2163,9 @@ document.addEventListener('input',e=>{
   if(e.target.id==='delName'){const go=$('delGo'), o=orgById(go&&go.dataset.orgId);if(go&&o)go.disabled=!delMatches(e.target.value,o.name);}
   if(e.target.id==='rdName'){const go=$('rdGo'), o=orgById(go&&go.dataset.orgId);if(go&&o)go.disabled=!delMatches(e.target.value,o.name);}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(UI.open||UI.edit)){UI.open=null;UI.edit=null;render();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(UI.open||UI.edit)){const was=UI.open;UI.open=null;UI.edit=null;render();backTo(was);}});
 /* A campaign picked in a picker stays picked when the page redraws itself. */
-document.addEventListener('change',e=>{if(e.target.id==='sg-camp')UI.sgCamp=e.target.value;if(e.target.id==='cp-any')UI.cpCamp=e.target.value||null;});
+document.addEventListener('change',e=>{const sg=/^sg-camp-(\d+)$/.exec(e.target.id||'');if(sg)UI.sgCamp[sg[1]]=e.target.value;if(e.target.id==='cp-any')UI.cpCamp=e.target.value||null;});
 
 boot();
 </script>
