@@ -8917,12 +8917,38 @@ const systemRows = () => ({
   engine_intents: [], engine_lead_queue: [],
 });
 const WALK_ORG = "00000000-0000-4000-8000-0000000000b1";
-const inboxRows = () => ({
+/* An order a clinic told us of and its lab has not declared (plan 113): what
+   the clinics were asked (order_checks) and the matters open (undeclared_orders),
+   one on its first card and one somebody has been in touch about, with the
+   introductions and accounts behind them. An admin copy from before that plan
+   reads neither table and has no such card, so it is given none of this. */
+const ASKS_CLINIC = existsSync(join(ADMIN_DIR, "jobs.js")) && /undeclared_order/.test(adminText("jobs.js"));
+const CLINIC_ORG = "00000000-0000-4000-8000-0000000000b2";
+const clinicRows = () => (!ASKS_CLINIC ? {} : {
+  introductions: [42, 43].map((id) => ({ id, ref: `INTRO-00${id}`, hub: "print", stage: "introduced", org_a: WALK_ORG, org_b: CLINIC_ORG,
+    seeker_request_id: null, brief_id: null, first_order_at: null, introduced_at: "2027-01-20T10:00:00Z", created_at: "2027-01-18T10:00:00Z" })),
+  organisations: [
+    { id: WALK_ORG, name: "ZZ Walk Test Ltd", location_label: null, parent_org_id: null, erased_at: null, paid_from: null },
+    { id: CLINIC_ORG, name: "ZZ Walk Clinic", location_label: null, parent_org_id: null, erased_at: null, paid_from: null }],
+  member_profiles: [{ user_id: "00000000-0000-4000-8000-0000000000c2", org_id: WALK_ORG, name: "Jo Walk", email: "jo@zzwalk.example",
+    org_role: "owner", created_at: "2027-01-02T10:00:00Z" }],
+  declarations: [{ id: 1, org_id: WALK_ORG, hub: "print", period: "2027-02", status: "nothing" }],
+  order_checks: [
+    { id: 1, introduction_id: 42, round: 1, asked_at: "2027-03-16T09:00:00Z", email_refused: null, answer: "ordered" },
+    { id: 2, introduction_id: 43, round: 1, asked_at: "2027-03-16T09:00:00Z", email_refused: null, answer: "not_yet" }],
+  undeclared_orders: [
+    { id: 1, introduction_id: 42, source: "clinic", period: null, touches: [] },
+    { id: 2, introduction_id: 43, source: "clinic", period: null, touches: [{ by: ADMIN_EMAIL, at: "2027-03-20T09:00:00Z" }] }],
+});
+const undeclaredJob = (id, ref, touches) => ({ kind: "undeclared_order", ref, hub: "print", name: "ZZ Walk Test Ltd", status: `clinic:${touches}`,
+  created_at: ago(3), age_hours: 3, board: "inbox.html", item_id: String(id), org_id: WALK_ORG, item_key: `undeclared_order:${id}:${touches}` });
+const inboxRows = () => Object.assign(clinicRows(), {
   inbox: [
     { kind: "listing", ref: "1", hub: "print", name: "ZZ Walk Test Ltd", status: "pending", created_at: ago(30), age_hours: 30,
       board: `company.html?org=${WALK_ORG}`, item_id: "1", org_id: WALK_ORG, item_key: "listing:1:new" },
     { kind: "failed_run", ref: "hub-sync", hub: null, name: "hub-sync", status: "failed", created_at: ago(0.5), age_hours: 0.5,
-      board: "system.html", item_id: "run-hub-2", org_id: null, item_key: "failed_run:run-hub-2" }],
+      board: "system.html", item_id: "run-hub-2", org_id: null, item_key: "failed_run:run-hub-2" }]
+    .concat(ASKS_CLINIC ? [undeclaredJob(1, "INTRO-0042", 0), undeclaredJob(2, "INTRO-0043", 1)] : []),
   /* One open task and one done this week: the page reads each with its own filter. */
   crm_tasks: [
     { id: 1, title: "Ring ZZ Walk Test Ltd about pricing", company_id: 1, due_on: null, source: "admin",
@@ -8941,7 +8967,7 @@ const inboxRows = () => ({
     direction: "inbound", gone_at: null }],
   engine_intents: [],
 });
-const BOARD_ROWS = { "inbox.html": inboxRows, "system.html": systemRows };
+const BOARD_ROWS = { "inbox.html": inboxRows, "system.html": systemRows, "pipelines.html": clinicRows };
 
 async function walkBoards() {
   area = `Every admin board (${ADMIN_DIR === join(ROOT, "admin") ? "this repo's deploy copy" : ADMIN_DIR})`;
@@ -9803,6 +9829,32 @@ async function walkInboxAndSystem() {
     });
     clean(world, errors, "the Inbox");
     await context.close();
+  }
+  if (built("inbox.html") && ASKS_CLINIC) {
+    const world = newWorld({ rows: inboxRows() });
+    const { context, page, errors } = await visit(world, { seedAdmin: true });
+    await page.goto(`${APEX}/admin/inbox.html`);
+    /* The system never opens a strike, and a person is offered one only once somebody has been in touch (plan 113). */
+    await step("Inbox: an order a clinic told us of opens to a message for the lab, and no strike until we have been in touch", async () => {
+      const buttons = async (key) => {
+        await page.click(`[data-act="toggleRow"][data-key="${key}"]`);
+        const panel = page.locator(`.qitem.open:has([data-key="${key}"]) + .inplace`);
+        await panel.waitFor();
+        return panel.locator("button").evaluateAll((bs) => bs.map((b) => {
+          const c = b.cloneNode(true);
+          c.querySelectorAll(".ms, .material-symbols-outlined").forEach((n) => n.remove());
+          return c.textContent.trim();
+        }));
+      };
+      has(await page.locator('.qitem:has([data-key="undeclared_order:1:0"])').textContent(), "ZZ Walk Clinic says it ordered from ZZ Walk Test Ltd.", "the first card");
+      eq(await buttons("undeclared_order:1:0"), ["Copy a message to the lab", "We have been in touch", "Let it go"], "the first card's buttons");
+      return eq((await buttons("undeclared_order:2:1")).includes("Open a strike"), true, "a strike offered on the card after we have been in touch");
+    });
+    clean(world, errors, "the Inbox, an order a clinic told us of");
+    await context.close();
+  } else if (built("inbox.html")) {
+    notes.push("The Inbox in this copy predates plan 113, so its check of an order a clinic told us of was not run. " +
+      "It arrives with the admin sync; WALK_ADMIN_DIR=<engine>/app walks it now.");
   }
   if (built("inbox.html")) {
     const world = newWorld({ rows: inboxRows() });
