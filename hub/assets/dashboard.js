@@ -1217,6 +1217,17 @@
     try { row.scrollIntoView({ block: 'center' }); } catch (e) { row.scrollIntoView(); }
   }
 
+  /* The email that asks a clinic whether it has ordered links to #waiting
+     (plan 113). The section is drawn after the browser's own jump has found
+     nothing there, so the page goes to it itself, the first time it is drawn:
+     for a reader already signed in, and for one who has just signed in here.
+     Once only, or a page drawn again would move under somebody reading it. */
+  var toWaiting = location.hash === '#waiting';
+  function goToWaiting() {
+    if (toWaiting && !el('waiting').hidden) el('waiting').scrollIntoView();
+    toWaiting = false;
+  }
+
   /* ═══════════ 3. declarations (host) ═══════════ */
   function declHubOf(dec, byId) {
     if (dec && dec.hub) return dec.hub;
@@ -1459,11 +1470,113 @@
     });
   }
 
+  /* ═══════════ "have you ordered from them?" (plan 113) ═══════════ */
+  /* When a lab has declared nothing for an introduction, its clinic is asked
+     one question (Will, 21 December 2026): a box of its own at the head of
+     Waiting on you, answered with one press and never an amount. The worker
+     says which questions are open (order_questions, on the clinic's side
+     alone; a worker from before says nothing) and stops sending one once it
+     is answered. */
+  var ORDER_ANSWERS = [['ordered', 'Yes, we ordered'], ['not_yet', 'Not yet'], ['no', 'No']];
+  /* The day London had, without the year: "20 January". */
+  function londonDay(iso) {
+    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' });
+  }
+  function askBox(q) {
+    var id = esc(q.introduction_id), lab = esc(q.lab);
+    return '<div class="acct-card acct-ask" id="ask-' + id + '" role="group" aria-labelledby="askTitle-' + id + '" tabindex="-1">' +
+      '<h3 id="askTitle-' + id + '">Have you ordered from ' + lab + '?</h3>' +
+      '<p class="hint">Introduced on ' + esc(londonDay(q.introduced_at)) + ', ref ' + esc(q.ref) + '</p>' +
+      '<div class="modal-actions">' + ORDER_ANSWERS.map(function (a) {
+        return '<button class="btn btn-outline" type="button" data-act="order-answer" data-intro="' + id + '" data-answer="' + a[0] + '">' + a[1] + '</button>';
+      }).join('') + '</div>' +
+      '<p class="acct-msg" role="status"></p>' +
+      '<p class="hint acct-ask__note">We never ask what you paid. We may tell ' + lab + ' what you answered.</p>' +
+    '</div>';
+  }
+
+  /* What has been pressed on this visit, by introduction: the question, the
+     account it was asked of, the answer, and where that has got to (sending,
+     done or failed, with the words for it). The page is drawn again for other
+     reasons, so the box is painted from this and not left to the page: an
+     answer on its way cannot be sent twice, and a thank-you is not lost. */
+  var asks = {};
+  function askedOf(d) { return String((d && d.org && d.org.id) || ''); }
+  /* The questions to show, the oldest introduction first: those the worker
+     says are open, and any this visit has answered on this account, which it
+     no longer sends. Another location's stay on that location's page. */
+  function questionsFor(d) {
+    var shown = (Array.isArray(d.order_questions) ? d.order_questions : []).slice();
+    var sent = shown.map(function (q) { return String(q.introduction_id); });
+    Object.keys(asks).forEach(function (id) {
+      if (sent.indexOf(id) === -1 && asks[id].org === askedOf(d) && asks[id].state !== 'failed') shown.push(asks[id].q);
+    });
+    return shown.sort(function (a, b) { return when(a.introduced_at) - when(b.introduced_at) || a.introduction_id - b.introduction_id; });
+  }
+  function paintAsk(id) {
+    var box = el('ask-' + id), ask = asks[id];
+    if (!box || !ask) return;
+    var msg = box.querySelector('.acct-msg'), row = box.querySelector('.modal-actions');
+    if (ask.state === 'done') {
+      box.classList.add('is-done');
+      row.remove();
+      box.querySelector('.acct-ask__note').remove();
+      say(msg, ask.words);
+      return;
+    }
+    var sending = ask.state === 'sending';
+    ORDER_ANSWERS.forEach(function (a) {
+      var b = row.querySelector('[data-answer="' + a[0] + '"]'), pressed = sending && a[0] === ask.answer;
+      if (pressed) b.style.minWidth = b.offsetWidth + 'px';   /* the row keeps still under the shorter word */
+      b.disabled = sending;
+      b.textContent = pressed ? 'Sending…' : a[1];
+    });
+    say(msg, sending ? '' : ask.words, true);
+  }
+  /* What still waits, counted off the page: a question is lit while it is
+     open, and the first action only when no question stands above it. */
+  function lightWaiting() {
+    var asked = document.querySelectorAll('#waiting .acct-ask:not(.is-done)').length;
+    var acts = document.querySelectorAll('#waiting .acct-action');
+    if (acts.length) acts[0].classList.toggle('is-top', !asked);
+    return asked + acts.length;
+  }
+  function answerQuestion(btn) {
+    var id = btn.getAttribute('data-intro'), answer = btn.getAttribute('data-answer');
+    var box = el('ask-' + id);
+    var q = questionsFor(lastSummary).filter(function (x) { return String(x.introduction_id) === id; })[0];
+    /* the first press is the answer: nothing is sent while one is on its way */
+    if (!box || !q || (asks[id] && asks[id].state !== 'failed')) return;
+    var byKeys = box.contains(document.activeElement);
+    var ask = asks[id] = { q: q, org: askedOf(lastSummary), answer: answer, state: 'sending' };
+    paintAsk(id);
+    post('/introductions/order-check', { introduction_id: Number(id), answer: answer }).then(function (d) {
+      var late = !!d && d.http_status === 409;
+      ask.state = (d && d.ok) || late ? 'done' : 'failed';
+      ask.words = ask.state === 'failed' ? 'That did not save. Try again, or email hello@nexpoint.co.uk.'
+        : late ? 'This has been answered already. Thank you.'
+        : d.ask_again ? 'Thank you. We may ask once more in two months.' : 'Thank you. That is all we need.';
+      box = el('ask-' + id);
+      if (!box) return;   /* another location's page by now */
+      /* The buttons have stopped or gone, and the keyboard with them: it goes
+         back to the button that failed, or to the box that says thank you,
+         unless the reader has moved on. */
+      var at = document.activeElement;
+      byKeys = byKeys && (!at || at === document.body || box.contains(at));
+      paintAsk(id);
+      if (byKeys) (ask.state === 'done' ? box : box.querySelector('[data-answer="' + answer + '"]')).focus({ preventScroll: true });
+      var dot = document.querySelector('.acct-nav a[href="#waiting"] .acct-nav__dot');
+      if (!lightWaiting() && dot) dot.remove();
+    });
+  }
+
   /* ═══════════ 4. waiting on you ═══════════ */
   /* Every open action on the account, directly under the banner (plan 055,
      decision 10), the top one highlighted. It reads the same summary the
      sections read and adds nothing of its own: each action links down to the
-     section that holds the button, or out to the door. Never empty. */
+     section that holds the button, or out to the door. Never empty. A clinic's
+     open question (plan 113) stands above them all, in a box of its own. */
+  var waitingDrawn = '';
   function renderWaiting(d, s) {
     var dec = d.declarations || null;
     var intros = Array.isArray(d.introductions) ? d.introductions : [];
@@ -1499,22 +1612,32 @@
        not an action. A sentence says when it can be answered instead. */
     var heldLine = held ? heldWaitingWords(isHost(s), asked.length) : '';
 
+    var questions = questionsFor(d);
+
     var body;
-    if (!acts.length) {
+    if (!acts.length && questions.length) {
+      body = heldLine && asked.length ? '<p class="acct-quiet">' + esc(heldLine) + '</p>' : '';
+    } else if (!acts.length) {
       body = '<p class="acct-quiet">' + esc(heldLine || (isHost(s)
         ? 'Nothing waiting on you. Your listing is live; introductions appear below as they arrive.'
         : 'Nothing waiting on you. Ask a hub for what you need when you are ready.')) + '</p>';
     } else {
       /* The trailing arrow points down to a section, or on to the door. */
       var down = icon('arrow_downward'), on = icon('arrow_forward');
-      body = '<div class="acct-actions">' + acts.map(function (a, n) {
-        var cls = 'acct-action' + (n === 0 ? ' is-top' : '');
+      body = '<div class="acct-actions">' + acts.map(function (a) {
         var inner = icon(a.icon) + '<span>' + esc(a.text) + '</span>' + (a.leaves ? on : down);
-        return '<a class="' + cls + '" href="' + esc(a.href) + '">' + inner + '</a>';
+        return '<a class="acct-action" href="' + esc(a.href) + '">' + inner + '</a>';
       }).join('') + '</div>' + (heldLine && asked.length ? '<p class="acct-quiet">' + esc(heldLine) + '</p>' : '');
     }
-    fill('waiting', head('pending_actions', 'Waiting on you', 'What needs your answer.') + body);
-    return acts.length;
+    /* Drawn again only when it says something new, so a page read a second
+       time never takes a question from under the keyboard. */
+    var html = head('pending_actions', 'Waiting on you', 'What needs your answer.') + questions.map(askBox).join('') + body;
+    if (html !== waitingDrawn || el('waiting').hidden) {
+      waitingDrawn = html;
+      fill('waiting', html);
+      questions.forEach(function (q) { paintAsk(q.introduction_id); });
+    }
+    return lightWaiting();
   }
 
   /* ═══════════ 5. fees and standing (host) ═══════════ */
@@ -2032,6 +2155,7 @@
     renderYourTerms(d, s);
     renderEducation();
     renderNav({ waiting: open > 0, membership: owed });
+    goToWaiting();
   }
 
   /* ═══════════ the locations (plan 111) ═══════════ */
@@ -2578,6 +2702,7 @@
     if (act === 'intro-decline-open') { openAnswer(btn, 'decline'); return; }
     if (act === 'intro-accept-send') { gate(function () { sendAnswer(btn, 'accept'); }); return; }
     if (act === 'intro-decline-send') { gate(function () { sendAnswer(btn, 'decline'); }); return; }
+    if (act === 'order-answer') { gate(function () { answerQuestion(btn); }); return; }
   }
 
   /* ═══════════ boot ═══════════ */

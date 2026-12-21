@@ -156,7 +156,7 @@ function newWorld(over = {}) {
     user: null,          // the signed-in hub account, or null for a stranger
     summary: null,       // GET /account/summary for that account
     api: {},             // "METHOD /path" -> (world, req) => [status, body]; a scenario's own answers
-    calls: [],           // every API call: { method, path, query, body }
+    calls: [],           // every API call: { method, path, query, body, location }, the last the one the page named (plan 111)
     rows: {},            // database table -> rows
     reads: [],           // database reads: { table }
     writes: [],          // database writes: { method, table, body }
@@ -308,6 +308,14 @@ const API = {
       site: Object.assign({}, s.site || {}, { closed: true, removed: true }),
     })];
   },
+  /* Plan 113: a clinic says whether it has ordered. A question once answered
+     is no longer sent, and answering it again is a 409. */
+  "POST /introductions/order-check": (w, req) => {
+    const open = (w.summary && w.summary.order_questions) || [], b = req.body || {};
+    if (!open.some((q) => q.introduction_id === b.introduction_id)) return [409, { error: "already answered" }];
+    w.summary = Object.assign({}, w.summary, { order_questions: open.filter((q) => q.introduction_id !== b.introduction_id) });
+    return [200, { ok: true, answer: b.answer, ask_again: b.answer === "not_yet" }];
+  },
   // the account's logo (plan 055, decision 25): none until a scenario says otherwise
   "GET /account/logo": (w) => (w.user ? [200, { ok: true, url: w.logo || null, expires_in: 60 }] : [401, { error: "sign in required" }]),
   "GET /opportunities/briefs": () => [200, { ok: true, briefs: [] }],
@@ -385,7 +393,7 @@ async function answerApi(world, route, request, url) {
   if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors(request) });
   const key = `${request.method()} ${url.pathname}`;
   const req = { method: request.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), body: jsonBody(request),
-    origin: request.headers().origin || "" };
+    origin: request.headers().origin || "", location: request.headers()["x-nexpoint-location"] || "" };
   world.calls.push(req);
   /* Plan 052 item 1: /auth/me can fail at the network (meFailures, counted
      down) or never answer at all (meHang). */
@@ -405,7 +413,7 @@ async function answerApi(world, route, request, url) {
     world.strays.push(`API ${key}`);
     return route.fulfill({ status: 404, headers: cors(request), contentType: "application/json", body: JSON.stringify({ error: "http_404" }) });
   }
-  const [status, body] = fn(world, req);
+  const [status, body] = await fn(world, req);
   return route.fulfill({ status, headers: cors(request), contentType: "application/json", body: JSON.stringify(body) });
 }
 
@@ -5643,6 +5651,417 @@ async function walkAccountAnswers() {
   }
 }
 
+/* "Have you ordered from [Lab]?" (plan 113; Will, 21 December 2026): when a
+   lab has declared nothing for an introduction, its clinic is asked one
+   question in Waiting on you, and answers it with one press. The engine says
+   when, the worker which questions are open (order_questions) and what is
+   recorded; this walks what the clinic sees and presses. */
+async function walkOrderQuestion() {
+  area = "The account page (have you ordered from them?)";
+  const HOME = "00000000-0000-4000-8000-000000000001", SECOND = "00000000-0000-4000-8000-000000000002";
+  const SENT = "POST /introductions/order-check";
+  const THANKS = "Thank you. That is all we need.";
+  const FAILED = "That did not save. Try again, or email hello@nexpoint.co.uk.";
+  const question = (id, over) => Object.assign({ introduction_id: id, ref: `INTRO-00${id}`, lab: "Bright Labs",
+    introduced_at: "2027-01-20T10:00:00Z" }, over);
+  const introduced = (q) => ({ id: q.introduction_id, ref: q.ref, hub: "print", stage: "introduced", seeker_request_id: null,
+    accepted_a_at: q.introduced_at, accepted_b_at: q.introduced_at, acceptance_expires_at: null, declined_at: null,
+    created_at: q.introduced_at, role: "seeker", seller: false, introduced_at: q.introduced_at });
+  const account = (host, id = HOME) => ({
+    org: { id, name: "ZZ Walk Test Ltd", role: "owner", sub_status: "trial", founding: true, host_print: host, host_mill: "none", fee_exempt_note: null },
+    site: { org_id: id, name: "ZZ Walk Test Ltd", town: "Leeds", country: "United Kingdom", host_print: host, host_mill: "none",
+      sub_status: "trial", founding: true, paused: false, removed: false, verified: host === "approved" },
+  });
+  const clinic = (questions, over) => Object.assign({}, EMPTY_SUMMARY, account("none"),
+    { introductions: questions.map(introduced), hubs_used: ["print"], order_questions: questions }, over);
+  /* The same clinic, also a host with an introduction to answer, so Waiting on you holds an action of its own. */
+  const both = (questions, over) => {
+    const offered = { id: 7, ref: "INTRO-0007", hub: "print", stage: "awaiting_acceptance", seeker_request_id: 7, accepted_a_at: null,
+      accepted_b_at: "2027-02-08T09:00:00Z", acceptance_expires_at: new Date(Date.now() + 3 * 864e5).toISOString(), declined_at: null,
+      created_at: "2027-02-08T09:00:00Z", role: "provider", seller: true, introduced_at: null };
+    return clinic(questions, Object.assign(account("approved"), { introductions: questions.map(introduced).concat([offered]) }, over));
+  };
+  const box = (id) => `#ask-${id}`;
+  const button = (id, answer) => `${box(id)} [data-act="order-answer"][data-answer="${answer}"]`;
+  const said = (page, id) => page.$eval(`${box(id)} [role=status]`, (n) => n.textContent.trim());
+  const done = (page, id) => page.waitForSelector(`${box(id)}.is-done`);
+  const stopped = (page, id) => page.$$eval(`${box(id)} button`, (bs) => bs.map((b) => b.disabled));
+  const dot = (page) => page.locator('.acct-nav a[href="#waiting"] .acct-nav__dot').count();
+  const open = async (world, address = `${APEX}/hub/account/`) => {
+    const v = await visit(world);
+    await v.page.goto(address);
+    return v;
+  };
+  /* The summary read again, as a tab chosen, a location renamed or a declaration sent reads it. */
+  const readAgain = async (page, world, how = () => page.evaluate(() => document.dispatchEvent(new CustomEvent("npaccount:change")))) => {
+    const before = apiCalls(world, "GET /account/summary").length;
+    await how();
+    await until(() => apiCalls(world, "GET /account/summary").length > before, "the summary read again");
+    await page.waitForFunction(() => document.getElementById("acctLoading").hidden);
+  };
+
+  {
+    const world = newWorld({ user: USER, summary: both([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("one open question is a box in Waiting on you, above the action, in the design's own words, with three buttons and nothing to fill in", async () => {
+      await page.waitForSelector(box(42));
+      eq(await page.$$eval("#waiting > .acct-ask, #waiting .acct-action", (els) => els.map((e) => e.id || e.querySelector("span:nth-child(2)").textContent)),
+        ["ask-42", "Answer 1 introduction"], "the order");
+      eq(await page.$$eval(`${box(42)} > *`, (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter(Boolean)),
+        ["Have you ordered from Bright Labs?", "Introduced on 20 January, ref INTRO-0042", "Yes, we ordered Not yet No",
+          "We never ask what you paid. We may tell Bright Labs what you answered."], "the box");
+      eq(await page.$$eval(`${box(42)} button`, (bs) => bs.map((b) => [b.dataset.answer, b.textContent.trim(), b.disabled])),
+        [["ordered", "Yes, we ordered", false], ["not_yet", "Not yet", false], ["no", "No", false]], "the buttons");
+      eq(await page.locator("#waiting input, #waiting select, #waiting textarea").count(), 0, "boxes to fill in");
+      return eq(/portal|seeker|—/i.test(await page.textContent("#waiting")), false, "a word a clinic is never shown");
+    });
+    await step("the open question is the lit one, not the action under it, and the rail's Waiting on you has its dot", async () => {
+      eq(await page.locator("#waiting .acct-action.is-top").count(), 0, "lit actions");
+      return eq(await dot(page), 1, "dots");
+    });
+    await step("Yes, we ordered posts the answer once, however often anything is pressed, and the box says thank you", async () => {
+      let answer;
+      const wait = new Promise((r) => { answer = r; });
+      world.api[SENT] = async () => { await wait; return [200, { ok: true, answer: "ordered", ask_again: false }]; };
+      await page.evaluate(() => {
+        const [yes, notYet, no] = document.querySelectorAll("#ask-42 button");
+        window.__said = document.querySelector("#ask-42 [role=status]");
+        yes.click(); notYet.click(); no.click(); yes.click();
+      });
+      await until(() => apiCalls(world, SENT).length === 1, "the answer sent");
+      eq(await stopped(page, 42), [true, true, true], "the buttons while it is on its way");
+      await page.evaluate(() => document.querySelectorAll("#ask-42 button").forEach((b) => b.click()));
+      answer();
+      await done(page, 42);
+      eq(apiCalls(world, SENT).map((c) => c.body), [{ introduction_id: 42, answer: "ordered" }], "what was sent");
+      eq(await said(page, 42), THANKS, "the box");
+      return eq(await page.evaluate(() => window.__said.isConnected && window.__said.textContent), THANKS,
+        "the status line that was already on the page, which is how a screen reader hears it");
+    });
+    await step("once answered, the buttons and the note go, the action below is lit, and only that action still counts", async () => {
+      eq(await page.locator(`${box(42)} button`).count(), 0, "buttons");
+      eq((await page.textContent(box(42))).includes("We never ask"), false, "the note");
+      eq(await page.locator("#waiting .acct-action.is-top").count(), 1, "lit actions");
+      return eq(await dot(page), 1, "the dot, for the action");
+    });
+    clean(world, errors, "one question above an action");
+    await context.close();
+  }
+
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("with a question open, Nothing waiting on you is not said", async () => {
+      await page.waitForSelector(box(42));
+      return eq((await page.textContent("#waiting")).includes("Nothing waiting on you"), false, "the quiet line");
+    });
+    await step("the first Not yet says we may ask once more in two months, and the rail's dot goes", async () => {
+      await page.click(button(42, "not_yet"));
+      await done(page, 42);
+      eq(apiCalls(world, SENT).map((c) => c.body), [{ introduction_id: 42, answer: "not_yet" }], "what was sent");
+      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "the box");
+      return eq(await dot(page), 0, "dots");
+    });
+    await step("the page drawn again keeps the thank-you, and does not bring the question back even when the read is behind the answer", async () => {
+      await readAgain(page, world);
+      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "after a read without the question");
+      eq(await dot(page), 0, "dots");
+      world.summary = clinic([question(42)]);
+      await readAgain(page, world);
+      eq(await said(page, 42), "Thank you. We may ask once more in two months.", "after a read that still has it");
+      return eq([await page.locator("#waiting .acct-ask").count(), await page.locator(`${box(42)} button`).count(), await dot(page)], [1, 0, 0], "boxes, buttons, dots");
+    });
+    await step("the next visit has neither the question nor the thank-you", async () => {
+      world.summary = clinic([], { introductions: [introduced(question(42))] });
+      await page.reload();
+      await page.waitForSelector("#waiting .acct-quiet");
+      eq(await page.locator("#waiting .acct-ask").count(), 0, "boxes");
+      return has(await page.textContent("#waiting .acct-quiet"), "Nothing waiting on you. Ask a hub for what you need when you are ready.", "the quiet line");
+    });
+    clean(world, errors, "Not yet");
+    await context.close();
+  }
+
+  for (const [name, answer, reply, words] of [
+    ["No is the end of it", "no", [200, { ok: true, answer: "no", ask_again: false }], THANKS],
+    ["the second Not yet is the end of it too", "not_yet", [200, { ok: true, answer: "not_yet", ask_again: false }], THANKS],
+    ["a question a colleague answered first says so", "ordered", [409, { error: "already answered" }], "This has been answered already. Thank you."],
+  ]) {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    world.api[SENT] = () => reply;
+    const { context, page, errors } = await open(world);
+    await step(name, async () => {
+      await page.click(button(42, answer));
+      await done(page, 42);
+      eq(await page.locator(`${box(42)} button`).count(), 0, "buttons");
+      return eq(await said(page, 42), words, "the box");
+    });
+    clean(world, errors, "an answer");
+    await context.close();
+  }
+
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("any other failure says it did not save, and the buttons work again", async () => {
+      await page.waitForSelector(box(42));
+      const replies = [[502, { error: "the answer was not saved" }], [503, { error: "order_checks_not_ready" }], [403, { error: "not yours to answer" }],
+        [404, { error: "no question on this introduction" }], [422, { error: "introduction_id required" }]];
+      for (const [n, reply] of replies.entries()) {
+        world.api[SENT] = () => reply;
+        await page.click(button(42, "ordered"));
+        await until(() => apiCalls(world, SENT).length === n + 1, `the answer refused with ${reply[0]}`);
+        await page.waitForFunction(() => [...document.querySelectorAll("#ask-42 button")].every((b) => !b.disabled));
+        eq([await said(page, 42), await page.locator(`${box(42)} .is-bad`).count()], [FAILED, 1], `the box after ${reply[0]}`);
+      }
+      delete world.api[SENT];
+      world.dropOnce = new Set([SENT]);
+      await page.click(button(42, "no"));
+      await page.waitForFunction(() => [...document.querySelectorAll("#ask-42 button")].every((b) => !b.disabled));
+      eq(await said(page, 42), FAILED, "the box after a dropped connection");
+      eq(await page.$$eval(`${box(42)} button`, (bs) => bs.map((b) => b.textContent.trim())), ["Yes, we ordered", "Not yet", "No"], "the buttons");
+      return eq(await dot(page), 1, "the dot: it still waits");
+    });
+    await step("the page drawn again keeps the reason, and the next press is taken", async () => {
+      await readAgain(page, world);
+      eq(await said(page, 42), FAILED, "the reason");
+      await page.click(button(42, "ordered"));
+      await done(page, 42);
+      return eq(await said(page, 42), THANKS, "the box");
+    });
+    clean(world, errors.filter((e) => !/net::ERR_FAILED/.test(e)), "an answer that did not save");
+    await context.close();
+  }
+
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("by keyboard: the place is kept when the page is drawn again, when an answer fails, and when the buttons go", async () => {
+      await page.waitForSelector(box(42));
+      const at = () => page.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.answer || a.tagName; });
+      await page.focus(button(42, "not_yet"));
+      await readAgain(page, world);
+      eq(await at(), "not_yet", "after the page is drawn again");
+      world.api[SENT] = () => [502, { error: "the answer was not saved" }];
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(`${box(42)} .is-bad`);
+      eq(await at(), "not_yet", "after a failure");
+      delete world.api[SENT];
+      await page.keyboard.press("Enter");
+      await done(page, 42);
+      eq(await at(), "ask-42", "after the thank-you");
+      await page.keyboard.press("Tab");
+      return eq(await page.evaluate(() => !!(document.getElementById("ask-42").compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        true, "the next Tab goes on from the box, not from the top of the page");
+    });
+    clean(world, errors, "answering by keyboard");
+    await context.close();
+  }
+
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("a page drawn again while an answer is on its way keeps the buttons stopped, and still says thank you", async () => {
+      let answer;
+      const wait = new Promise((r) => { answer = r; });
+      world.api[SENT] = async () => { await wait; return [200, { ok: true, answer: "ordered", ask_again: false }]; };
+      await page.click(button(42, "ordered"));
+      await until(() => apiCalls(world, SENT).length === 1, "the answer sent");
+      /* another action arrives with this read, so the section really is drawn afresh */
+      world.summary = both([question(42)]);
+      await readAgain(page, world);
+      eq(await page.locator("#waiting .acct-action").count(), 1, "the new action");
+      eq(await stopped(page, 42), [true, true, true], "the buttons");
+      world.summary = both([]);
+      await readAgain(page, world);
+      answer();
+      await done(page, 42);
+      eq(await said(page, 42), THANKS, "the box");
+      return eq(apiCalls(world, SENT).length, 1, "answers sent");
+    });
+    clean(world, errors, "a page drawn again");
+    await context.close();
+  }
+
+  {
+    const world = newWorld({ user: USER, summary: clinic([question(42)]) });
+    const { context, page, errors } = await open(world);
+    await step("a sign-in that lapsed: the first press says it did not save, and the next asks for the password and then sends the answer", async () => {
+      await page.waitForSelector(box(42));
+      world.user = null;
+      world.api[SENT] = (w, req) => (w.user ? API[SENT](w, req) : [401, { error: "sign in required" }]);
+      await page.click(button(42, "ordered"));
+      await page.waitForSelector(`${box(42)} .is-bad`);
+      await page.click(button(42, "ordered"));
+      await page.waitForSelector("#npAccountOverlay.open #sEmail");
+      await page.fill("#sEmail", USER.email); await page.fill("#sPass", PASSWORD);
+      await page.click("#signContent button[type=submit]");
+      await done(page, 42);
+      return eq(await said(page, 42), THANKS, "the box");
+    });
+    clean(world, errors, "a lapsed sign-in");
+    await context.close();
+  }
+
+  {
+    const LONG = "Orthopädietechnik-Manufakturgesellschaft Süddeutschland & Partner <b>GmbH</b> · Garmisch-Partenkirchen";
+    const world = newWorld({ user: USER, summary: clinic([question(57, { lab: LONG, introduced_at: "2027-02-01T10:00:00Z" }), question(42), question(44)]) });
+    const { context, page, errors } = await open(world);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await step("several questions are one box each, the oldest introduction first, and answering one leaves the others", async () => {
+      await page.waitForSelector(box(57));
+      const order = () => page.$$eval("#waiting .acct-ask", (els) => els.map((e) => e.id));
+      eq(await order(), ["ask-42", "ask-44", "ask-57"], "the boxes");
+      await page.click(button(44, "no"));
+      await done(page, 44);
+      eq(await order(), ["ask-42", "ask-44", "ask-57"], "the boxes after an answer");
+      await readAgain(page, world);
+      eq(await order(), ["ask-42", "ask-44", "ask-57"], "the boxes drawn again, the thank-you in its place");
+      eq(apiCalls(world, SENT).map((c) => c.body), [{ introduction_id: 44, answer: "no" }], "what was sent");
+      eq([await stopped(page, 42), await stopped(page, 57)], [[false, false, false], [false, false, false]], "the other buttons");
+      return eq(await dot(page), 1, "the dot");
+    });
+    await step("a lab's name is shown as it was typed, never as markup, and a long one wraps on a phone", async () => {
+      eq(await page.textContent(`${box(57)} h3`), `Have you ordered from ${LONG}?`, "the question");
+      eq(await page.locator(`${box(57)} b`).count(), 0, "markup from the name");
+      const wide = await page.evaluate(() => {
+        const b = document.getElementById("ask-57").getBoundingClientRect();
+        return [...document.querySelectorAll("#ask-57, #ask-57 *")].filter((n) => {
+          const r = n.getBoundingClientRect();
+          return r.right > b.right + 0.5 || n.scrollWidth > n.clientWidth + 1;
+        }).map((n) => n.tagName + "." + n.className).concat(document.documentElement.scrollWidth > innerWidth + 1 ? ["the page"] : []);
+      });
+      return eq(wide, [], "what runs past the box or the screen");
+    });
+    clean(world, errors, "several questions on a phone");
+    await context.close();
+  }
+
+  {
+    /* Two locations under one sign-in (plan 111): the question is the second's. */
+    const at = (id, label, main) => ({ org_id: id, label, town: "Leeds", country: "United Kingdom", listing_status: "none", membership: "none",
+      unpaid: false, hidden: false, is_main: main });
+    const world = newWorld({ user: USER, locations: { main: HOME, can_add: false, free_left: 0, locations: [at(HOME, "Main", true), at(SECOND, "York", false)] } });
+    let asked = [question(42), question(44)];
+    world.api["GET /account/summary"] = (w, req) => (w.user
+      ? [200, req.location === SECOND ? clinic(asked, Object.assign(account("none", SECOND), { introductions: [question(42), question(44)].map(introduced) }))
+        : clinic([question(57)])] : [401, { error: "sign in required" }]);
+    let answer;
+    const wait = new Promise((r) => { answer = r; });
+    world.api[SENT] = async (w, req) => {
+      asked = asked.filter((q) => q.introduction_id !== req.body.introduction_id);
+      if (req.body.introduction_id === 44) await wait;
+      return [200, { ok: true, answer: req.body.answer, ask_again: false }];
+    };
+    const { context, page, errors } = await open(world, `${APEX}/hub/account/?location=${SECOND}`);
+    const boxes = () => page.$$eval("#waiting .acct-ask", (els) => els.map((e) => e.id));
+    const tab = (id) => readAgain(page, world, () => page.click(`[data-np-loc="${id}"]`));
+    await step("another location chosen: the first one's thank-you stays behind, and so does an answer that was still on its way", async () => {
+      await page.waitForSelector(box(42));
+      eq(await boxes(), ["ask-42", "ask-44"], "York's questions");
+      await page.click(button(42, "ordered"));
+      await done(page, 42);
+      await page.click(button(44, "no"));
+      await until(() => apiCalls(world, SENT).length === 2, "the second answer sent");
+      await tab(HOME);
+      eq(await boxes(), ["ask-57"], "the main account's questions");
+      answer();
+      await page.waitForTimeout(200);
+      eq(await boxes(), ["ask-57"], "the main account's questions once York's answer is in");
+      eq(await stopped(page, 57), [false, false, false], "its buttons");
+      return eq(await dot(page), 1, "its dot");
+    });
+    await step("back on that location, neither question is asked again", async () => {
+      await tab(SECOND);
+      eq(await page.locator("#waiting .acct-ask button").count(), 0, "buttons");
+      return eq(await dot(page), 0, "dots");
+    });
+    clean(world, errors, "questions on two locations");
+    await context.close();
+  }
+
+  area = "The account page (sent to the question by email)";
+  /* The email's button goes to #waiting, with ?location= for one location of a
+     company. The section is drawn after the page loads, so the browser's own
+     jump finds nothing: the page goes there itself, once. On a phone the box
+     is below the first screen. */
+  const inView = (page) => page.waitForFunction(() => {
+    const n = document.getElementById("ask-42"), head = document.querySelector("header");
+    if (!n || document.body.hasAttribute("data-np-walled")) return false;
+    const r = n.getBoundingClientRect();
+    return r.top >= head.getBoundingClientRect().bottom && r.bottom <= innerHeight;
+  });
+  for (const [who, stranger, address, place] of [
+    ["somebody already signed in", false, `${APEX}/hub/account/#waiting`, ""],
+    ["a stranger who signs in on the page", true, `${APEX}/hub/account/#waiting`, ""],
+    ["somebody already signed in, for one location of a company", false, `${APEX}/hub/account/?location=${SECOND}#waiting`, SECOND],
+    ["a stranger, for one location of a company", true, `${APEX}/hub/account/?location=${SECOND}#waiting`, SECOND],
+  ]) {
+    const world = newWorld({ user: stranger ? null : USER, summary: clinic([question(42)]) });
+    if (place) {
+      world.locations = { main: HOME, can_add: false, free_left: 0, locations: [HOME, SECOND].map((id) => ({ org_id: id, label: id === HOME ? "Main" : "York",
+        town: "Leeds", country: "United Kingdom", listing_status: "none", membership: "none", unpaid: false, hidden: false, is_main: id === HOME })) };
+    }
+    const { context, page, errors } = await visit(world);
+    await page.setViewportSize({ width: 390, height: 700 });
+    await step(`${who} ends on the box, at the same address`, async () => {
+      await page.goto(address);
+      if (stranger) {
+        await page.waitForSelector("#npAccountOverlay.open #sEmail");
+        eq(apiCalls(world, "GET /account/summary").length, 0, "summary reads before signing in");
+        await page.fill("#sEmail", USER.email); await page.fill("#sPass", PASSWORD);
+        await page.click("#signContent button[type=submit]");
+      }
+      await inView(page);
+      eq(await page.evaluate(() => window.scrollY > 0), true, "the page has moved to it");
+      eq(page.url(), address, "the address");
+      return eq([...new Set(apiCalls(world, "GET /account/summary").map((c) => c.location))], [place], "the location whose page was read");
+    });
+    await step(`${who} is not taken back to it when the page is drawn again`, async () => {
+      await page.waitForTimeout(700);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await readAgain(page, world);
+      await page.waitForTimeout(400);
+      return eq(await page.evaluate(() => window.scrollY), 0, "the scroll position");
+    });
+    clean(world, errors, who);
+    await context.close();
+  }
+
+  area = "The account page (nothing to ask)";
+  {
+    const seen = async (summary, over) => {
+      const world = newWorld(Object.assign({ user: USER, summary }, over));
+      const { context, page, errors } = await open(world);
+      await page.waitForSelector("#profile:not([hidden])");
+      const got = await page.$eval("#waiting", (n) => ({ html: n.innerHTML, hidden: n.hidden }));
+      await context.close();
+      if (errors.length) throw new Error(errors[0]);
+      return got;
+    };
+    const without = (s) => { const t = Object.assign({}, s); delete t.order_questions; return t; };
+    await step("a host with no question sees Waiting on you as before, whether the worker sends an empty list or no field at all", async () => {
+      for (const s of [both([]), clinic([], { introductions: [introduced(question(42))] }), Object.assign({}, EMPTY_SUMMARY, account("approved"))]) {
+        const old = await seen(without(s)), now = await seen(Object.assign({}, s, { order_questions: [] }));
+        eq(now, old, "the section");
+        eq(/acct-ask|order-answer/.test(old.html), false, "a box");
+      }
+      return true;
+    });
+    await step("a host whose listing is paused is never told Nothing waiting on you beside a question", async () => {
+      const paused = account("approved");
+      Object.assign(paused.site, { paused: true, paused_by_desk: true });
+      const s = await seen(clinic([question(42)], paused));
+      eq(s.html.includes("ask-42"), true, "the box");
+      return eq(s.html.includes("Nothing waiting on you"), false, "the quiet line");
+    });
+    await step("a closed account is asked nothing", async () => {
+      const s = await seen(clinic([question(42)]), { closed: { at: "2027-02-20T09:00:00Z" } });
+      return eq(s, { html: "", hidden: true }, "the section");
+    });
+  }
+}
+
 /* What was asked, in words, on the account page (plan 080): first in a
    request's facts and an offer's line, and the need box's first row. With no
    material named, this is all that says what the search was for. */
@@ -10663,6 +11082,8 @@ if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkFindD
 /* The easier search (17 December 2026) walks straight after the find map. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkFindMap) + 1, 0, walkFindEasier);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkAccountDevice);
+/* "Have you ordered from them?" (plan 113) walks straight after the answers to an introduction. */
+if (ONLY !== "boards") parts.splice(parts.indexOf(walkAccountAnswers) + 1, 0, walkOrderQuestion);
 /* The membership beside the terms and an edit as a change (plan 068) walk straight after the ship picker. */
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferCommit);
 if (ONLY !== "boards") parts.splice(parts.indexOf(walkOfferMap) + 1, 0, walkOfferPrinters);
