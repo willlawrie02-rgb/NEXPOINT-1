@@ -946,6 +946,29 @@ returnCheck("hub/index.html", "safe", "safe(ret)");
     if (/function listingNotice\(s\) \{[\s\S]*?\n  \}/.exec(dash)[0].includes("cardSetup")) fail("dashboard.js: listingNotice must not mention the card set-up");
     if (!dash.includes("/account/card-setup") || !dash.includes("card=setup")) fail("dashboard.js: the card set-up route or the ?card=setup return is missing");
   }
+  // "Have you ordered from them?" (plan 113): the box, lifted out and run. The
+  // day it names is London's wherever the reader is, and carries no year.
+  {
+    const parts = [dash.match(/var ORDER_ANSWERS = .*;/), ...["londonDay", "askBox"].map((n) => dash.match(new RegExp(`function ${n}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`)))];
+    if (parts.some((x) => !x)) fail("hub/assets/dashboard.js: ORDER_ANSWERS, londonDay or askBox was not found");
+    else {
+      const esc2 = (x) => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const { londonDay, askBox } = new Function("esc", `${parts.map((x) => x[0]).join("\n")}; return { londonDay, askBox };`)(esc2);
+      const zone = process.env.TZ;
+      for (const tz of ["Pacific/Auckland", "America/Los_Angeles", "UTC"]) {
+        process.env.TZ = tz;
+        for (const [iso, want] of [["2027-01-20T10:00:00Z", "20 January"], ["2027-06-30T23:30:00Z", "1 July"], ["2027-12-31T23:30:00+00:00", "31 December"]]) {
+          if (londonDay(iso) !== want) fail(`dashboard.js: londonDay("${iso}") read in ${tz} is "${londonDay(iso)}", not "${want}"`);
+        }
+      }
+      if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+      const html = askBox({ introduction_id: 42, ref: "INTRO-0042", lab: "Bright <Labs>", introduced_at: "2027-01-20T10:00:00Z" });
+      const said = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      const want = "Have you ordered from Bright &lt;Labs&gt;? Introduced on 20 January, ref INTRO-0042 Yes, we ordered Not yet No " +
+        "We never ask what you paid. We may tell Bright &lt;Labs&gt; what you answered.";
+      if (said !== want) fail(`dashboard.js: askBox reads "${said}"`);
+    }
+  }
   // Monthly is paid by card (Will, 4 December 2026). The pages say "card";
   // who takes the card is named in one quiet line under the form's card
   // button and nowhere else. The account page names nobody (7 December 2026).
