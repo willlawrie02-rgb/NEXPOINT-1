@@ -970,6 +970,8 @@ returnCheck("hub/index.html", "safe", "safe(ret)");
       // The second ask is counted from the first ask, not from the answer, so the page promises no date for it.
       if (!dash.includes("'Thank you. We may ask once more.'")) fail(`dashboard.js: the first Not yet does not say "Thank you. We may ask once more."`);
     }
+    // The answer is kept, and we may tell the other party what it was, so the privacy notice lists it with the introduction's records.
+    if (!read("hub/privacy.html").includes("the customer's answer where we ask whether it has ordered")) fail("hub/privacy.html: the records an introduction leaves do not include the customer's answer to our question (plan 113)");
   }
   // Monthly is paid by card (Will, 4 December 2026). The pages say "card";
   // who takes the card is named in one quiet line under the form's card
