@@ -6028,6 +6028,38 @@ async function walkOrderQuestion() {
     await context.close();
   }
 
+  {
+    /* Complete your profile is drawn above it, once three reads of its own are in. */
+    const world = newWorld({ user: USER, summary: both([question(42)]) });
+    let setUp;
+    const wait = new Promise((r) => { setUp = r; });
+    world.api["GET /account/users"] = async (w, req) => { await wait; return API["GET /account/users"](w, req); };
+    const { context, page, errors } = await visit(world);
+    await page.setViewportSize({ width: 390, height: 700 });
+    await step("a panel that is drawn above the box a moment later does not push it off the screen", async () => {
+      await page.goto(`${APEX}/hub/account/#waiting`);
+      /* some browsers hold the reader's place by themselves and some do not: this one must not */
+      await page.addStyleTag({ content: "html,body{overflow-anchor:none}" });
+      await inView(page);
+      eq(await page.locator("#acctSetup").isHidden(), true, "Complete your profile still to come");
+      setUp();
+      await page.waitForSelector("#acctSetup:not([hidden])");
+      await page.waitForTimeout(700);
+      const [box, head, tall] = await page.evaluate(() => [document.getElementById("ask-42").getBoundingClientRect().top,
+        document.querySelector("header").getBoundingClientRect().bottom, innerHeight]);
+      return eq([box >= head, box < tall / 2], [true, true], `the box at ${Math.round(box)} on a screen ${tall} tall`);
+    });
+    await step("and it does not fetch a reader back who has moved on", async () => {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await readAgain(page, world);
+      await page.waitForSelector("#acctSetup:not([hidden])");
+      await page.waitForTimeout(400);
+      return eq(await page.evaluate(() => window.scrollY), 0, "the scroll position");
+    });
+    clean(world, errors, "a panel drawn later");
+    await context.close();
+  }
+
   area = "The account page (nothing to ask)";
   {
     const seen = async (summary, over) => {

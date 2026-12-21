@@ -361,7 +361,7 @@
       /* A colleague is someone else on the account, or one invited. */
       var people = users === null && invites === null ? undefined
         : (users || []).length > 1 || (invites || []).length > 0;
-      drawSetup(s, got[0], people);
+      drawAbove(function () { drawSetup(s, got[0], people); });
     });
   }
 
@@ -1222,10 +1222,22 @@
      nothing there, so the page goes to it itself, the first time it is drawn:
      for a reader already signed in, and for one who has just signed in here.
      Once only, or a page drawn again would move under somebody reading it. */
-  var toWaiting = location.hash === '#waiting';
+  var toWaiting = location.hash === '#waiting', leftAt = null;
   function goToWaiting() {
-    if (toWaiting && !el('waiting').hidden) el('waiting').scrollIntoView();
+    if (toWaiting && !el('waiting').hidden) showWaiting();
     toWaiting = false;
+  }
+  function showWaiting() {
+    el('waiting').scrollIntoView({ block: 'start', behavior: 'instant' });
+    leftAt = window.scrollY;
+  }
+  /* What waits for a read of its own and is drawn above that section (the
+     locations, Complete your profile) would push it down the screen: it stays
+     where it is for a reader who has not moved since the page went to it. */
+  function drawAbove(draw) {
+    var still = leftAt !== null && window.scrollY === leftAt;
+    draw();
+    if (still && !el('waiting').hidden) showWaiting();
   }
 
   /* ═══════════ 3. declarations (host) ═══════════ */
@@ -2254,7 +2266,9 @@
     /* the summary is the chosen location's, so the choice is settled first
        (at once for an ordinary lab, which asked for none); the list is
        read beside it for the tabs */
-    if (locs()) NPLocations.list().then(function () { if (mine === seq && lastSite) drawLocations(lastSite); });
+    if (locs()) NPLocations.list().then(function () {
+      if (mine === seq && lastSite) drawAbove(function () { drawLocations(lastSite); });
+    });
     locationsSettled().then(function () { return api('/account/summary'); }).then(function (d) {
       if (mine !== seq) return;
       if (!d || d.error) {
