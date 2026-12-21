@@ -650,6 +650,31 @@ for (const p of pages) {
   for (const p of bare) fail(`${p}: hub-account.js is asked for with no version`);
 }
 
+// ---------------------------------------------------------------- the logo banner (plan 088)
+// A name reaches the page only with the operator's confirmation on its line and
+// a logo the page can stand straight on the canvas. A JPEG cannot be see-through,
+// so it would arrive in the white box the brand forbids; the walk checks the
+// corners of whatever else is listed.
+{
+  const sandbox = { window: {}, document: { getElementById: () => null } };
+  vm.runInNewContext(read("assets/logo-banner.js"), sandbox);
+  for (const c of sandbox.window.NP_LOGO_BANNER) {
+    const what = `assets/logo-banner.js "${c.name}"`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.confirmed || "")) fail(`${what}: no date for the operator's confirmation`);
+    /* a name with no logo is set in type; a logo it has keeps to the rule */
+    if (c.logo === undefined) continue;
+    if (!/^assets\/img\/logos\/[\w.-]+\.(svg|png)$/.test(c.logo || "")) fail(`${what}: the logo must be a transparent SVG or PNG in assets/img/logos/`);
+    else if (!existsSync(join(ROOT, c.logo))) fail(`${what}: ${c.logo} is not in the repo`);
+  }
+  /* the row is on the home page, its script and sheet each asked for by version */
+  for (const p of ["index.html"]) {
+    const html = read(p);
+    if (!/id="logoBanner"/.test(html)) fail(`${p}: the logo banner is not on the page`);
+    if (!/assets\/logo-banner\.js\?v=[\w.-]+/.test(html)) fail(`${p}: the logo banner's script is not asked for by version`);
+    if (!/assets\/logo-banner\.css\?v=[\w.-]+/.test(html)) fail(`${p}: the logo banner's sheet is not asked for by version`);
+  }
+}
+
 // ---------------------------------------------------------------- the film tags (plan 088)
 // Every tag in assets/film-tags.js is held to its film and its page: a time
 // inside the film, words the brand allows, and a link that lands. A tag that
