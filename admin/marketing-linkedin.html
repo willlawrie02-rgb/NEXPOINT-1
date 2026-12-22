@@ -132,7 +132,11 @@ function showAdmin(u){$('login').style.display='none';$('admin').style.display='
    POST, and nothing here contacts anyone. It writes only engine_intents:
    Mark ready and Mark as posted record what you did (update-linkedin-queue),
    and Add to Prospects puts a buyer's company on the Prospects page for a
-   decision (add-prospect, source linkedin). The engine acts within minutes. */
+   decision (add-prospect, source linkedin). The engine acts within minutes.
+   Since R53 (Will, 14 Dec 2026) the engine also adds every buyer new to
+   Contacts and to Prospects by itself when the Sunday labels are recorded
+   (add-prospect, source linkedin-auto, carrying the commenters' profile
+   URLs): their row says so, and the button stays for the rest. */
 const esc=NXCRM.esc, ms=NXShell.ms;
 
 /* The Marketing section's four tabs (plan 077, D1): one page each, so each can be linked to. */
@@ -141,7 +145,7 @@ const sectionTabs=cur=>`<div class="views" role="tablist" aria-label="Marketing"
 
 /* The queue's rows and its intents, then the analyser's. */
 let queue=[],posts=[],pageStats=[],pending={};
-let pulls=[],lastGood=null,lastCompleted=null,sources=[],people=[],comments=[],briefs=[],addPending={};
+let pulls=[],lastGood=null,lastCompleted=null,sources=[],people=[],comments=[],briefs=[],addPending={},addByUrl={};
 let windowPosts=[],buyers=[],banners=[],state='loading';
 const UI={view:'overview',btype:'',known:'',open:null,started:false,url:''};
 
@@ -293,23 +297,30 @@ async function load(){
     .in('status',['pending','claimed','failed','done'])
     .order('id',{ascending:false}).limit(1000);
   if(iErr)banners.push(['info','Could not read the queued changes',iErr.message]);
-  pending={};addPending={};
+  pending={};addPending={};addByUrl={};
   /* Ascending id, last write wins: the newest update for a slot decides
      what it shows. A done update STAYS in the map (status==='done' is read
      in card()): this mirror refreshes Mon/Wed/Fri while updates commit
      within minutes, so card() needs it to say a slot has moved. A done add
      stays too: the person keeps the tag that showed the button until the
-     next Saturday pull tags them In Prospects. */
+     next Saturday pull tags them In Prospects. An automatic add (R53) also
+     names each commenter it was for, so a person added by name is found. */
   (intents||[]).slice().sort((a,b)=>a.id-b.id).forEach(i=>{
     const p=i.payload_json||{};
     if(i.type==='update-linkedin-queue'){if(p.item_id)pending[p.item_id]=i;}
-    else if(p.source==='linkedin'&&p.display_name)addPending[companyKey(p.display_name)]=i;
+    else if(LINKEDIN_SOURCES.includes(p.source)&&p.display_name){
+      addPending[companyKey(p.display_name)]=i;
+      if(p.source==='linkedin-auto'&&Array.isArray(p.profile_urls))p.profile_urls.forEach(u=>{addByUrl[u]=i;});
+    }
   });
   if((intents||[]).length===1000)banners.push(['info','Showing the newest 1,000 queued changes; older ones are not shown.','']);
   state='ready';render();
 }
 
 const companyKey=name=>String(name||'').trim().toLowerCase();
+/* The add-prospect sources that come from this page's buyers: the button's,
+   and the engine's own add when the Sunday labels are recorded (R53). */
+const LINKEDIN_SOURCES=['linkedin','linkedin-auto'];
 const NONE='None';
 const fmt=n=>Number(n).toLocaleString('en-GB');
 const pct=(a,b)=>b?Math.round(100*a/b)+'%':NONE;
@@ -674,7 +685,7 @@ function viewOverview(){
       <p class="muted-t">Chris, Will and the page together, over the last ${WINDOW_DAYS} days.</p>${trendHtml()}</section>
     <div class="grid2">${briefPanel()}${rankedPanel()}</div>
     <section class="panel"><h2>${ms('person_search')}Buyer commenters</h2>
-      <p class="muted-t">Only commenters it is confident about. Unsure ones go to Unknown, never Buyer. Company is read from the headline; 'not given' means the headline did not name one.</p>
+      <p class="muted-t">Only commenters it is confident about. Unsure ones go to Unknown, never Buyer. Company is read from the headline; 'not given' means the headline did not name one. Since 14 December a buyer new to us goes onto the Prospects page by itself when the week's labels are recorded on Sunday; the button is for any it did not add.</p>
       ${buyersBody}</section>
     <section class="panel"><h2>${ms('visibility')}Voices we read</h2>
       <p class="muted-t">Edit the list in marketing/linkedin-voices.yaml in the workspace. Their posts teach the brief; nothing of theirs is copied into ours.</p>${v.overview}</section>
@@ -708,12 +719,18 @@ function buyerAction(b){
     return href?`<a class="btn sm" href="${esc(href)}">${esc(link[0])}</a>`:`<span class="muted-t">${esc(link[0])}</span>`;
   }
   if(!ADD_TYPE[tag])return '';
+  /* The engine's own add for this person (R53) decides first: it covers a
+     person added by name, who has no company to look up. */
+  const auto=addByUrl[b.profile_url];
+  if(auto&&auto.status==='done')return `<span class="status-line">Added to Prospects automatically.</span><a class="btn sm" href="marketing.html">Open prospect</a>`;
+  if(auto&&auto.status!=='failed')return `<span class="status-line">Being added to Prospects automatically.</span>`;
   const company=String(b.company||'').trim();
-  if(!company)return `<span class="muted-t">No company on the profile, so nothing to add.</span>`;
+  if(!company)return auto?`<span class="status-line fail">The engine could not add them: ${esc(auto.result_note||'')}</span>`
+    :`<span class="muted-t">No company on the profile, so nothing to add.</span>`;
   /* The newest add for this company decides: queued replaces the button, a
      failure sits above it (never a lock), done says so with the way in. */
   const q=addPending[companyKey(company)];
-  if(q&&q.status==='done')return `<span class="status-line">Added to Prospects.</span><a class="btn sm" href="marketing.html">Open prospect</a>`;
+  if(q&&q.status==='done')return `<span class="status-line">${(q.payload_json||{}).source==='linkedin-auto'?'Added to Prospects automatically.':'Added to Prospects.'}</span><a class="btn sm" href="marketing.html">Open prospect</a>`;
   if(q&&q.status!=='failed')return `<span class="status-line">Queued: the engine adds it within a minute or two.</span>`;
   const failed=q?`<span class="status-line fail">The engine could not add it: ${esc(q.result_note||'')}</span>`:'';
   return failed+`<button type="button" class="btn sm primary" data-act="addToProspects" data-url="${esc(b.profile_url)}">${ms('add_business','sm')}Add to Prospects</button>`;
@@ -746,14 +763,14 @@ function badgeKey(){
     ${BUYER_LABELS.map(k=>`<dt>${esc(LABEL_WORDS[k])}</dt><dd>${esc(LABEL_HELP[k])}</dd>`).join('')}
     ${KNOWN_TAGS.map(k=>`<dt>${esc(TAG_WORDS[k])}</dt><dd>${esc(TAG_HELP[k])}</dd>`).join('')}
   </dl><p class="muted-t">Commenters unseen for 90 days are deleted with their comments, buyers included, unless they are in the
-    pipeline (Deal, Lead, In Prospects) or were added to Prospects from here.</p></details>`;
+    pipeline (Deal, Lead, In Prospects) or were added to Prospects, from here or automatically.</p></details>`;
 }
 function viewBuyers(){
   const none=`<p class="muted-t">No buyer commenters in the last ${WINDOW_DAYS} days yet.</p>`;
   const rows=buyers.filter(b=>(!UI.btype||b.label===UI.btype)&&(!UI.known||(UI.known==='new'?tagOf(b)==='new':tagOf(b)!=='new')));
   const sel=(id,opts,cur,label)=>`<label class="sr" for="${id}">${label}</label><select class="input" id="${id}">${opts.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
   return `<section id="view-buyers" class="panel"><h2>${ms('person_search')}Buyer commenters</h2>
-    <p class="muted-t">Only commenters it is confident about. Unsure ones go to Unknown, never Buyer. Company is read from the headline; 'not given' means the headline did not name one. Everyone with a buyer label who commented on a post from the last ${WINDOW_DAYS} days, newest to us first.</p>
+    <p class="muted-t">Only commenters it is confident about. Unsure ones go to Unknown, never Buyer. Company is read from the headline; 'not given' means the headline did not name one. Since 14 December a buyer new to us goes onto the Prospects page by itself when the week's labels are recorded on Sunday; the button is for any it did not add. Everyone with a buyer label who commented on a post from the last ${WINDOW_DAYS} days, newest to us first.</p>
     <div class="toolbar">${sel('f-btype',[['','Every buyer type']].concat(BUYER_LABELS.map(k=>[k,LABEL_WORDS[k]])),UI.btype,'Buyer type')}
       ${sel('f-known',[['','Known or new'],['new','New to us'],['known','Already known']],UI.known,'We know them?')}</div>
     ${rows.length?buyerTable(rows)+badgeKey():(buyers.length?`<p class="muted-t">No buyer commenters match these filters.</p>`:none)}</section>`;
