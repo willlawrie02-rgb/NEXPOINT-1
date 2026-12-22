@@ -2,7 +2,7 @@
    yields, as the Inbox (inbox.html) and the company page's Needs you
    (company.html) show it and decide it.
 
-   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=127">:
+   Loaded after crm-shell.js and crm.js as <script src="jobs.js?v=128">:
    shared admin files are cached in browsers for up to four hours, so bump
    ?v= on every change (and on every page that links it).
 
@@ -732,7 +732,7 @@ function reroutePanel(r,ctx){
   else if(REISSUABLE_STAGES.includes(i.stage))actions+=`<span class="status-line">${esc(orgName(askedId)||'The site')} is paused or removed, so the offer cannot be sent to it again.</span>`;
   let ui='';
   if(canResend&&isOpen(ctx,'resend',r))ui=choice(`Send the offer for ${esc(introRef(i))} to the same site again? A fresh 14-day window; nothing else on the introduction changes.`,
-    btn('jobResend','Resend the offer','',{key:k},'primary')+cancel());
+    btn('jobResendOffer','Resend the offer','',{key:k},'primary')+cancel());
   else if(isOpen(ctx,'reroute',r))ui=choice('Re-route to which site? That site is emailed the offer, and the seeker is told which site it went to.',
     `<label class="sr" for="${fid('jb-site',r)}">Site</label><select class="input" id="${fid('jb-site',r)}"><option value="">Choose a site</option>${
       options.map(o=>{const rev=revById[o.live_revision_id]||{};return `<option value="${esc(o.id)}">${esc([orgName(o.org_id)||'(host)',rev.town].filter(Boolean).join(', '))}</option>`;}).join('')}</select>`
@@ -1158,7 +1158,7 @@ const CARD={
       actions:(has(m.email)?btn('jobOpen','Send the confirmation email again','outgoing_mail',{key:r.item_key,ui:'resend'},'primary'):'')
         +copyBtn(m.email)+link('contacts.html?view=people&portal=portal','Open in Contacts','contacts','quiet'),
       choice:has(m.email)&&isOpen(ctx,'resend',r)?choice(esc(`Send the confirmation email to ${m.email} again? It is the email they were sent when they signed up; its link works once and lasts an hour. It does not go twice within two minutes.`),
-        btn('jobResend','Yes, send it again','',{key:r.item_key,email:m.email},'primary')+cancel()):''};
+        btn('jobResendConfirmation','Yes, send it again','',{key:r.item_key,email:m.email},'primary')+cancel()):''};
   },
   /* A spent offer: the lab that said no, what was asked, and the re-route on the card. */
   reroute(r,ctx){
@@ -1361,7 +1361,7 @@ const ACT={
     return ctx.raise('desk-open-request',{request_id:Number(r.item_id)},r.item_key,'Put on the Desk');
   },
   /* A sign-up's confirmation email, sent again on this press only (the website's own Resend). */
-  jobResend(el,ctx){if(ctx.resend)return ctx.resend(el.dataset.email);},
+  jobResendConfirmation(el,ctx){if(ctx.resend)return ctx.resend(el.dataset.email);},
   jobCopy(el,ctx){if(ctx.copy)return ctx.copy(el.dataset.text);},
   jobAccount(el,ctx){const r=rowOf(el,ctx);if(r&&ctx.account)ctx.account(el.dataset.what,r.org_id||r.item_id);},
   /* Plan 075: the membership jobs' by-hand controls, the literal raises as on Money. */
@@ -1438,7 +1438,7 @@ const ACT={
   /* reissue-acceptance (plan 067): stage back to awaiting_acceptance, the
      provider_notified_at stamp cleared and the offer emailed again with a
      fresh 14-day window; nothing else changes (handlers._reissue_acceptance). */
-  jobResend(el,ctx){
+  jobResendOffer(el,ctx){
     const r=rowOf(el,ctx);if(!r)return;
     return ctx.raise('reissue-acceptance',{introduction_id:Number(r.item_id)},spot(r),'Offer sent again');
   },
