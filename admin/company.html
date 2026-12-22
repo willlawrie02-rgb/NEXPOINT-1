@@ -1765,7 +1765,8 @@ function render(){
   if(state!=='ready'){
     const word={missing:['Migration 0071 has not been applied: Contacts is empty until it is.','Each account’s controls are below.'],
       empty:['Contacts has not been imported yet.','The company pages fill once the import has run. An account’s controls are here meanwhile.'],
-      unknown:['This company is not in Contacts. If it is a new account or folder, the next sync adds it.','']}[state];
+      unknown:[A.orgs.length?'This account is not in Contacts yet. It is usually added within a few minutes of its email being confirmed. Its details are here meanwhile.'
+        :'This company is not in Contacts. If it is a new account or folder, the next sync adds it.','']}[state];
     page.innerHTML=`${backLink()}${NXShell.headHtml({title:A.orgs[0]?A.orgs[0].name||'Account':'Company',lede:word[0]})}${bn}${needsYouHtml()}${A.orgs.length?sitesPanel():''}`+
       (A.orgs.length||state==='unknown'?'':`<section class="panel"><div class="empty-state">${ms('contacts')}<p>${esc(word[1])}</p><div class="until"><a class="btn sm" href="organisations.html">Open Accounts</a></div></div></section>`);
     jumpToJob();
