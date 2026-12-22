@@ -138,7 +138,7 @@ const TYPE_LABEL={'Enquired':'Enquired, no action'};
 const NO_CAMPAIGN=['Known contact','Former contact'];
 const QUALITIES=['high','medium','low'];
 const SORT_WORDS={found:'newest found first',name:'A-Z'};
-const SOURCES={finder:'Weekend finder','fit360-list':'Fit360 campaign list','existing-lead':'Existing lead',manual:'Added by hand',linkedin:'LinkedIn comment'};
+const SOURCES={finder:'Weekend finder','fit360-list':'Fit360 campaign list','existing-lead':'Existing lead',manual:'Added by hand',linkedin:'LinkedIn comment','linkedin-auto':'LinkedIn comment, added automatically'};
 /* The field in prospect_options, and what the row and the engine call its several values. */
 const MANY={sector:'sectors',company_type:'company_types'};
 const FILTERS=['f-search','f-type','f-sector','f-ctype','f-quality','f-campaign','f-source','f-finder'];
@@ -204,7 +204,7 @@ function fitsOf(r){
 }
 function foundFor(r){
   const tags=[];
-  if(r.source==='linkedin')tags.push(`<span class="tag">${ms('forum','sm')}LinkedIn comment</span>`);
+  if(r.source==='linkedin'||r.source==='linkedin-auto')tags.push(`<span class="tag">${ms('forum','sm')}LinkedIn comment</span>`);
   fitsOf(r).forEach(f=>tags.push(NXCRM.fitTag(f)));
   if(!tags.length)tags.push('<span class="tag empty">Neither pipeline</span>');
   return tags.join('');
