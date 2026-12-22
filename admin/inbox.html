@@ -337,8 +337,9 @@ function replyRows(){
    has no button, no Not now, and nothing counts it.
    The introductions are read as the Introductions board reads them, with the
    company page of BOTH sides (N1, 24 November 2026): crm_sites ties an
-   account (org_id) to its company in Contacts. crm-sync writes that tie
-   every two hours, so an account newer than the last sync has none yet. */
+   account (org_id) to its company in Contacts. The engine writes that tie
+   minutes after the email is confirmed (0134), and crm-sync every two hours
+   behind it, so a brand new account has none yet. */
 const HUBS={print:'3D Print Hub',mill:'Mill Hub',opportunities:'Opportunities Board'};
 const hubOf=h=>HUBS[h]||'';
 const money=(v,c)=>{try{return Number(v||0).toLocaleString('en-GB',{style:'currency',currency:c||'GBP',minimumFractionDigits:0,maximumFractionDigits:2});}catch(e){return String(v);}};
@@ -670,12 +671,17 @@ function actLine(e){
   return {by:asked,other:asker,before:': no answer in time: the introduction to ',after:' expired',icon:'schedule',tone:'bad'};
 }
 /* A company on a line (N1): every name is a link to its own company page,
-   on every line, old or new. An account crm-sync has not yet tied to a
-   company (a sign-up of the last two hours) has no page to open, so its name
-   is plain words until the next sync ties it; it is never a link that leads
-   nowhere. An account made by an invitation opens the company the
-   invitation was sent for, tied or not. */
-const actPage=org=>{const cid=ACT_LOG.orgCompany[org];return cid!=null?'company.html?id='+encodeURIComponent(cid):null;};
+   on every line, old or new. An account not yet tied to a company in Contacts
+   (a sign-up of the last few minutes) opens by its account instead, and the
+   company page shows the account's own details until it is tied (Will, 22
+   December 2026: a new account opens straight away). Only an account that
+   could not be read is plain words. An account made by an invitation opens
+   the company the invitation was sent for, tied or not. */
+const actPage=org=>{
+  const cid=ACT_LOG.orgCompany[org];
+  if(cid!=null)return 'company.html?id='+encodeURIComponent(cid);
+  return ACT_LOG.orgs[org]?'company.html?org='+encodeURIComponent(org):null;
+};
 function actLead(name,href){
   return href?`<a class="linkish qco" href="${esc(href)}">${esc(name)}</a>`:`<span class="qco">${esc(name)}</span>`;
 }
