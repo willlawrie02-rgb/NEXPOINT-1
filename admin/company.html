@@ -12,6 +12,16 @@
 <link rel="stylesheet" href="crm.css?v=3">
 <style>
   .acct-actions { display: flex; flex-direction: column; gap: 8px; }
+  /* The one About (plan 115): the same rules on the company page and on Prospects (tests/test_about_pages.py). */
+  .ab-lines { display: flex; flex-direction: column; }
+  .ab-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border-faint); }
+  .ab-lines > .ab-line:first-child { border-top: 0; padding-top: 0; }
+  .ab-lab, .ab-under, .ab-edit { grid-column: 1 / -1; }
+  .ab-line .fact { max-width: none; white-space: normal; }
+  .ab-edit { display: flex; flex-direction: column; gap: 8px; }
+  .ab-edit textarea { width: 100%; min-height: 96px; resize: vertical; }
+  .ab-checked { display: flex; gap: 8px; align-items: flex-start; background: var(--bg); border-radius: var(--radius); padding: 10px 12px; font-size: var(--t-meta); color: var(--fg-2); }
+  .ab-spoken { border-top: 1px solid var(--border-faint); }
   .fail-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--err-ink); }
   .user-row .item-sub { white-space: normal; }
   .strike-row .strong { display: inline-flex; align-items: center; gap: 4px; }
@@ -112,6 +122,7 @@
 <script src="save.js?v=0794"></script>
 <script src="jobs.js?v=128"></script>
 <script src="todo.js?v=1"></script>
+<script src="about.js?v=1"></script>
 <script src="pipelines.js?v=110"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
@@ -261,6 +272,8 @@ let SG={missing:false,error:'',rows:[],campaigns:[],talking:null};
 /* Plan 114: how likely the company is to join each campaign (crm_campaign_fit), one row a campaign. */
 let RK={off:true,rows:[]};
 let RS={missing:false,error:'',row:null,requests:[],noRequests:false};
+/* Plan 115 (migration 0140): the company's one About, read and drawn by about.js. Before 0140 the page is as it was. */
+let AB=NXABOUT.empty();
 let joinOpen={};
 
 async function load(){
@@ -388,6 +401,8 @@ async function loadCompany(cid){
   await loadCampaigns();
   await loadSuggestions(cid);
   await loadResearch(cid);
+  AB=await NXABOUT.read(sb,{companyId:cid});
+  if(AB.error)banners.push(`Could not read the About: ${AB.error}.`);
 }
 
 /* Plan 073: the company's cards and what their steppers show; its introductions on either side. */
@@ -1041,12 +1056,22 @@ function queuedWords(i){
     :p.campaign_fit?`change how likely it is to join ${campaignName(p.campaign_fit.campaign_id)}`:'change the company';
   return i.status==='failed'?`Could not ${esc(what)}: ${esc(NXJOBS.sentence(i.result_note||'no reason recorded'))}`:`Queued for the engine: ${esc(what)}.`;
 }
+const fullProfile=()=>C.company.profile_md?`<details class="more"><summary>Full profile</summary><pre class="profile-md">${esc(C.company.profile_md)}</pre></details>`:'';
 function aboutPanel(){
   const c=C.company, folder=C.primary;
   return `<section class="panel"><h2>About</h2>${c.about?`<p class="fact">${esc(c.about)}</p>`:'<p class="fact muted">No summary in the profile yet.</p>'}`+
-    (c.profile_md?`<details class="more"><summary>Full profile</summary><pre class="profile-md">${esc(c.profile_md)}</pre></details>`:'')+
+    fullProfile()+
     `<p class="picker-note"${folder?` title="${esc(folder.area==='archive'?'leads/_archive':folder.area)}/${esc(folder.slug)}/profile.md"`:''}>${folder?'Written in the workspace profile; change it there.':'No workspace folder yet.'}</p></section>`;
 }
+/* Plan 115: where the company has its one About, that box stands in place of the old About and
+   the Research box, with Research again and the full profile inside it. A company with a folder
+   also shows What we know from speaking to them. With no About yet, the two old boxes show as before. */
+const aboutKey=()=>NXABOUT.keyOf({company_id:C.id});
+function aboutPanels(){
+  if(!NXABOUT.has(AB,aboutKey()))return aboutPanel()+researchPanel();
+  return NXABOUT.box(AB,aboutKey(),{folder:C.folders.length>0,canEdit:!C.company.archived_at,actions:researchAgainHtml(),extra:fullProfile()});
+}
+function aboutCtx(){return {sb,state:()=>AB,redraw:render,reload:load};}
 function peoplePanel(){
   const all=C.people, live=all.filter(p=>!p.archived_at), arch=all.filter(p=>p.archived_at);
   const row=p=>{
@@ -1507,7 +1532,7 @@ const TRADING_STATE={trading:['ok','check','Still trading'],closed:['err','block
 function researchPanel(){
   if(RS.missing)return `<section class="panel"><h2>${ms('travel_explore')}Research</h2><p class="fact muted">Research shows here once migration 0115 has been applied.</p></section>`;
   if(RS.error)return `<section class="panel"><h2>${ms('travel_explore')}Research</h2><p class="fact muted">Could not read the research: ${esc(RS.error)}</p></section>`;
-  const r=RS.row, q=joinOpen[`research:${C.id}`], asked=RS.requests.find(x=>x.status==='waiting'||x.status==='researched');
+  const r=RS.row;
   let h=`<section class="panel"><div class="panel-head"><h2>${ms('travel_explore')}Research</h2>${r?`<span class="tag">${ms('event')}${esc(fmt(r.researched_at))}</span>`:''}</div>`;
   if(r){
     const st=TRADING_STATE[r.trading]||TRADING_STATE.unknown, sources=Array.isArray(r.sources)?r.sources:[];
@@ -1517,12 +1542,17 @@ function researchPanel(){
       (r.full_text?`<details class="more"><summary>Full research</summary><pre class="profile-md">${esc(r.full_text)}</pre></details>`:'')+
       `<p class="picker-note">From ${esc(ORIGIN_WORD[r.origin]||'research')}.</p>`;
   }else h+='<p class="fact muted">No research on this company yet.</p>';
-  if(C.company.archived_at)return h+'</section>';
+  return h+researchAgainHtml()+'</section>';
+}
+/* Research again, or that it is queued: the same in the Research box and in the one About (plan 115). */
+function researchAgainHtml(){
+  if(C.company.archived_at||RS.missing||RS.error)return '';
+  const q=joinOpen[`research:${C.id}`], asked=RS.requests.find(x=>x.status==='waiting'||x.status==='researched');
   let act;
   if(asked||isQueued(q))act=`<span class="status-line">${ms('schedule','sm')}Research is queued. The page updates when it is done.</span>`;
   else if(RS.noRequests)act='<span class="muted-t">Research again arrives with migration 0121.</span>';
   else act=btn('researchAgain','Research again','refresh');
-  return h+`<div class="panel-actions">${act}</div>${asked||isQueued(q)?'<p class="picker-note">The weekend’s research reads it on Sunday, with the other contacts.</p>':''}${q&&!isQueued(q)?joinLine(q,'Research again'):''}</section>`;
+  return `<div class="panel-actions">${act}</div>${asked||isQueued(q)?'<p class="picker-note">The weekend’s research reads it on Sunday, with the other contacts.</p>':''}${q&&!isQueued(q)?joinLine(q,'Research again'):''}`;
 }
 /* The live memberships, the one on its turn first and then in the order they
    will go (plan 083), then the removed ones in the panel's archive, the
@@ -1647,6 +1677,7 @@ function timelineItems(){
       else if(d.field==='campaign_fit'){title='How likely changed';
         body=`${d.campaign||campaignName(d.campaign_id)}: ${NXCRM.RANK[d.before]?NXCRM.RANK[d.before]+' to ':''}${NXCRM.RANK[d.after]||'not ranked'}.${d.why&&d.why!==NO_REASON?' '+asSentence(d.why):''}`;}
       else if(d.field==='trading'){title=TRADING_WORD[d.after]||FIELD_WORD.trading;body=d.note||'';}
+      else if(d.field==='about'){title=`About ${d.taken_back?'edit taken back':'edited'}: ${NXABOUT.WORD[d.line]||'a line'}`;body=d.taken_back?'Research’s line shows again.':String(d.after||'');}
       else if(d.source==='fit360'&&FIELD_WORD[d.field]){title=FIELD_WORD[d.field].replace(/ changed$/,'')+' set from the Fit360 database';body=`${editedWord(d.field,d.after)}.`;}
       else{title=FIELD_WORD[d.field]||'Company changed';body=`${editedWord(d.field,d.before)||'nothing'} to ${editedWord(d.field,d.after)||'nothing'}.`;}
     }
@@ -1773,7 +1804,7 @@ function render(){
     return;
   }
   document.title=`NexPoint CRM: ${C.company.name}`;
-  page.innerHTML=backLink()+bn+headerCard()+`<div class="co-body"><div class="facts co-side">${aboutPanel()}${researchPanel()}${peoplePanel()}${sitesPanel()}${pipelinesPanel()}${campaignsPanel()}${introPanel()}${deskPanel()}${openTasksPanel()}</div>`+
+  page.innerHTML=backLink()+bn+headerCard()+`<div class="co-body"><div class="facts co-side">${aboutPanels()}${peoplePanel()}${sitesPanel()}${pipelinesPanel()}${campaignsPanel()}${introPanel()}${deskPanel()}${openTasksPanel()}</div>`+
     `<div class="facts co-main">${suggestCard()}${needsYouHtml()}${composerHtml()}${timelinePanel()}</div></div>`;
   jumpToJob();jumpToCard();jumpToMail();
 }
@@ -2158,6 +2189,7 @@ document.addEventListener('click',e=>{
   if(ACT[a]){e.preventDefault();ACT[a](b);}
   else if(NXJOBS.ACT[a]){e.preventDefault();NXJOBS.ACT[a](b,jobCtx());}
   else if(NXTODO.ACT[a]){e.preventDefault();NXTODO.ACT[a](b,todoCtx());}
+  else if(NXABOUT.ACT[a]){e.preventDefault();NXABOUT.ACT[a](b,aboutCtx());}
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='erName'||e.target.id==='erWhy')eraseCheck();

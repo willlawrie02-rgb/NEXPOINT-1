@@ -44,6 +44,16 @@
   .opt.add { border-style: dashed; color: var(--fg-2); }
   .many-note { flex-basis: 100%; }
   .camp-line + .camp-line { margin-top: 8px; }
+  /* The one About (plan 115): the same rules on the company page and on Prospects (tests/test_about_pages.py). */
+  .ab-lines { display: flex; flex-direction: column; }
+  .ab-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border-faint); }
+  .ab-lines > .ab-line:first-child { border-top: 0; padding-top: 0; }
+  .ab-lab, .ab-under, .ab-edit { grid-column: 1 / -1; }
+  .ab-line .fact { max-width: none; white-space: normal; }
+  .ab-edit { display: flex; flex-direction: column; gap: 8px; }
+  .ab-edit textarea { width: 100%; min-height: 96px; resize: vertical; }
+  .ab-checked { display: flex; gap: 8px; align-items: flex-start; background: var(--bg); border-radius: var(--radius); padding: 10px 12px; font-size: var(--t-meta); color: var(--fg-2); }
+  .ab-spoken { border-top: 1px solid var(--border-faint); }
 </style>
 </head>
 <body>
@@ -76,6 +86,7 @@
 <script src="crm.js?v=114"></script>
 <script src="save.js?v=0794"></script>
 <script src="jobs.js?v=128"></script>
+<script src="about.js?v=1"></script>
 <script>
 const SUPABASE_URL='https://synywukadvjpjjxjylwk.supabase.co';
 const SUPABASE_KEY='sb_publishable_a2-WFA1i5tqkoHy52_aGzQ_6Yx3xtNo';
@@ -126,6 +137,9 @@ const sectionTabs=cur=>`<div class="views" role="tablist" aria-label="Marketing"
 // PLAN065 (Chris's CRM categorisation, Will 2026-10-14): five fields, Park and Kill, notes, edits, add.
 let prospects=[],parked=[],rejected=[],campaigns=[],pendingFor={},tab='prospects',pre0047=false,pre0065=false,pre0092=false;
 let opts={sector:[],company_type:[]},notes={},opportunities=[],kindOf={},C=null,banners=[],loaded=false;
+/* Plan 115 (migration 0140): each row's one About, read and drawn by about.js. Before 0140 a row's detail is as it was. */
+let AB=NXABOUT.empty();
+function aboutCtx(){return {sb,state:()=>AB,redraw(){$('plist').innerHTML=listHtml();},reload:load};}
 // Review fix: a dropdown changed but not yet saved survives every re-render.
 const choices={},drafts={},asks={};
 const UI={open:null,ask:null,add:false,addValues:null,addKnown:null,declinedOpen:false,sort:'found'};
@@ -345,6 +359,8 @@ async function load(){
     if(i.status==='done')delete pendingFor[key];else pendingFor[key]=i;
   });
   if((intents||[]).length===1000)banners.push('Showing the newest 1,000 queued changes; older ones are not shown.');
+  AB=await NXABOUT.read(sb,{prospects:true});
+  if(AB.error)banners.push(`Could not read the Abouts: ${AB.error}.`);
   loaded=true;
   render();
 }
@@ -559,6 +575,7 @@ function prospectCard(r,isParked){
   const ask=UI.ask==='reject:'+r.id?askHtml('Reject',r.id,'Why not now? It is recorded, and a later finder lap may propose it again.','Optional','Decline it',false)
     :UI.ask==='block:'+r.id?askHtml('Block',r.id,'Kill this company? It is never proposed or researched again; only an admin can restore it. Say why.','Required','Kill it',true):'';
   out+=`<tr class="detail"><td colspan="6"><div class="detail-body">
+    ${NXABOUT.box(AB,NXABOUT.keyOf({queue_row:r.id}))}
     ${finderTags(r)}
     ${wasOnLine(r)}
     ${r.list_overlap?`<div class="hint">${ms('info')}<span>Already on the campaign list (${esc(r.list_overlap)}).</span></div>`:''}
@@ -757,8 +774,9 @@ const ACT={
 function saveFilters(){try{localStorage.setItem('nx-prospects-filters',JSON.stringify(F));}catch(e){}}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');
-  if(!b||!ACT[b.dataset.act])return;
-  e.preventDefault();ACT[b.dataset.act](b);
+  if(!b)return;
+  if(ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b);}
+  else if(NXABOUT.ACT[b.dataset.act]){e.preventDefault();NXABOUT.ACT[b.dataset.act](b,aboutCtx());}
 });
 document.addEventListener('input',e=>{
   const t=e.target;
