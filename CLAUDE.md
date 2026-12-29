@@ -2,9 +2,11 @@
 
 Read this before changing anything. Five load-bearing facts:
 
-1. **Merging to `main` IS deploying.** This repo serves the live site via
-   GitHub Pages (CNAME nexpoint.co.uk). Never merge a PR without the
-   operator's (Will's) explicit OK. Work on `claude/*` branches.
+1. **Merging to `main` IS deploying.** Cloudflare Pages (project
+   `nexpoint-site`) builds `dist/` from `main` with `npm run build` and serves
+   nexpoint.co.uk (since 29 December 2026, plan 053); `/build.txt` names the
+   live commit. Never merge a PR without the operator's (Will's) explicit OK.
+   Work on `claude/*` branches.
 2. **`admin/` is a deploy copy — do not edit it here.** The admin boards'
    source of truth is the engine repo's `app/`
    (`~/Documents/Claude/Projects/Nexpoint 2/app/`). Changes land there and
@@ -107,6 +109,12 @@ moves. Add a new way in to `STEADY_PAGES` there.
   2026): now a forwarding page that keeps its query (`?signin=1&return=<page>`
   to that page with `?signin=1`; `?join=` and `?signin=1` to the home page);
   keep it (old emails and links)
+- `404.html` — the page every unknown address gets, on the apex and the hub
+  subdomains; without it Cloudflare Pages serves the home page instead
+- `_headers` — the security headers Cloudflare Pages sends
+- `check/build.mjs` — the build (`npm run build`): every tracked file goes into
+  `dist/` except its denylist, so a new file is published by default; one that
+  must not be public joins the denylist
 - `check/links.mjs` — the internal link checker
 
 The home page is the one front page, indexed. Every hub page, the two hubs
